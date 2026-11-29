@@ -131,10 +131,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
             // Coups de cœur / prioritaires en haut de la wishlist.
             sort: CollectionSort.favoritesFirst,
           )
-        : CollectionListFilters(
-            // Collection : « Moi uniquement » par défaut.
-            ownershipView: CollectionOwnershipView.personal,
-          );
+        : CollectionListFilters();
   }
 
   @override
@@ -806,9 +803,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                             wishlistMineOnly: true,
                             wishlistMineUserId: widget.currentUserId,
                           )
-                        : CollectionListFilters(
-                            ownershipView: CollectionOwnershipView.personal,
-                          );
+                        : CollectionListFilters();
                     _searchController.clear();
                   });
                 },
