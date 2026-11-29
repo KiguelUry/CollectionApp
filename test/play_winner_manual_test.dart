@@ -56,4 +56,23 @@ void main() {
     );
     expect(session.effectiveWinner, 'Ib');
   });
+
+  test('Aucun/Égalité forcé : pas de repli auto-gagnant', () {
+    final grid = BoardgameScoreGrid(
+      players: ['Kiki', 'Ib'],
+      rounds: [
+        BoardgameScoreRound(scores: [100, 200]),
+      ],
+    );
+    final session = BoardgamePlaySession(
+      date: DateTime(2026, 1, 1),
+      players: ['Kiki', 'Ib'],
+      winner: null,
+      scoreGrid: grid,
+      trackScores: true,
+      winnerManuallyForced: true,
+    );
+    expect(session.effectiveWinner, isNull);
+    expect(session.winnerLine, 'Aucun / Égalité');
+  });
 }

@@ -274,18 +274,9 @@ class _ShakePickScreenState extends State<ShakePickScreen>
                 color: Colors.blueGrey.shade700,
               ),
             ),
-          )
-        else
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              'Sur le web, utilise le bouton ci-dessous',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey),
-            ),
           ),
         Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: FilledButton.icon(
             onPressed: _picking || pool.isEmpty ? null : _pickRandom,
             icon: _picking
@@ -298,15 +289,6 @@ class _ShakePickScreenState extends State<ShakePickScreen>
             label: Text(_picking ? 'Tirage…' : 'Tirer au sort'),
           ),
         ),
-        if (_picked != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              'Appuie sur le jeu pour ouvrir la fiche',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
-          ),
       ],
     );
   }
@@ -349,16 +331,67 @@ class _ShakePickScreenState extends State<ShakePickScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Critères',
-              style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Critères',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                if (_filters.hasActive)
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _filters = const ShakePickFilters();
+                      _picked = null;
+                    }),
+                    icon: const Icon(Icons.filter_alt_off, size: 18),
+                    label: const Text('Réinitialiser'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<ShakePickPlayerMode>(
+              initialValue: _filters.playerMode,
+              decoration: const InputDecoration(
+                labelText: 'Type de joueurs',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: ShakePickPlayerMode.capacity,
+                  child: Text('Capacité (min–max)'),
+                ),
+                DropdownMenuItem(
+                  value: ShakePickPlayerMode.recommended,
+                  child: Text('Conseillé BGG'),
+                ),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() {
+                  _filters = ShakePickFilters(
+                    playerCount: _filters.playerCount,
+                    playerMode: v,
+                    duration: _filters.duration,
+                    holderKey: _filters.holderKey,
+                  );
+                  _picked = null;
+                });
+              },
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<int?>(
               initialValue: _filters.playerCount,
-              decoration: const InputDecoration(
-                labelText: 'Nombre de joueurs',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: _filters.playerMode == ShakePickPlayerMode.recommended
+                    ? 'Joueurs conseillés'
+                    : 'Nombre de joueurs',
+                border: const OutlineInputBorder(),
                 isDense: true,
               ),
               items: [
@@ -375,13 +408,14 @@ class _ShakePickScreenState extends State<ShakePickScreen>
               onChanged: (v) => setState(() {
                 _filters = ShakePickFilters(
                   playerCount: v,
+                  playerMode: _filters.playerMode,
                   duration: _filters.duration,
                   holderKey: _filters.holderKey,
                 );
                 _picked = null;
               }),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             if (_holderOptions.isNotEmpty)
               DropdownButtonFormField<String?>(
                 initialValue: _filters.holderKey,
@@ -401,13 +435,14 @@ class _ShakePickScreenState extends State<ShakePickScreen>
                 onChanged: (v) => setState(() {
                   _filters = ShakePickFilters(
                     playerCount: _filters.playerCount,
+                    playerMode: _filters.playerMode,
                     duration: _filters.duration,
                     holderKey: v,
                   );
                   _picked = null;
                 }),
               ),
-            if (_holderOptions.isNotEmpty) const SizedBox(height: 10),
+            if (_holderOptions.isNotEmpty) const SizedBox(height: 8),
             DropdownButtonFormField<ShakePickDuration>(
               initialValue: _filters.duration,
               decoration: const InputDecoration(
@@ -438,6 +473,7 @@ class _ShakePickScreenState extends State<ShakePickScreen>
                 setState(() {
                   _filters = ShakePickFilters(
                     playerCount: _filters.playerCount,
+                    playerMode: _filters.playerMode,
                     duration: v,
                     holderKey: _filters.holderKey,
                   );
@@ -445,18 +481,6 @@ class _ShakePickScreenState extends State<ShakePickScreen>
                 });
               },
             ),
-            if (_filters.hasActive)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => setState(() {
-                    _filters = const ShakePickFilters();
-                    _picked = null;
-                  }),
-                  icon: const Icon(Icons.filter_alt_off, size: 18),
-                  label: const Text('Réinitialiser'),
-                ),
-              ),
           ],
         ),
       ),
@@ -517,10 +541,14 @@ class _ShakePickScreenState extends State<ShakePickScreen>
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: SizedBox(
-                width: 140,
-                height: 140,
+                width: 160,
+                height: 160,
                 child: item.imageUrl != null
-                    ? BggNetworkImage(url: item.imageUrl!)
+                    ? BggNetworkImage(
+                        url: item.imageUrl!,
+                        fit: BoxFit.contain,
+                        boxedCover: true,
+                      )
                     : ColoredBox(
                         color: item.category.color.withValues(alpha: 0.2),
                         child: Icon(item.category.icon, size: 48),
@@ -539,19 +567,8 @@ class _ShakePickScreenState extends State<ShakePickScreen>
             if (players != null || time != null) ...[
               const SizedBox(height: 6),
               Text(
-                [?players, ?time]
-                    .join(' · '),
+                [?players, ?time].join(' · '),
                 style: TextStyle(color: Colors.grey.shade600),
-              ),
-            ],
-            if (item.isGroupOwned && item.groupName != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                item.groupName!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.blueGrey.shade600,
-                ),
               ),
             ],
           ],

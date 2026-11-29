@@ -156,6 +156,12 @@ class CollectionListFilters {
         durationBuckets = durationBuckets ?? <BoardgameDurationBucket>{},
         complexityBands = complexityBands ?? <BoardgameComplexityBand>{};
 
+  /// « Moi uniquement » = baseline collection (pas un filtre « actif » badge).
+  bool get _ownershipIsCustom =>
+      ownershipView == CollectionOwnershipView.groups ||
+      focusGroupId != null ||
+      groupIds.isNotEmpty;
+
   bool get hasActiveFilters =>
       searchQuery.trim().isNotEmpty ||
       scope != CollectionScopeFilter.all ||
@@ -163,9 +169,7 @@ class CollectionListFilters {
       locationId != null ||
       tagId != null ||
       holderKey != null ||
-      ownershipView != CollectionOwnershipView.all ||
-      focusGroupId != null ||
-      groupIds.isNotEmpty ||
+      _ownershipIsCustom ||
       boardgameGenres.isNotEmpty ||
       videogamePlatforms.isNotEmpty ||
       cardRarities.isNotEmpty ||
@@ -191,9 +195,7 @@ class CollectionListFilters {
       locationId != null ||
       tagId != null ||
       holderKey != null ||
-      ownershipView != CollectionOwnershipView.all ||
-      focusGroupId != null ||
-      groupIds.isNotEmpty ||
+      _ownershipIsCustom ||
       boardgameGenres.isNotEmpty ||
       videogamePlatforms.isNotEmpty ||
       cardRarities.isNotEmpty ||

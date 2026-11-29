@@ -194,9 +194,10 @@ class BoardgamePlaySession {
     if (isCooperative) return winner;
     final computed = autoWinner;
     if (winnerManuallyForced) {
+      // « Aucun / Égalité » = forcé + winner vide → null (pas de repli auto).
       final manual = winner?.trim();
       if (manual != null && manual.isNotEmpty) return manual;
-      return computed;
+      return null;
     }
     if (computed != null && computed.isNotEmpty) return computed;
     final legacy = winner?.trim();
@@ -239,6 +240,10 @@ class BoardgamePlaySession {
       }
       if (w.contains('&')) return 'Gagnants : $w';
       return isCooperative ? 'Coop réussi' : 'Gagnant : $w';
+    }
+    // Forcé « Aucun / Égalité » : ne pas retomber sur l'auto-gagnant des scores.
+    if (winnerManuallyForced && !isCooperative) {
+      return 'Aucun / Égalité';
     }
     if (scoreGrid != null && scoreGrid!.hasScores) {
       final names = scoreGrid!.winnerNames(

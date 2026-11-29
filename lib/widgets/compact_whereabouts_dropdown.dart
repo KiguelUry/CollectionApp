@@ -634,12 +634,17 @@ class _CompactWhereaboutsDropdownState
             children: [
               for (final chip in _dedupedPlaceChips())
                 if (chip.isHome && chip.home != null)
-                  FilterChip(
+                  InputChip(
                     avatar: const Icon(Icons.place_outlined, size: 16),
-                    label: Text(chip.label),
+                    label: Text(
+                      chip.label,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    visualDensity: VisualDensity.compact,
                     selected: _isHomeSelected(chip.home!),
-                    onSelected:
-                        widget.readOnly ? null : (_) => _selectHome(chip.home!),
+                    onPressed: widget.readOnly
+                        ? null
+                        : () => _selectHome(chip.home!),
                   )
                 else
                   InputChip(

@@ -358,20 +358,8 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
             child: Text('Nombre de parties'),
           ),
           const PopupMenuItem(
-            value: CollectionSort.costPerPlayAsc,
-            child: Text('Coût par partie (€/partie)'),
-          ),
-          const PopupMenuItem(
             value: CollectionSort.durationAsc,
             child: Text('Durée'),
-          ),
-          const PopupMenuItem(
-            value: CollectionSort.complexityAsc,
-            child: Text('Complexité'),
-          ),
-          const PopupMenuItem(
-            value: CollectionSort.yearDesc,
-            child: Text('Année de sortie'),
           ),
           const PopupMenuItem(
             value: CollectionSort.dateAddedDesc,
@@ -383,16 +371,8 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
           child: Text('Localisation'),
         ),
         const PopupMenuItem(
-          value: CollectionSort.quantityDesc,
-          child: Text('Quantité'),
-        ),
-        const PopupMenuItem(
           value: CollectionSort.estimatedValueDesc,
-          child: Text('Valeur décroissante'),
-        ),
-        const PopupMenuItem(
-          value: CollectionSort.estimatedValueAsc,
-          child: Text('Valeur croissante'),
+          child: Text('Valeur estimée'),
         ),
       ],
       child: IgnorePointer(
@@ -599,41 +579,6 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                       ),
                       _filterSection(
                         context,
-                        title: 'Complexité',
-                        icon: Icons.psychology_outlined,
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final entry in {
-                              BoardgameComplexityBand.familial: 'Familial',
-                              BoardgameComplexityBand.intermediate: 'Initié',
-                              BoardgameComplexityBand.expert: 'Expert',
-                            }.entries)
-                              _sheetChip(
-                                context,
-                                label: entry.value,
-                                selected: sheetFilters.complexityBands
-                                    .contains(entry.key),
-                                onTap: () {
-                                  final next = {
-                                    ...sheetFilters.complexityBands,
-                                  };
-                                  if (!next.add(entry.key)) {
-                                    next.remove(entry.key);
-                                  }
-                                  apply(
-                                    sheetFilters.copyWith(
-                                      complexityBands: next,
-                                    ),
-                                  );
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                      _filterSection(
-                        context,
                         title: 'Statut de jeu',
                         icon: Icons.casino_outlined,
                         child: Wrap(
@@ -690,64 +635,6 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                                   unplayedOnly: false,
                                   playStatus: BoardgamePlayStatusFilter
                                       .staleSixMonths,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _filterSection(
-                        context,
-                        title: 'Collection & logistique',
-                        icon: Icons.inventory_2_outlined,
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _sheetChip(
-                              context,
-                              label: 'Prêté',
-                              selected: sheetFilters.scope ==
-                                  CollectionScopeFilter.onLoanOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(
-                                  scope: sheetFilters.scope ==
-                                          CollectionScopeFilter.onLoanOnly
-                                      ? CollectionScopeFilter.all
-                                      : CollectionScopeFilter.onLoanOnly,
-                                ),
-                              ),
-                            ),
-                            _sheetChip(
-                              context,
-                              label: 'À vendre / échanger',
-                              selected: sheetFilters.forSaleOrTradeOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(
-                                  forSaleOrTradeOnly:
-                                      !sheetFilters.forSaleOrTradeOnly,
-                                ),
-                              ),
-                            ),
-                            _sheetChip(
-                              context,
-                              label: 'Avec extensions',
-                              selected: sheetFilters.withExpansionsOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(
-                                  withExpansionsOnly:
-                                      !sheetFilters.withExpansionsOnly,
-                                ),
-                              ),
-                            ),
-                            _sheetChip(
-                              context,
-                              label: 'Avec règles/templates perso',
-                              selected: sheetFilters.withCustomRulesOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(
-                                  withCustomRulesOnly:
-                                      !sheetFilters.withCustomRulesOnly,
                                 ),
                               ),
                             ),
@@ -811,38 +698,6 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                                   sheetFilters.copyWith(locationId: loc.id),
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
-                    if (showWishlistMineToggle)
-                      _filterSection(
-                        context,
-                        title: 'Wishlist',
-                        icon: Icons.favorite_border,
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _sheetChip(
-                              context,
-                              label: 'Wishlist complète',
-                              selected: !sheetFilters.wishlistMineOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(clearWishlistMine: true),
-                              ),
-                            ),
-                            _sheetChip(
-                              context,
-                              label: 'Ma wishlist',
-                              selected: sheetFilters.wishlistMineOnly,
-                              onTap: () => apply(
-                                sheetFilters.copyWith(
-                                  wishlistMineOnly: true,
-                                  wishlistMineUserId:
-                                      sheetFilters.wishlistMineUserId,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),

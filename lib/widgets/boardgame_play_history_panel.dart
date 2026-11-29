@@ -494,6 +494,8 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   bool _motifManual = false;
   bool _applyingField = false;
   bool _draftReady = false;
+  /// Après clear / submit : ne plus réécrire le brouillon (dispose).
+  bool _draftDiscarded = false;
   Timer? _draftTimer;
   Map<String, dynamic>? _pendingDraft;
 
@@ -762,12 +764,13 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   }
 
   void _scheduleDraft() {
-    if (!_draftReady) return;
+    if (!_draftReady || _draftDiscarded) return;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 350), _writeDraft);
   }
 
   Future<void> _writeDraft() async {
+    if (_draftDiscarded || !_draftReady) return;
     try {
       final grid = _gridKey.currentState?.buildGrid() ?? _initialGrid;
       final prefs = await SharedPreferences.getInstance();
@@ -796,6 +799,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   }
 
   Future<void> _clearDraft() async {
+    _draftDiscarded = true;
     _draftTimer?.cancel();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -825,7 +829,10 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   @override
   void dispose() {
     _draftTimer?.cancel();
-    _writeDraft();
+    // Ne pas réécrire après clear/submit (sinon « Partie en cours » revient).
+    if (!_draftDiscarded && _draftReady) {
+      unawaited(_writeDraft());
+    }
     _winnerController.dispose();
     _winReasonController.dispose();
     _notesController.dispose();

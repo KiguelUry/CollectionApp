@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -45,10 +44,8 @@ class _FingerTeamPickScreenState extends State<FingerTeamPickScreen>
   @override
   void initState() {
     super.initState();
-    _useNamesMode = kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.linux;
+    // Toujours ouvrir sur « Doigts » (Noms reste accessible via le sélecteur).
+    _useNamesMode = false;
     _nameControllers = List.generate(4, (_) => TextEditingController());
     _pulse = AnimationController(
       vsync: this,
@@ -201,35 +198,38 @@ class _FingerTeamPickScreenState extends State<FingerTeamPickScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Jeu du doigt'),
-        actions: [
-          SegmentedButton<bool>(
-              showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: false,
-                icon: Icon(Icons.touch_app_outlined, size: 16),
-                label: Text('Doigts'),
-              ),
-              ButtonSegment(
-                value: true,
-                icon: Icon(Icons.badge_outlined, size: 16),
-                label: Text('Noms'),
-              ),
-            ],
-            selected: {_useNamesMode},
-            onSelectionChanged: (s) {
-              setState(() {
-                _useNamesMode = s.first;
-                _fullReset();
-                if (_useNamesMode) _syncNameFields();
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.touch_app_outlined, size: 16),
+                    label: Text('Doigts'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.badge_outlined, size: 16),
+                    label: Text('Noms'),
+                  ),
+                ],
+                selected: {_useNamesMode},
+                onSelectionChanged: (s) {
+                  setState(() {
+                    _useNamesMode = s.first;
+                    _fullReset();
+                    if (_useNamesMode) _syncNameFields();
+                  });
+                },
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
