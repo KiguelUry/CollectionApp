@@ -193,16 +193,16 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_showTabs) ...[
-          SegmentedButton<int>(
+        SegmentedButton<int>(
               showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Historique')),
-              ButtonSegment(value: 1, label: Text('Classement')),
-            ],
-            selected: {_tabIndex},
-            onSelectionChanged: (s) => setState(() => _tabIndex = s.first),
-          ),
-          const SizedBox(height: 12),
+          segments: const [
+            ButtonSegment(value: 0, label: Text('Historique')),
+            ButtonSegment(value: 1, label: Text('Classement')),
+          ],
+          selected: {_tabIndex},
+          onSelectionChanged: (s) => setState(() => _tabIndex = s.first),
+        ),
+        const SizedBox(height: 12),
         ],
         if (_showHistory) ...[
           Row(
@@ -243,18 +243,18 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
                       children: [
                         Stack(
                           clipBehavior: Clip.none,
-                          children: [
-                            CircleAvatar(
-                              radius: 18,
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
                               backgroundColor: scheme.primaryContainer
                                   .withValues(alpha: 0.7),
-                              child: Icon(
-                                s.trackScores
-                                    ? Icons.grid_on_rounded
-                                    : Icons.groups,
-                                size: 18,
-                                color: scheme.onPrimaryContainer,
-                              ),
+                          child: Icon(
+                            s.trackScores
+                                ? Icons.grid_on_rounded
+                                : Icons.groups,
+                            size: 18,
+                            color: scheme.onPrimaryContainer,
+                          ),
                             ),
                             if (s.isInProgress)
                               Positioned(
@@ -290,11 +290,11 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      dateFmt.format(s.date),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
-                                      ),
+                                dateFmt.format(s.date),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
                                     ),
                                   ),
                                   if (s.isInProgress)
@@ -491,6 +491,8 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   List<Map<String, dynamic>> _pickableProfiles = [];
   List<FriendChoice> _friendChoices = const [];
   bool _winnerManuallyForced = false;
+  /// Affiche le sélecteur complet (sinon : juste le/les gagnant(s)).
+  bool _winnerEditing = false;
   bool _motifManual = false;
   bool _applyingField = false;
   bool _draftReady = false;
@@ -876,8 +878,8 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                 child: Text(
                   'Choisir un joueur',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
               ),
               for (final p in _pickableProfiles)
@@ -1312,64 +1314,150 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     return grid.activePlayers;
   }
 
+  /// Gagnants calculés depuis la grille (hors forçage manuel).
+  List<String> _autoWinnerNames() {
+    if (_isCoop || _winCondition == BoardgameWinCondition.noScore) {
+      return const [];
+    }
+    final state = _gridKey.currentState;
+    final grid = state?.buildGrid() ?? _initialGrid;
+    BoardgameScoreTemplate? template;
+    if (_winCondition == BoardgameWinCondition.customTemplate) {
+      final specs = state?.lineSpecs() ?? _template.lines;
+      template = BoardgameScoreTemplate(
+        lines: specs.isEmpty ? _template.lines : specs,
+        rules: _template.rules,
+        matchAll: _template.matchAll,
+      );
+    }
+    return grid.winnerNames(
+      _winCondition,
+      targetScore: _targetScore,
+      template: template,
+    );
+  }
+
+  /// Libellé affiché : forcé manuel, sinon auto.
+  String _displayedWinnerLabel() {
+    if (_winnerManuallyForced) {
+      final manual = _winnerController.text.trim();
+      if (manual.isEmpty) return 'Aucun / Égalité';
+      return manual;
+    }
+    final auto = _autoWinnerNames();
+    if (auto.isEmpty) return 'Aucun / Égalité';
+    return auto.join(' & ');
+  }
+
   Widget _winnerPicker(ColorScheme scheme) {
-    final names = _contenderNames();
+    final contenders = _contenderNames();
     final current = _winnerController.text.trim();
+    final label = _displayedWinnerLabel();
+    final isDraw = label == 'Aucun / Égalité';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          _winCondition == BoardgameWinCondition.noScore
-              ? 'Gagnant'
-              : 'Gagnant',
-          style: Theme.of(context).textTheme.labelLarge,
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        Row(
           children: [
-            for (final name in names)
-              ChoiceChip(
-                label: Text(name),
-                selected: current.toLowerCase() == name.toLowerCase(),
-                onSelected: (_) {
-                  setState(() {
-                    _winnerManuallyForced = true;
-                    _winnerController.text = name;
-                  });
-                  _scheduleDraft();
-                },
+            Expanded(
+              child: Text(
+                'Gagnant',
+                style: Theme.of(context).textTheme.labelLarge,
               ),
-            ChoiceChip(
-              label: const Text('Aucun / Égalité'),
-              selected: current.isEmpty,
-              onSelected: (_) {
-                setState(() {
-                  _winnerManuallyForced = true;
-                  _winnerController.clear();
-                });
-                _scheduleDraft();
-              },
             ),
-            if (_winnerManuallyForced &&
-                _winCondition != BoardgameWinCondition.noScore)
-              ActionChip(
-                label: const Text('Auto'),
-                onPressed: () {
-                  setState(() => _winnerManuallyForced = false);
-                  _onGridChanged();
-                },
+            TextButton.icon(
+              onPressed: () => setState(() => _winnerEditing = !_winnerEditing),
+              icon: Icon(
+                _winnerEditing ? Icons.check_rounded : Icons.edit_outlined,
+                size: 18,
               ),
+              label: Text(_winnerEditing ? 'OK' : 'Modifier'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
           ],
         ),
+        const SizedBox(height: 6),
+        if (!_winnerEditing)
+          InputChip(
+            avatar: Icon(
+              isDraw ? Icons.handshake_outlined : Icons.emoji_events_outlined,
+              size: 18,
+              color: isDraw ? scheme.onSurfaceVariant : Colors.amber.shade700,
+            ),
+            label: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+            onPressed: () => setState(() => _winnerEditing = true),
+          )
+        else ...[
+          Builder(
+            builder: (context) {
+              final auto = _autoWinnerNames()
+                  .map((n) => n.toLowerCase())
+                  .toSet();
+              final drawSelected = _winnerManuallyForced
+                  ? current.isEmpty
+                  : auto.isEmpty;
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final name in contenders)
+                    ChoiceChip(
+                      label: Text(name),
+                      selected: _winnerManuallyForced
+                          ? current.toLowerCase() == name.toLowerCase()
+                          : auto.contains(name.toLowerCase()),
+                      onSelected: (_) {
+                        setState(() {
+                          _winnerManuallyForced = true;
+                          _winnerController.text = name;
+                        });
+                        _scheduleDraft();
+                      },
+                    ),
+                  ChoiceChip(
+                    label: const Text('Aucun / Égalité'),
+                    selected: drawSelected,
+                    onSelected: (_) {
+                      setState(() {
+                        _winnerManuallyForced = true;
+                        _winnerController.clear();
+                      });
+                      _scheduleDraft();
+                    },
+                  ),
+                  if (_winCondition != BoardgameWinCondition.noScore)
+                    ActionChip(
+                      avatar: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text('Auto (scores)'),
+                      onPressed: () {
+                        setState(() {
+                          _winnerManuallyForced = false;
+                          _winnerEditing = false;
+                        });
+                        _onGridChanged();
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
         if (_winCondition != BoardgameWinCondition.noScore)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               _winnerManuallyForced
-                  ? 'Forçage manuel actif'
-                  : 'Auto depuis les scores',
+                  ? 'Choix manuel'
+                  : 'Déduit automatiquement des scores',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -1467,7 +1555,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
             const <String>[];
     final manualWinner = _winnerController.text.trim();
     final autoWinnerStr = _isCoop
-        ? null
+            ? null
         : (autoNames.isEmpty ? null : autoNames.join(' & '));
     final winner = noScore
         ? (manualWinner.isEmpty ? null : manualWinner)
@@ -1742,7 +1830,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
           final header = <Widget>[
               if (item != null) ...[
                 Row(
-                  children: [
+        children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: SizedBox(
@@ -1775,11 +1863,11 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                 ),
                 const SizedBox(height: 12),
               ],
-              OutlinedButton.icon(
-                onPressed: _pickDate,
-                icon: const Icon(Icons.calendar_today, size: 18),
-                label: Text(dateFmt.format(_date)),
-              ),
+          OutlinedButton.icon(
+            onPressed: _pickDate,
+            icon: const Icon(Icons.calendar_today, size: 18),
+            label: Text(dateFmt.format(_date)),
+          ),
               const SizedBox(height: 12),
               if (_status == BoardgamePlayStatus.inProgress)
                 Padding(
@@ -1792,7 +1880,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                         color: Colors.orange.shade700,
                       ),
                       const SizedBox(width: 8),
-                      Text(
+            Text(
                         'Partie en cours',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
@@ -1845,55 +1933,55 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                   ),
                 ],
                 if (_isCoop) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Text(
+            const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
                         'Équipes coop',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: _coopTeamCount > 1
-                            ? () => setState(() => _coopTeamCount--)
-                            : null,
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                      Text('$_coopTeamCount'),
-                      IconButton(
-                        onPressed: _coopTeamCount < 12
-                            ? () => setState(() => _coopTeamCount++)
-                            : null,
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
-                    ],
+                    style: Theme.of(context).textTheme.labelLarge,
                   ),
-                  if (_coopTeamCount <= 1) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Résultat face au jeu',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    SegmentedButton<bool>(
+                  const Spacer(),
+                  IconButton(
+                    onPressed: _coopTeamCount > 1
+                        ? () => setState(() => _coopTeamCount--)
+                        : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  Text('$_coopTeamCount'),
+                  IconButton(
+                        onPressed: _coopTeamCount < 12
+                        ? () => setState(() => _coopTeamCount++)
+                        : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+              if (_coopTeamCount <= 1) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Résultat face au jeu',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<bool>(
               showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: true,
-                          label: Text('Victoire'),
-                          icon: Icon(Icons.check_circle_outline),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          label: Text('Défaite'),
-                          icon: Icon(Icons.cancel_outlined),
-                        ),
-                      ],
-                      selected: _coopVictory == null ? {} : {_coopVictory!},
-                      emptySelectionAllowed: true,
-                      onSelectionChanged: (s) =>
-                          setState(() => _coopVictory = s.firstOrNull),
+                  segments: const [
+                    ButtonSegment(
+                      value: true,
+                      label: Text('Victoire'),
+                      icon: Icon(Icons.check_circle_outline),
                     ),
+                    ButtonSegment(
+                      value: false,
+                      label: Text('Défaite'),
+                      icon: Icon(Icons.cancel_outlined),
+                    ),
+                  ],
+                  selected: _coopVictory == null ? {} : {_coopVictory!},
+                  emptySelectionAllowed: true,
+                  onSelectionChanged: (s) =>
+                      setState(() => _coopVictory = s.firstOrNull),
+                ),
                   ],
                 ],
           ];
@@ -1901,7 +1989,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
               if (!_isCoop) ...[
                 const SizedBox(height: 16),
                 _winnerPicker(scheme),
-                const SizedBox(height: 8),
+              const SizedBox(height: 8),
                 TextField(
                   controller: _winReasonController,
                   onTapOutside: (_) =>
@@ -2015,12 +2103,12 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                     ...setup,
                     const SizedBox(height: 8),
                     editor(false),
-                  ] else ...[
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _playersOnlyController,
-                      decoration: const InputDecoration(
-                        labelText: 'Joueurs',
+          ] else ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _playersOnlyController,
+              decoration: const InputDecoration(
+                labelText: 'Joueurs',
                       ),
                       onTapOutside: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
@@ -2171,7 +2259,7 @@ class _TemplateFieldsState extends State<_TemplateFields> {
           autofocus: kSafeAutofocus,
           textCapitalization: TextCapitalization.sentences,
           maxLength: 20,
-          decoration: const InputDecoration(
+            decoration: const InputDecoration(
             labelText: 'Nom',
             counterText: '',
           ),
