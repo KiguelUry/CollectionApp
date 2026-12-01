@@ -10,8 +10,9 @@ import '../widgets/category_hub_header.dart';
 import '../widgets/category_type_hub.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
+import 'movie_catalog_grid_screen.dart';
 
-/// Hub films physiques — collection / formats / wishlist (template livres).
+/// Hub films physiques — collection / formats / wishlist / découverte TMDB.
 class MovieCollectionScreen extends StatelessWidget {
   const MovieCollectionScreen({super.key});
 
@@ -72,6 +73,22 @@ class MovieCollectionScreen extends StatelessWidget {
     );
   }
 
+  void _openGrid(
+    BuildContext context, {
+    required MovieCatalogSource source,
+    required String title,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MovieCatalogGridScreen(
+          source: source,
+          title: title,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -98,6 +115,19 @@ class MovieCollectionScreen extends StatelessWidget {
                   icon: Icons.video_library_rounded,
                   color: _accent,
                   onTap: () => _openHome(context, screenTitle: 'Films'),
+                ),
+                CategoryTypeHubItem(
+                  label: 'Découvrir',
+                  description: MovieCatalogService.tmdbEnabled
+                      ? 'Tendances TMDB de la semaine'
+                      : 'Recherche (TMDB non configuré)',
+                  icon: Icons.explore_outlined,
+                  color: Colors.deepPurple.shade400,
+                  onTap: () => _openGrid(
+                    context,
+                    source: MovieCatalogSource.discover,
+                    title: 'Découvrir des films',
+                  ),
                 ),
                 CategoryTypeHubItem(
                   label: 'Wishlist',

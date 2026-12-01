@@ -24,4 +24,12 @@ class MovieCatalogService {
 
     return ItunesMovieService.search(q);
   }
+
+  /// Découverte : tendances puis populaires (TMDB uniquement).
+  static Future<List<Map<String, String>>> discover() async {
+    if (!tmdbEnabled) return [];
+    final trending = await TmdbService.trendingMovies();
+    if (trending.isNotEmpty) return trending;
+    return TmdbService.popularMovies();
+  }
 }

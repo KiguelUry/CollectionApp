@@ -54,18 +54,60 @@ class TmdbService {
   static Future<List<Map<String, String>>> search(String query) =>
       searchMovies(query);
 
+  /// Films populaires (TMDB).
+  static Future<List<Map<String, String>>> popularMovies({int page = 1}) =>
+      _listMovies('/3/movie/popular', page: page);
+
+  /// Tendances semaine (meilleure « découverte »).
+  static Future<List<Map<String, String>>> trendingMovies({int page = 1}) =>
+      _listMovies('/3/trending/movie/week', page: page);
+
+  static Future<List<Map<String, String>>> _listMovies(
+    String path, {
+    int page = 1,
+  }) async {
+    final key = _apiKey;
+    if (key == null) return [];
+    try {
+      final uri = Uri.https('api.themoviedb.org', path, {
+        'api_key': key,
+        'language': 'fr-FR',
+        'page': '$page',
+      });
+      final response = await http.get(uri, headers: catalogHttpHeaders);
+      if (response.statusCode != 200) {
+        if (kDebugMode) {
+          debugPrint('TMDB list ${response.statusCode}: ${response.body}');
+        }
+        return [];
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['results'] as List<dynamic>? ?? [];
+      return list
+          .map((raw) => _mapMovie(raw as Map<String, dynamic>))
+          .whereType<Map<String, String>>()
+          .toList();
+    } catch (e) {
+      if (kDebugMode) debugPrint('TMDB list: $e');
+      return [];
+    }
+  }
+
   static Map<String, String>? _mapMovie(Map<String, dynamic> m) {
     final title = m['title']?.toString();
     if (title == null || title.isEmpty) return null;
-    final year = (m['release_date'] as String?)?.substring(0, 4);
+    final release = m['release_date']?.toString() ?? '';
+    final year = release.length >= 4 ? release.substring(0, 4) : '';
     final poster = m['poster_path']?.toString();
+    final vote = m['vote_average'];
     return {
       'title': title,
       'image_url': poster != null ? 'https://image.tmdb.org/t/p/w342$poster' : '',
-      'year': year ?? '',
+      'year': year,
       'media_kind': 'movie',
-      'physical_format': 'physical',
+      'physical_format': 'bluray',
       'tmdb_id': m['id']?.toString() ?? '',
+      if (vote is num) 'tmdb_rating': vote.toStringAsFixed(1),
       'source': 'tmdb',
     };
   }

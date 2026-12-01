@@ -5,6 +5,7 @@ import '../models/videogame_platform.dart';
 import '../services/videogame_catalog_service.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/category_type_hub.dart';
+import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'videogame_catalog_grid_screen.dart';
 import 'videogame_ranking_screen.dart';
@@ -28,15 +29,22 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
     super.dispose();
   }
 
-  void _openCollection(BuildContext context, {VideogamePlatform? platform}) {
+  void _openCollection(
+    BuildContext context, {
+    VideogamePlatform? platform,
+    bool openWishlist = false,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (ctx) => HomeScreen(
           category: CollectionCategory.videogame,
-          screenTitle: platform?.label ?? 'Mes jeux vidéo',
+          screenTitle: openWishlist
+              ? 'Wishlist jeux vidéo'
+              : (platform?.label ?? 'Mes jeux vidéo'),
           accentOverride: _accent,
           fixedVideogamePlatform: platform,
+          initialWishlistTab: openWishlist,
         ),
       ),
     );
@@ -167,6 +175,13 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
               ),
               items: [
                 CategoryTypeHubItem(
+                  label: 'Wishlist',
+                  description: 'Jeux à choper',
+                  icon: Icons.favorite_outline_rounded,
+                  color: Colors.pink.shade400,
+                  onTap: () => _openCollection(context, openWishlist: true),
+                ),
+                CategoryTypeHubItem(
                   label: 'Mon classement',
                   description: 'Tes notes, avis et % de finition',
                   icon: Icons.emoji_events_rounded,
@@ -218,6 +233,20 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
                   icon: Icons.gamepad_rounded,
                   color: Colors.orange.shade800,
                   onTap: () => _openConsoleFilter(context),
+                ),
+                CategoryTypeHubItem(
+                  label: 'Modifs',
+                  description: 'Historiques ajouts / lieux',
+                  icon: Icons.restore_rounded,
+                  color: Colors.blueGrey.shade700,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CollectionChangeHistoryScreen(
+                        category: CollectionCategory.videogame,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
