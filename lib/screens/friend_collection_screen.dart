@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../models/user_profile.dart';
 import '../services/friend_service.dart';
 import '../services/player_alias_service.dart';
 import '../services/profile_cache_service.dart';
@@ -82,6 +83,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   String? _bio;
   int? _playsTogether;
   int? _playsTotal;
+  bool _friendSharePlays = true;
   Set<CollectionCategory> _activeCategories = CollectionCategory.defaultActive;
 
   @override
@@ -183,9 +185,9 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         _friendService.canViewFriendWishlist(widget.profileId),
         ActiveCategories.load(),
         if (!_mine)
-          ProfileService().fetchProfile(widget.profileId).then((p) => p.bio)
+          ProfileService().fetchProfile(widget.profileId)
         else
-          Future<String?>.value(null),
+          Future<UserProfile?>.value(null),
       ]);
       // Filet de sécurité : jamais mes objets dans la vue d'un autre profil.
       final friendId = widget.profileId;
@@ -197,7 +199,9 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       _wishlistShared = results[3] as bool;
       _activeCategories = results[4] as Set<CollectionCategory>;
       if (!_mine) {
-        _bio = results[5] as String?;
+        final profile = results[5] as UserProfile?;
+        _bio = profile?.bio;
+        _friendSharePlays = profile?.sharePlays ?? true;
       }
       _wishlistItems = _wishlistShared == true
           ? (await _friendService.fetchFriendWishlistItems(friendId))
@@ -217,7 +221,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         if (!_mine)
           _countPlaysTogether().then((v) {
             _playsTogether = v;
-            _playsTotal = _countFriendPlaysTotal();
+            _playsTotal =
+                _friendSharePlays ? _countFriendPlaysTotal() : null;
           }),
       ]);
       _categorySynced = false;
@@ -340,6 +345,17 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   }
 
   Future<void> _openPlaysTogether({bool commonOnly = true}) async {
+    if (!commonOnly && !_friendSharePlays) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${widget.username} ne partage que les parties en commun',
+          ),
+        ),
+      );
+      return;
+    }
     final meNames = await _myPlayNames();
     final friendNames = await _friendPlayNames(meNames);
     if (!mounted) return;
@@ -854,7 +870,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               onPlaysTogetherTap: (_playsTogether ?? 0) > 0
                   ? () => _openPlaysTogether(commonOnly: true)
                   : null,
-              onPlaysTotalTap: (_playsTotal ?? 0) > 0
+              onPlaysTotalTap: _friendSharePlays && (_playsTotal ?? 0) > 0
                   ? () => _openPlaysTogether(commonOnly: false)
                   : null,
             ),
@@ -948,7 +964,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               Expanded(
                 child: Text(
                   '$together partie${together > 1 ? 's' : ''} ensemble'
-                  '${total > 0 ? ' · $total au total' : ''}',
+                  '${_friendSharePlays && total > 0 ? ' · $total au total' : ''}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,

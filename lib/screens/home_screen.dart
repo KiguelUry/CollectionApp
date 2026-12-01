@@ -87,10 +87,13 @@ class HomeScreen extends StatefulWidget {
   final LegoBuildKind? fixedLegoKind;
   final TechSubcategory? fixedTechSubcategory;
   final VideogamePlatform? fixedVideogamePlatform;
+  final MoviePhysicalFormat? fixedMovieFormat;
   final Map<String, String>? pendingCatalogHit;
 
   /// Wishlist seule (évite la liste plate collection livres).
   final bool bookWishlistOnly;
+  /// Ouvre directement l'onglet Wishlist (films, JV…).
+  final bool initialWishlistTab;
 
   const HomeScreen({
     super.key,
@@ -104,8 +107,10 @@ class HomeScreen extends StatefulWidget {
     this.fixedLegoKind,
     this.fixedTechSubcategory,
     this.fixedVideogamePlatform,
+    this.fixedMovieFormat,
     this.pendingCatalogHit,
     this.bookWishlistOnly = false,
+    this.initialWishlistTab = false,
   });
 
   @override
@@ -159,7 +164,11 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialWishlistTab ? 1 : 0,
+    );
     _userId = Supabase.instance.client.auth.currentUser!.id;
     // Pas de Realtime `.stream()` ici : chaque event relançait un SELECT *
     // (Egress + Log Ingestion). Refresh uniquement via CollectionRefresh.
@@ -241,6 +250,12 @@ class _HomeScreenState extends State<HomeScreen>
     var meta = metadataFromCatalogHit(hit, widget.category);
     if (widget.fixedLegoKind != null) {
       meta = {...meta, 'lego_kind': widget.fixedLegoKind!.dbValue};
+    }
+    if (widget.fixedMovieFormat != null) {
+      meta = {
+        ...meta,
+        'physical_format': widget.fixedMovieFormat!.dbValue,
+      };
     }
     if (widget.category == CollectionCategory.videogame) {
       final suggested = VideogamePlatform.inferFromText(hit['platform']);
@@ -982,6 +997,13 @@ class _HomeScreenState extends State<HomeScreen>
       return items
           .where((i) => itemMatchesVideogamePlatform(i.metadata, vgPlatform))
           .toList();
+    }
+    final movieFmt = widget.fixedMovieFormat;
+    if (movieFmt != null) {
+      return items.where((i) {
+        final raw = i.metadata?['physical_format']?.toString();
+        return MoviePhysicalFormat.fromDbValue(raw) == movieFmt;
+      }).toList();
     }
     return items;
   }

@@ -76,18 +76,18 @@ const collectionParityRoadmap = <CollectionParityRow>[
   CollectionParityRow(
     category: CollectionCategory.movie,
     features: {
-      CollectionParityFeature.hubScreen: ParityStatus.partial,
-      CollectionParityFeature.discoverSearch: ParityStatus.todo,
-      CollectionParityFeature.wishlist: ParityStatus.partial,
-      CollectionParityFeature.whereabouts: ParityStatus.todo,
+      CollectionParityFeature.hubScreen: ParityStatus.ready,
+      CollectionParityFeature.discoverSearch: ParityStatus.partial,
+      CollectionParityFeature.wishlist: ParityStatus.ready,
+      CollectionParityFeature.whereabouts: ParityStatus.partial,
       CollectionParityFeature.groupShare: ParityStatus.partial,
       CollectionParityFeature.socialActivity: ParityStatus.partial,
-      CollectionParityFeature.ratingsNotes: ParityStatus.todo,
+      CollectionParityFeature.ratingsNotes: ParityStatus.partial,
       CollectionParityFeature.duplicatesCopies: ParityStatus.todo,
-      CollectionParityFeature.categorySpecific: ParityStatus.todo,
+      CollectionParityFeature.categorySpecific: ParityStatus.ready,
     },
-    nextFocus: 'Hub type livres + recherche TMDB/Discogs physique + formats.',
-  ),
+    nextFocus: 'Grille découverte TMDB + enrichissement réalisateur.',
+  );
   CollectionParityRow(
     category: CollectionCategory.videogame,
     features: {

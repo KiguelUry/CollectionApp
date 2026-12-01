@@ -484,6 +484,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _settings.shareWishlistWithFriends,
                 onChanged: (v) => _settings.setShareWishlistWithFriends(v),
               ),
+              SwitchListTile(
+                title: const Text('Toutes mes parties visibles'),
+                subtitle: const Text(
+                  'Sinon les amis ne voient que les parties en commun',
+                ),
+                value: _settings.sharePlaysWithFriends,
+                onChanged: (v) => _settings.setSharePlaysWithFriends(v),
+              ),
               ListTile(
                 leading: const Icon(Icons.visibility_outlined),
                 title: const Text('Qui voit quoi ?'),

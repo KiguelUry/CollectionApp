@@ -88,6 +88,37 @@ enum MediaFormat {
   }
 }
 
+/// Support physique d'un film (stocké dans `metadata.physical_format`).
+enum MoviePhysicalFormat {
+  bluray,
+  dvd,
+  steelbook,
+  other;
+
+  String get dbValue => name;
+
+  String get label => switch (this) {
+        MoviePhysicalFormat.bluray => 'Blu-ray',
+        MoviePhysicalFormat.dvd => 'DVD',
+        MoviePhysicalFormat.steelbook => 'Steelbook',
+        MoviePhysicalFormat.other => 'Autre',
+      };
+
+  static MoviePhysicalFormat fromDbValue(String? v) {
+    final raw = v?.trim().toLowerCase();
+    if (raw == null || raw.isEmpty || raw == 'physical') {
+      return MoviePhysicalFormat.bluray;
+    }
+    if (raw == 'blu-ray' || raw == 'blu_ray' || raw == 'br') {
+      return MoviePhysicalFormat.bluray;
+    }
+    return MoviePhysicalFormat.values.firstWhere(
+      (e) => e.dbValue == raw,
+      orElse: () => MoviePhysicalFormat.other,
+    );
+  }
+}
+
 enum PressingType {
   original,
   reissue;
@@ -169,9 +200,12 @@ class CategoryMetadata {
       case CollectionCategory.videogame:
         return item.metadata?['platform']?.toString();
       case CollectionCategory.movie:
+        final fmt = MoviePhysicalFormat.fromDbValue(
+          item.metadata?['physical_format']?.toString(),
+        );
         final year = item.metadata?['year']?.toString();
-        if (year != null && year.isNotEmpty) return year;
-        return 'Blu-ray / DVD';
+        if (year != null && year.isNotEmpty) return '${fmt.label} · $year';
+        return fmt.label;
       case CollectionCategory.wildlife:
         return item.metadata?['scientific_name']?.toString();
       case CollectionCategory.restaurant:
@@ -346,7 +380,11 @@ class CategoryMetadata {
         }
         break;
       case CollectionCategory.movie:
-        rows.add(const MapEntry('Support', 'Physique (Blu-ray, DVD…)'));
+        rows.add(MapEntry(
+          'Support',
+          MoviePhysicalFormat.fromDbValue(m['physical_format']?.toString())
+              .label,
+        ));
         if ((m['year'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Année', m['year'].toString()));
         }

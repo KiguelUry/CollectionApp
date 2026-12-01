@@ -84,6 +84,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   final _movieYearController = TextEditingController();
   final _movieDirectorController = TextEditingController();
   String _movieKind = 'movie';
+  MoviePhysicalFormat _movieFormat = MoviePhysicalFormat.bluray;
 
   // High-Tech
   late TechSubcategory _techSub =
@@ -215,6 +216,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
       case CollectionCategory.movie:
         return {
           'media_kind': _movieKind,
+          'physical_format': _movieFormat.dbValue,
           if (_movieYearController.text.trim().isNotEmpty)
             'year': _movieYearController.text.trim(),
           if (_movieDirectorController.text.trim().isNotEmpty)
@@ -513,6 +515,17 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             DropdownMenuItem(value: 'series', child: Text('Série')),
           ],
           onChanged: (v) => setState(() => _movieKind = v ?? 'movie'),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<MoviePhysicalFormat>(
+          initialValue: _movieFormat,
+          decoration: const InputDecoration(labelText: 'Support'),
+          items: [
+            for (final f in MoviePhysicalFormat.values)
+              DropdownMenuItem(value: f, child: Text(f.label)),
+          ],
+          onChanged: (v) =>
+              setState(() => _movieFormat = v ?? MoviePhysicalFormat.bluray),
         ),
         const SizedBox(height: 12),
         TextField(

@@ -99,7 +99,8 @@ class ProfileService {
 
   static const _profileSelectFull =
       'id, username, bio, avatar_url, accent_color, showcase_public, '
-      'showcase_token, share_wishlist, hide_collection_from_non_friends, '
+      'showcase_token, share_wishlist, share_plays, '
+      'hide_collection_from_non_friends, '
       'hide_collection_from_friends, favorite_item_ids';
 
   static const _profileSelectLegacy =
@@ -364,6 +365,17 @@ class ProfileService {
         .from('profiles')
         .update({'share_wishlist': share})
         .eq('id', id);
+  }
+
+  Future<void> updateSharePlays(bool share) async {
+    final id = _userId;
+    if (id == null) throw Exception('Non connecté');
+
+    await _client
+        .from('profiles')
+        .update({'share_plays': share})
+        .eq('id', id);
+    invalidateCachedProfile(id);
   }
 
   Future<List<CollectionItem>> fetchFavoriteItems(List<String> itemIds) async {

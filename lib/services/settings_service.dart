@@ -19,6 +19,7 @@ class SettingsService extends ChangeNotifier {
   static const _keyHideFromNonFriends = 'settings_hide_from_non_friends';
   static const _keyHideFromFriends = 'settings_hide_from_friends';
   static const _keyShareWishlist = 'settings_share_wishlist_with_friends';
+  static const _keySharePlays = 'settings_share_plays_with_friends';
   static const _keyTileRatingMode = 'settings_tile_rating_display_mode';
   static const _keyCardSkin = 'settings_card_skin';
   static const _keyScaffoldBackground = 'settings_scaffold_background';
@@ -36,6 +37,8 @@ class SettingsService extends ChangeNotifier {
   bool hideCollectionFromFriends = false;
   /// Wishlist visible par les amis (défaut : oui).
   bool shareWishlistWithFriends = true;
+  /// Toutes les parties visibles (sinon seulement en commun).
+  bool sharePlaysWithFriends = true;
   /// Puce ★ sur tuiles : perso / communauté.
   TileRatingDisplayMode tileRatingDisplayMode =
       TileRatingDisplayMode.personalThenCommunity;
@@ -71,6 +74,7 @@ class SettingsService extends ChangeNotifier {
         _prefs!.getBool(_keyHideFromFriends) ?? false;
     shareWishlistWithFriends =
         _prefs!.getBool(_keyShareWishlist) ?? true;
+    sharePlaysWithFriends = _prefs!.getBool(_keySharePlays) ?? true;
     final ratingMode = _prefs!.getString(_keyTileRatingMode);
     if (ratingMode != null) {
       tileRatingDisplayMode = TileRatingDisplayMode.values.firstWhere(
@@ -88,9 +92,11 @@ class SettingsService extends ChangeNotifier {
     try {
       final profile = await ProfileService().fetchCurrentProfile();
       shareWishlistWithFriends = profile.shareWishlist;
+      sharePlaysWithFriends = profile.sharePlays;
       hideCollectionFromNonFriends = profile.hideCollectionFromNonFriends;
       hideCollectionFromFriends = profile.hideCollectionFromFriends;
       await _prefs?.setBool(_keyShareWishlist, shareWishlistWithFriends);
+      await _prefs?.setBool(_keySharePlays, sharePlaysWithFriends);
       await _prefs?.setBool(
         _keyHideFromNonFriends,
         hideCollectionFromNonFriends,
@@ -167,6 +173,17 @@ class SettingsService extends ChangeNotifier {
       await ProfileService().updateShareWishlist(value);
     } catch (_) {
       // Profil non synchronisé (migration SQL à exécuter)
+    }
+  }
+
+  Future<void> setSharePlaysWithFriends(bool value) async {
+    sharePlaysWithFriends = value;
+    await _prefs?.setBool(_keySharePlays, value);
+    notifyListeners();
+    try {
+      await ProfileService().updateSharePlays(value);
+    } catch (_) {
+      // Migration schema_profiles_share_plays.sql à exécuter
     }
   }
 

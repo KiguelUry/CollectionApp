@@ -198,7 +198,8 @@ class _CompactWhereaboutsDropdownState
   static String _normPlace(String raw) =>
       holderLabelStorageValue(raw).trim().toLowerCase();
 
-  /// Puces lieu uniques (foyers + suggestions), sans doublon ni « Inconnu ».
+  /// Puces lieu uniques (foyers déclarés + lieux déjà saisis pour moi),
+  /// sans doublon ni « Inconnu ». Rien n'est hardcodé (Annecy, Braine…).
   List<({String label, Household? home, bool isHome})> _dedupedPlaceChips() {
     final out = <({String label, Household? home, bool isHome})>[];
     final seen = <String>{};

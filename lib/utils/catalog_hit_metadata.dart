@@ -39,7 +39,7 @@ Map<String, dynamic> metadataFromCatalogHit(
       },
     CollectionCategory.movie => {
         'media_kind': 'movie',
-        'physical_format': hit['physical_format'] ?? 'physical',
+        'physical_format': hit['physical_format'] ?? 'bluray',
         if (hit['year']?.isNotEmpty == true) 'year': hit['year'],
         if (hit['tmdb_id']?.isNotEmpty == true) 'tmdb_id': hit['tmdb_id'],
         if (hit['itunes_id']?.isNotEmpty == true) 'itunes_id': hit['itunes_id'],

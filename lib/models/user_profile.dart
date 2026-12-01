@@ -8,6 +8,8 @@ class UserProfile {
   final String? showcaseToken;
   /// Wishlist visible par les amis (défaut : oui).
   final bool shareWishlist;
+  /// Toutes les parties visibles (sinon seulement celles en commun).
+  final bool sharePlays;
   final bool hideCollectionFromNonFriends;
   final bool hideCollectionFromFriends;
   /// Jusqu'à 6 objets « trophées » (ordre conservé).
@@ -22,6 +24,7 @@ class UserProfile {
     this.showcasePublic = false,
     this.showcaseToken,
     this.shareWishlist = true,
+    this.sharePlays = true,
     this.hideCollectionFromNonFriends = true,
     this.hideCollectionFromFriends = false,
     this.favoriteItemIds = const [],
@@ -37,6 +40,7 @@ class UserProfile {
       showcasePublic: json['showcase_public'] as bool? ?? false,
       showcaseToken: json['showcase_token'] as String?,
       shareWishlist: json['share_wishlist'] as bool? ?? true,
+      sharePlays: json['share_plays'] as bool? ?? true,
       hideCollectionFromNonFriends:
           json['hide_collection_from_non_friends'] as bool? ?? true,
       hideCollectionFromFriends:

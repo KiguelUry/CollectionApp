@@ -35,8 +35,14 @@ class FriendRatingsService {
     if (discogs != null && discogs.isNotEmpty) return 'discogs:$discogs';
     final isbn = meta['isbn']?.toString() ?? meta['isbn13']?.toString();
     if (isbn != null && isbn.isNotEmpty) return 'isbn:$isbn';
+    final rawg = meta['rawg_id']?.toString();
+    if (rawg != null && rawg.isNotEmpty) return 'rawg:$rawg';
     final igdb = meta['igdb_id']?.toString();
     if (igdb != null && igdb.isNotEmpty) return 'igdb:$igdb';
+    final tmdb = meta['tmdb_id']?.toString();
+    if (tmdb != null && tmdb.isNotEmpty) return 'tmdb:$tmdb';
+    final itunes = meta['itunes_id']?.toString();
+    if (itunes != null && itunes.isNotEmpty) return 'itunes:$itunes';
     return '${item.category.dbValue}|${item.title.trim().toLowerCase()}';
   }
 
