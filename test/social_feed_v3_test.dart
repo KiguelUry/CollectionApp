@@ -23,6 +23,13 @@ void main() {
       expect(resolveMosaicTiles(1, FeedMosaicDensity.sixteen), 1);
       expect(resolveMosaicTiles(20, FeedMosaicDensity.sixteen), 16);
     });
+
+    test('polaroid wall for few items', () {
+      expect(usePolaroidWall(1, FeedMosaicDensity.auto), isTrue);
+      expect(usePolaroidWall(3, FeedMosaicDensity.auto), isTrue);
+      expect(usePolaroidWall(4, FeedMosaicDensity.auto), isFalse);
+      expect(usePolaroidWall(1, FeedMosaicDensity.one), isFalse);
+    });
   });
 
   group('boardgame filters', () {

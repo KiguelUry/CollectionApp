@@ -51,6 +51,8 @@ class CollectionItemTile extends StatelessWidget {
   /// Affiche le cœur favori (ex. face à la poubelle).
   final bool showFavoriteHeart;
   final bool favoriteReadOnly;
+  /// Vue collection d'un ami : prêt anonymisé, badges overlap adaptés.
+  final bool friendView;
 
   const CollectionItemTile({
     super.key,
@@ -73,6 +75,7 @@ class CollectionItemTile extends StatelessWidget {
     this.onExpansionBaseFocus,
     this.showFavoriteHeart = true,
     this.favoriteReadOnly = false,
+    this.friendView = false,
   });
 
   bool get _isGrayed =>
@@ -477,7 +480,9 @@ class CollectionItemTile extends StatelessWidget {
 
   String? get _locationChipLabel {
     if (!_isBoardgame) return null;
-    if (item.isOnLoan) return 'Prêté à ${item.loaneeDisplayName}';
+    if (item.isOnLoan) {
+      return friendView ? 'Prêté' : 'Prêté à ${item.loaneeDisplayName}';
+    }
     final label = item.locationLabel?.trim();
     if (label != null && label.isNotEmpty) {
       final plain = holderLabelStorageValue(label).trim();
@@ -943,14 +948,26 @@ class CollectionItemTile extends StatelessWidget {
   Positioned? get _overlapBadge {
     final kind = overlapKind;
     if (kind == null || kind == FriendOverlapKind.none) return null;
-    final inColl = kind == FriendOverlapKind.inCollection;
+    final String label;
+    final Color color;
+    if (kind == FriendOverlapKind.inCollection) {
+      // Wishlist ami + je possède → « Je l'ai », pas « En commun ».
+      if (item.isWishlist) {
+        label = 'Je l\'ai';
+        color = Colors.teal.shade700;
+      } else {
+        label = 'En commun';
+        color = Colors.green.shade700;
+      }
+    } else {
+      label = 'Wishlist';
+      color = Colors.amber.shade800;
+    }
+    // À droite pour ne pas masquer / confondre avec le cœur favori (lecture seule).
     return Positioned(
       top: 4,
-      left: 4,
-      child: _badge(
-        inColl ? 'En commun' : 'Wishlist',
-        inColl ? Colors.green.shade700 : Colors.amber.shade800,
-      ),
+      right: onDelete != null ? 32 : 4,
+      child: _badge(label, color),
     );
   }
 

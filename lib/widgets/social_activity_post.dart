@@ -43,12 +43,22 @@ int resolveMosaicTiles(int count, FeedMosaicDensity density) {
     if (forced <= 0) return count.clamp(1, 16);
     return forced.clamp(1, count.clamp(1, 16));
   }
+  // Auto : mur compact (évite 1–2 polaroids géants).
   if (count <= 1) return 1;
-  if (count <= 2) return 2;
+  if (count <= 3) return count;
   if (count <= 4) return 4;
   if (count <= 6) return 6;
   if (count <= 9) return 9;
   return 12;
+}
+
+/// Peu d'items → mur polaroid horizontal plutôt qu'une seule image pleine largeur.
+bool usePolaroidWall(int count, FeedMosaicDensity density) {
+  if (density == FeedMosaicDensity.one) return false;
+  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 4) {
+    return false;
+  }
+  return count <= 3;
 }
 
 bool feedEventMatchesKind(ActivityEvent e, FeedActivityKindFilter kind) {
@@ -225,13 +235,51 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
           ),
           LayoutBuilder(
             builder: (context, constraints) {
-              // PC : ratio story 4:5 max ; mosaïque un peu plus large.
+              if (usePolaroidWall(group.count, widget.density)) {
+                final tileW = group.count == 1
+                    ? (constraints.maxWidth * 0.42).clamp(120.0, 168.0)
+                    : (constraints.maxWidth * 0.28).clamp(96.0, 128.0);
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final ev in group.events)
+                        SizedBox(
+                          width: tileW,
+                          child: AspectRatio(
+                            aspectRatio: 0.72,
+                            child: _PolaroidTile(
+                              event: ev,
+                              large: false,
+                              isWishlist: isWishlist,
+                              onOpen: widget.onOpenItem,
+                              onQuickWishlist: widget.onQuickWishlist,
+                              adding: widget.addingItemId == ev.itemId,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              }
+              // Mosaïque : hauteur calée sur lignes × colonnes (plus de cut du bas).
               final wide = constraints.maxWidth >= 520;
-              final ratio = tiles == 1
-                  ? (wide ? 1.15 : 0.95)
-                  : (wide ? 1.55 : 1.25);
-              return AspectRatio(
-                aspectRatio: ratio,
+              final cols = tiles <= 2
+                  ? 2
+                  : tiles <= 4
+                      ? 2
+                      : 3;
+              final rows = (tiles / cols).ceil().clamp(1, 4);
+              final cellW =
+                  (constraints.maxWidth - 16 - (cols - 1) * 6) / cols;
+              const cellRatio = 0.82;
+              final cellH = cellW / cellRatio;
+              final mosaicH = 16 + rows * cellH + (rows - 1) * 6;
+              return SizedBox(
+                height: mosaicH.clamp(140.0, wide ? 420.0 : 360.0),
                 child: Stack(
                   children: [
                     PageView.builder(
@@ -247,8 +295,6 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                         addingItemId: widget.addingItemId,
                       ),
                     ),
-                    // Flèches aussi sur slide unique multi-items? Non — multi-pages only.
-                    // Sur PC le scroll horizontal souris marche ; flèches restent cliquables.
                     if (slides.length > 1) ...[
                       Align(
                         alignment: Alignment.centerLeft,
@@ -442,7 +488,7 @@ class _MosaicSlide extends StatelessWidget {
           crossAxisCount: cols,
           mainAxisSpacing: 6,
           crossAxisSpacing: 6,
-          childAspectRatio: 0.78,
+          childAspectRatio: 0.82,
         ),
         itemCount: n,
         itemBuilder: (context, i) => _PolaroidTile(

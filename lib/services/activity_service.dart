@@ -6,6 +6,31 @@ import '../models/activity_event.dart';
 class ActivityService {
   final _client = Supabase.instance.client;
 
+  /// Cache session : réouverture Social sans attendre le réseau.
+  static List<ActivityEvent>? _feedCache;
+  static String? _feedCacheUserId;
+  static DateTime? _feedCacheAt;
+
+  List<ActivityEvent>? get cachedFriendsFeed {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null ||
+        _feedCacheUserId != uid ||
+        _feedCache == null ||
+        _feedCacheAt == null) {
+      return null;
+    }
+    if (DateTime.now().difference(_feedCacheAt!) > const Duration(minutes: 8)) {
+      return null;
+    }
+    return List<ActivityEvent>.from(_feedCache!);
+  }
+
+  static void invalidateFeedCache() {
+    _feedCache = null;
+    _feedCacheUserId = null;
+    _feedCacheAt = null;
+  }
+
   Future<Map<String, Map<String, int>>> fetchReactionCounts(
     List<String> eventIds,
   ) async {
@@ -132,7 +157,12 @@ class ActivityService {
         .limit(limit);
 
     final list = rows as List;
-    if (list.isEmpty) return [];
+    if (list.isEmpty) {
+      _feedCache = const [];
+      _feedCacheUserId = userId;
+      _feedCacheAt = DateTime.now();
+      return [];
+    }
 
     final actorIds = list.map((r) => r['actor_id'] as String).toSet();
     final itemIds = list
@@ -140,24 +170,29 @@ class ActivityService {
         .whereType<String>()
         .toSet();
 
-    final profiles = await _client
+    // Profils + items en parallèle.
+    final profileFuture = _client
         .from('profiles')
         .select('id, username, avatar_url, accent_color')
         .inFilter('id', actorIds.toList());
+    final itemsFuture = itemIds.isEmpty
+        ? Future<List<dynamic>>.value(const [])
+        : _client
+            .from('collection_items')
+            .select('id, title, image_url, category, metadata')
+            .inFilter('id', itemIds.toList())
+            .then((rows) => List<dynamic>.from(rows as List));
+    final profiles = await profileFuture;
+    final itemsRows = await itemsFuture;
     final profileById = {
       for (final p in profiles as List)
-        p['id'] as String: Map<String, dynamic>.from(p),
+        p['id'] as String: Map<String, dynamic>.from(p as Map),
     };
 
     final itemById = <String, Map<String, dynamic>>{};
-    if (itemIds.isNotEmpty) {
-      final items = await _client
-          .from('collection_items')
-          .select('id, title, image_url, category, metadata')
-          .inFilter('id', itemIds.toList());
-      for (final it in items as List) {
-        itemById[it['id'] as String] = Map<String, dynamic>.from(it);
-      }
+    for (final it in itemsRows) {
+      final map = Map<String, dynamic>.from(it as Map);
+      itemById[map['id'] as String] = map;
     }
 
     String? resolveFeedImage(Map<String, dynamic>? it, Object? payload) {
@@ -181,7 +216,7 @@ class ActivityService {
       return null;
     }
 
-    return [
+    final events = [
       for (final row in list) ...[
         () {
           final map = Map<String, dynamic>.from(row);
@@ -216,5 +251,9 @@ class ActivityService {
         }(),
       ],
     ];
+    _feedCache = List<ActivityEvent>.from(events);
+    _feedCacheUserId = userId;
+    _feedCacheAt = DateTime.now();
+    return events;
   }
 }

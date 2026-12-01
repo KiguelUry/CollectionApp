@@ -67,6 +67,7 @@ class _CompactWhereaboutsDropdownState
   final _groupService = GroupService();
   final _friendService = FriendService();
   final _manualFocusNode = FocusNode();
+  final _personSearchFocus = FocusNode();
   late TextEditingController _manualController;
   final _personSearch = TextEditingController();
 
@@ -76,6 +77,7 @@ class _CompactWhereaboutsDropdownState
   List<String> _placeSuggestions = [];
   bool _defaultApplied = false;
   bool _manualMode = false;
+  bool _personListOpen = false;
   _WhoPane? _pane;
 
   bool get _manualIsPlace => _pane != _WhoPane.person;
@@ -88,6 +90,10 @@ class _CompactWhereaboutsDropdownState
     // Champ « Nouveau lieu » toujours vide (pas de pré-remplissage).
     _manualController = TextEditingController();
     _meUserId = _personalUserId;
+    _personSearchFocus.addListener(() {
+      if (!mounted) return;
+      setState(() => _personListOpen = _personSearchFocus.hasFocus);
+    });
     _seedFromCache();
     _syncPaneFromProps();
     unawaited(_loadRemote());
@@ -245,9 +251,29 @@ class _CompactWhereaboutsDropdownState
   @override
   void dispose() {
     _personSearch.dispose();
+    _personSearchFocus.dispose();
     _manualController.dispose();
     _manualFocusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _removeHomeChip(Household home) async {
+    setState(() {
+      _homes = [
+        for (final h in _homes)
+          if (_normPlace(h.place) != _normPlace(home.place)) h,
+      ];
+    });
+    if (_isHomeSelected(home)) {
+      widget.onChanged(clearHolder: true, manualHolder: true);
+    }
+    final next = [
+      for (final h in HouseholdService.instance.homes)
+        if (_normPlace(h.place) != _normPlace(home.place)) h,
+    ];
+    unawaited(HouseholdService.instance.save(next));
+    // Aussi retirer du historique lieux s'il y était en doublon.
+    unawaited(_removeSuggestion(home.place));
   }
 
   Future<void> _loadRemote() async {
@@ -567,11 +593,12 @@ class _CompactWhereaboutsDropdownState
             ),
           ),
           const SizedBox(height: 6),
-          if (!widget.readOnly)
+          if (!widget.readOnly) ...[
             TextField(
               controller: _personSearch,
+              focusNode: _personSearchFocus,
               decoration: const InputDecoration(
-                hintText: 'Rechercher un ami ou saisir un nom…',
+                hintText: 'Rechercher un ami…',
                 prefixIcon: Icon(Icons.search_rounded, size: 20),
                 isDense: true,
                 border: OutlineInputBorder(),
@@ -593,26 +620,71 @@ class _CompactWhereaboutsDropdownState
                   _applySuggestion(t);
                 }
                 _personSearch.clear();
+                _personSearchFocus.unfocus();
               },
             ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final m in _filteredPeople().take(5))
-                _personChip(
-                  label: m.label,
-                  selected: _isSelectedUser(m.userId),
-                  avatarUrl: m.avatarUrl,
-                  accent: m.accentColor,
-                  onTap: widget.readOnly
-                      ? null
-                      : () => _selectUser(m.userId, m.label),
+            if (_personListOpen || _personSearch.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: Material(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(10),
+                  child: _filteredPeople().isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            _people.isEmpty
+                                ? 'Aucun ami trouvé.'
+                                : 'Aucun résultat.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          itemCount: _filteredPeople().length,
+                          separatorBuilder: (_, _) => Divider(
+                            height: 1,
+                            color: scheme.outlineVariant.withValues(alpha: 0.4),
+                          ),
+                          itemBuilder: (context, i) {
+                            final m = _filteredPeople()[i];
+                            final selected = _isSelectedUser(m.userId);
+                            return ListTile(
+                              dense: true,
+                              selected: selected,
+                              leading: ProfileAvatar(
+                                avatarUrl: m.avatarUrl,
+                                accentColorHex: m.accentColor,
+                                fallbackInitial: m.label,
+                                radius: 14,
+                              ),
+                              title: Text(
+                                m.label,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              trailing: selected
+                                  ? Icon(Icons.check_rounded,
+                                      color: scheme.primary, size: 20)
+                                  : null,
+                              onTap: () {
+                                _selectUser(m.userId, m.label);
+                                _personSearch.clear();
+                                _personSearchFocus.unfocus();
+                              },
+                            );
+                          },
+                        ),
                 ),
+              ),
             ],
-          ),
-          if (!widget.readOnly) ...[
             const SizedBox(height: 8),
             _manualField('Nouvelle personne'),
           ],
@@ -633,36 +705,36 @@ class _CompactWhereaboutsDropdownState
             runSpacing: 6,
             children: [
               for (final chip in _dedupedPlaceChips())
-                if (chip.isHome && chip.home != null)
-                  InputChip(
-                    avatar: const Icon(Icons.place_outlined, size: 16),
-                    label: Text(
-                      chip.label,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    selected: _isHomeSelected(chip.home!),
-                    onPressed: widget.readOnly
-                        ? null
-                        : () => _selectHome(chip.home!),
-                  )
-                else
-                  InputChip(
-                    avatar: const Icon(Icons.place_outlined, size: 16),
-                    label: Text(
-                      chip.label,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    selected: _normPlace(widget.holderLabel ?? '') ==
-                        _normPlace(chip.label),
-                    onPressed: widget.readOnly
-                        ? null
-                        : () => _applySuggestion(chip.label),
-                    onDeleted: widget.readOnly
-                        ? null
-                        : () => _removeSuggestion(chip.label),
+                InputChip(
+                  avatar: const Icon(Icons.place_outlined, size: 16),
+                  label: Text(
+                    chip.label,
+                    style: const TextStyle(fontSize: 12),
                   ),
+                  visualDensity: VisualDensity.compact,
+                  selected: chip.isHome && chip.home != null
+                      ? _isHomeSelected(chip.home!)
+                      : _normPlace(widget.holderLabel ?? '') ==
+                          _normPlace(chip.label),
+                  onPressed: widget.readOnly
+                      ? null
+                      : () {
+                          if (chip.isHome && chip.home != null) {
+                            _selectHome(chip.home!);
+                          } else {
+                            _applySuggestion(chip.label);
+                          }
+                        },
+                  onDeleted: widget.readOnly
+                      ? null
+                      : () {
+                          if (chip.isHome && chip.home != null) {
+                            _removeHomeChip(chip.home!);
+                          } else {
+                            _removeSuggestion(chip.label);
+                          }
+                        },
+                ),
             ],
           ),
           if (!widget.readOnly) ...[
@@ -698,28 +770,6 @@ class _CompactWhereaboutsDropdownState
     );
   }
 
-  Widget _personChip({
-    required String label,
-    required bool selected,
-    required String? avatarUrl,
-    required String? accent,
-    required VoidCallback? onTap,
-    IconData? icon,
-  }) {
-    return FilterChip(
-      avatar: icon != null
-          ? Icon(icon, size: 16)
-          : ProfileAvatar(
-              avatarUrl: avatarUrl,
-              accentColorHex: accent,
-              fallbackInitial: label,
-              radius: 10,
-            ),
-      label: Text(label),
-      selected: selected,
-      onSelected: onTap == null ? null : (_) => onTap(),
-    );
-  }
 }
 
 class _WhoTab extends StatelessWidget {

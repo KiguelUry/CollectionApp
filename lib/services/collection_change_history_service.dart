@@ -61,18 +61,17 @@ class CollectionChangeEvent {
       };
 }
 
-/// Historique local (SharedPreferences) — TTL 90 jours, max 120 entrées.
+/// Historique local (SharedPreferences) — **50 dernières entrées** (pas de TTL).
 ///
 /// Disparaît aussi si l'utilisateur efface les données du site / cookies
-/// (stockage navigateur), change de profil, ou dépasse le TTL / max.
+/// (stockage navigateur) ou change de profil. ~50 JSON légers = négligeable.
 class CollectionChangeHistoryService {
   CollectionChangeHistoryService._();
   static final instance = CollectionChangeHistoryService._();
 
   static const _keyPrefix = 'collection_change_history_v1_';
   static const _seenPrefix = 'collection_modifs_seen_v1_';
-  static const _ttl = Duration(days: 90);
-  static const _maxEntries = 120;
+  static const _maxEntries = 50;
 
   String _storageKey(String userId, CollectionCategory category) =>
       '$_keyPrefix${userId}_${category.dbValue}';
@@ -92,10 +91,9 @@ class CollectionChangeHistoryService {
       final list = (jsonDecode(raw) as List)
           .whereType<Map>()
           .map((e) => CollectionChangeEvent.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-      final cutoff = DateTime.now().subtract(_ttl);
-      final kept = list.where((e) => e.at.isAfter(cutoff)).toList()
+          .toList()
         ..sort((a, b) => b.at.compareTo(a.at));
+      final kept = list.take(_maxEntries).toList();
       if (kept.length != list.length) {
         await _save(userId, category, kept);
       }

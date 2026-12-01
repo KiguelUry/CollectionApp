@@ -234,7 +234,10 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
     final scheme = Theme.of(context).colorScheme;
     final desc = _cleanDescription;
 
-    return AlertDialog(
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: AlertDialog(
       title: Row(
         children: [
           if (widget.showBackButton) ...[
@@ -265,6 +268,8 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
                 child: Center(child: CircularProgressIndicator()),
               )
             : SingleChildScrollView(
+                // Clavier GSM : scroller jusqu'aux champs personne / lieu.
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,7 +425,7 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
                       const Divider(),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Partager avec un groupe'),
+                        title: const Text('Mettre en commun avec un groupe'),
                         value: _shareWithGroup,
                         onChanged: (v) => setState(() {
                           _shareWithGroup = v;
@@ -564,6 +569,7 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
               : const Text('Ajouter'),
         ),
       ],
+    ),
     );
   }
 }

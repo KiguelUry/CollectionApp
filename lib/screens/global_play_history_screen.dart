@@ -26,11 +26,14 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
   /// Pseudos (lower) : ne garder que les parties où l'un d'eux joue.
   final List<String>? playerNameFilter;
   final String? filterTitle;
+  /// Ouvre déjà en « toutes les parties » (filtre ami désactivé).
+  final bool startShowAllPlays;
 
   const GlobalPlayHistoryScreen({
     super.key,
     this.playerNameFilter,
     this.filterTitle,
+    this.startShowAllPlays = false,
   });
 
   @override
@@ -49,7 +52,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   String? _rankingGame;
   bool _mobileActionsCompact = false;
   /// false = filtre ami actif ; true = toutes les parties.
-  bool _showAllPlays = false;
+  late bool _showAllPlays = widget.startShowAllPlays;
 
   Set<String> get _nameFilter {
     final raw = widget.playerNameFilter;

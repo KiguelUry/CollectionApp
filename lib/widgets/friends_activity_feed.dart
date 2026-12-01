@@ -58,8 +58,14 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
   @override
   void initState() {
     super.initState();
+    final cached = _service.cachedFriendsFeed;
+    if (cached != null && cached.isNotEmpty) {
+      _groups = groupActivityEvents(cached);
+      _digests = _buildDigests(_groups);
+      _loading = false;
+    }
     _loadPrefs();
-    _load();
+    _load(silent: cached != null && cached.isNotEmpty);
     _loadGroups();
   }
 
@@ -147,11 +153,13 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
     return '${at.day}/${at.month}';
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final events = await _service.fetchFriendsFeed(limit: 80);
       _groups = groupActivityEvents(events);
@@ -159,8 +167,10 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
       final ids = [for (final group in _groups) group.head.id];
       unawaited(_loadReactions(ids));
     } catch (e) {
-      _groups = [];
-      _digests = [];
+      if (!silent) {
+        _groups = [];
+        _digests = [];
+      }
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);
@@ -356,7 +366,14 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(child: _buildFeedToolbar(scheme)),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _PinnedFeedToolbarDelegate(
+              scheme: scheme,
+              child: _buildFeedToolbar(scheme),
+              extent: widget.compactChrome ? 52 : 96,
+            ),
+          ),
           SliverToBoxAdapter(child: _buildPeopleStrip(scheme)),
           if (posts.isEmpty)
             const SliverToBoxAdapter(
@@ -898,5 +915,44 @@ class _StripChip extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Barre « Flux / Vue » épinglée pour changer la mosaïque après scroll.
+class _PinnedFeedToolbarDelegate extends SliverPersistentHeaderDelegate {
+  final ColorScheme scheme;
+  final Widget child;
+  final double extent;
+
+  _PinnedFeedToolbarDelegate({
+    required this.scheme,
+    required this.child,
+    required this.extent,
+  });
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Material(
+      color: scheme.surface,
+      elevation: overlapsContent || shrinkOffset > 0 ? 1.5 : 0,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedFeedToolbarDelegate oldDelegate) {
+    return oldDelegate.extent != extent ||
+        oldDelegate.scheme != scheme ||
+        oldDelegate.child != child;
   }
 }

@@ -81,6 +81,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   bool _mine = false;
   String? _bio;
   int? _playsTogether;
+  int? _playsTotal;
   Set<CollectionCategory> _activeCategories = CollectionCategory.defaultActive;
 
   @override
@@ -180,6 +181,11 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         _friendService.fetchItemsInCommonGroups(widget.profileId),
         _friendService.commonGroupIds(widget.profileId),
         _friendService.canViewFriendWishlist(widget.profileId),
+        ActiveCategories.load(),
+        if (!_mine)
+          ProfileService().fetchProfile(widget.profileId).then((p) => p.bio)
+        else
+          Future<String?>.value(null),
       ]);
       // Filet de sécurité : jamais mes objets dans la vue d'un autre profil.
       final friendId = widget.profileId;
@@ -189,26 +195,31 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       _groupItems = results[1] as List<CollectionItem>;
       _commonGroupIds = results[2] as Set<String>;
       _wishlistShared = results[3] as bool;
+      _activeCategories = results[4] as Set<CollectionCategory>;
+      if (!_mine) {
+        _bio = results[5] as String?;
+      }
       _wishlistItems = _wishlistShared == true
           ? (await _friendService.fetchFriendWishlistItems(friendId))
               .where((i) => _mine || i.addedBy == friendId)
               .toList()
           : [];
-      _overlap = _mine
-          ? FriendOverlapIndex.empty
-          : await buildFriendOverlapIndex([
+      final overlapFuture = _mine
+          ? Future.value(FriendOverlapIndex.empty)
+          : buildFriendOverlapIndex([
               ..._collectionItems,
               ..._groupItems,
               ..._wishlistItems,
             ]);
-      _activeCategories = await ActiveCategories.load();
-      await _loadPantheon();
-      if (!_mine) {
-        try {
-          _bio = (await ProfileService().fetchProfile(widget.profileId)).bio;
-        } catch (_) {}
-        _playsTogether = await _countPlaysTogether();
-      }
+      await Future.wait([
+        overlapFuture.then((v) => _overlap = v),
+        _loadPantheon(),
+        if (!_mine)
+          _countPlaysTogether().then((v) {
+            _playsTogether = v;
+            _playsTotal = _countFriendPlaysTotal();
+          }),
+      ]);
       _categorySynced = false;
       _error = null;
     } catch (e) {
@@ -319,7 +330,16 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     return keys.length;
   }
 
-  Future<void> _openPlaysTogether() async {
+  int _countFriendPlaysTotal() {
+    var n = 0;
+    for (final item in [..._collectionItems, ..._groupItems]) {
+      final plays = item.metadata?['boardgame_plays'];
+      if (plays is List) n += plays.length;
+    }
+    return n;
+  }
+
+  Future<void> _openPlaysTogether({bool commonOnly = true}) async {
     final meNames = await _myPlayNames();
     final friendNames = await _friendPlayNames(meNames);
     if (!mounted) return;
@@ -328,7 +348,10 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       MaterialPageRoute(
         builder: (_) => GlobalPlayHistoryScreen(
           playerNameFilter: friendNames.toList(),
-          filterTitle: 'Avec ${widget.username}',
+          filterTitle: commonOnly
+              ? 'Avec ${widget.username}'
+              : 'Parties · ${widget.username}',
+          startShowAllPlays: !commonOnly,
         ),
       ),
     );
@@ -827,8 +850,12 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               owned: _ownedVisibleCount,
               common: _commonCount,
               playsTogether: _playsTogether,
+              playsTotal: _playsTotal,
               onPlaysTogetherTap: (_playsTogether ?? 0) > 0
-                  ? _openPlaysTogether
+                  ? () => _openPlaysTogether(commonOnly: true)
+                  : null,
+              onPlaysTotalTap: (_playsTotal ?? 0) > 0
+                  ? () => _openPlaysTogether(commonOnly: false)
                   : null,
             ),
             const SizedBox(height: 14),
@@ -899,12 +926,14 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   }
 
   Widget _playsTogetherBlock() {
+    final together = _playsTogether ?? 0;
+    final total = _playsTotal ?? 0;
     return Material(
       color: Colors.white.withValues(alpha: 0.06),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: _openPlaysTogether,
+        onTap: () => _openPlaysTogether(commonOnly: true),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
@@ -918,7 +947,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '${_playsTogether ?? 0} partie${(_playsTogether ?? 0) > 1 ? 's' : ''} ensemble',
+                  '$together partie${together > 1 ? 's' : ''} ensemble'
+                  '${total > 0 ? ' · $total au total' : ''}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
@@ -1249,6 +1279,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               totalQuantity: entry.totalQuantity,
               showDuplicateBadge: entry.hasDuplicates,
               overlapKind: overlap == FriendOverlapKind.none ? null : overlap,
+              friendView: !_mine,
+              favoriteReadOnly: !_mine,
               onTap: () => _openItem(item, quantity: entry.totalQuantity),
               onLongPress: _mine
                   ? null
@@ -1266,7 +1298,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   }
 }
 
-/// En-tête sombre : avatar, pseudo, bio et 3 mini-stats sur une ligne.
+/// En-tête sombre : avatar, pseudo, bio et mini-stats.
 class _FriendHeader extends StatelessWidget {
   final String username;
   final String? avatarUrl;
@@ -1275,7 +1307,9 @@ class _FriendHeader extends StatelessWidget {
   final int owned;
   final int common;
   final int? playsTogether;
+  final int? playsTotal;
   final VoidCallback? onPlaysTogetherTap;
+  final VoidCallback? onPlaysTotalTap;
 
   const _FriendHeader({
     required this.username,
@@ -1285,7 +1319,9 @@ class _FriendHeader extends StatelessWidget {
     required this.owned,
     required this.common,
     required this.playsTogether,
+    this.playsTotal,
     this.onPlaysTogetherTap,
+    this.onPlaysTotalTap,
   });
 
   @override
@@ -1367,8 +1403,14 @@ class _FriendHeader extends StatelessWidget {
               _statDivider(),
               _MiniStat(
                 value: playsTogether == null ? '–' : '$playsTogether',
-                label: 'parties ensemble',
+                label: 'ensemble',
                 onTap: onPlaysTogetherTap,
+              ),
+              _statDivider(),
+              _MiniStat(
+                value: playsTotal == null ? '–' : '$playsTotal',
+                label: 'parties',
+                onTap: onPlaysTotalTap,
               ),
             ],
           ),
@@ -1401,10 +1443,8 @@ class _MiniStat extends StatelessWidget {
       children: [
         Text(
           value,
-          style: TextStyle(
+          style: const TextStyle(
             color: Colors.white,
-            decoration: onTap != null ? TextDecoration.underline : null,
-            decorationColor: Colors.white38,
             fontWeight: FontWeight.w800,
             fontSize: 18,
           ),
