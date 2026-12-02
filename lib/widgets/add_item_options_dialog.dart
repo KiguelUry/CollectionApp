@@ -119,9 +119,12 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
     if (id == null || id.isEmpty) return;
     if (mounted) setState(() => _photosLoading = true);
     try {
-      final photos = await BggService.fetchCommunityGallery(id);
+      final photos = await BggService.fetchCommunityGallery(
+        id,
+        excludeCoverUrl: widget.itemImageUrl,
+      );
       if (!mounted) return;
-      // Fusionne couverture seed + galerie communauté (sans doublons).
+      // Matériel seulement (pas la box en boucle). Seed widget déjà filtré.
       final merged = <BggGalleryPhoto>[];
       final seen = <String>{};
       void addAll(Iterable<BggGalleryPhoto> list) {
@@ -134,10 +137,6 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
       }
 
       addAll(widget.photos ?? const []);
-      if (widget.itemImageUrl != null &&
-          widget.itemImageUrl!.trim().isNotEmpty) {
-        addAll([BggGalleryPhoto(url: widget.itemImageUrl!.trim())]);
-      }
       addAll(photos);
       setState(() {
         _photos = merged;

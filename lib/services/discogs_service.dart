@@ -68,6 +68,37 @@ class DiscogsService {
     }
   }
 
+  /// Découverte : sorties les plus « wanted » Discogs (approx. populaires).
+  static Future<List<Map<String, String>>> discoverPopular({
+    MediaFormat format = MediaFormat.vinyl,
+    int limit = 24,
+  }) async {
+    if (!isConfigured) return [];
+    try {
+      final fmt = _formatParam(format);
+      final url = Uri.https('api.discogs.com', '/database/search', {
+        'type': 'release',
+        if (fmt != null) 'format': fmt,
+        'sort': 'want',
+        'sort_order': 'desc',
+        'per_page': '${limit.clamp(1, 50)}',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = data['results'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in results) {
+        final mapped = _mapSearchResult(raw as Map<String, dynamic>);
+        if (mapped != null) out.add(mapped);
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs discover: $e');
+      return [];
+    }
+  }
+
   static Future<Map<String, String>?> lookupByBarcode(
     String barcode, {
     MediaFormat format = MediaFormat.vinyl,

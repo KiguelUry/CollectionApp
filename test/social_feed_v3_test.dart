@@ -27,7 +27,8 @@ void main() {
     test('polaroid wall for few items', () {
       expect(usePolaroidWall(1, FeedMosaicDensity.auto), isTrue);
       expect(usePolaroidWall(3, FeedMosaicDensity.auto), isTrue);
-      expect(usePolaroidWall(4, FeedMosaicDensity.auto), isFalse);
+      expect(usePolaroidWall(6, FeedMosaicDensity.auto), isTrue);
+      expect(usePolaroidWall(7, FeedMosaicDensity.auto), isFalse);
       expect(usePolaroidWall(1, FeedMosaicDensity.one), isFalse);
     });
   });

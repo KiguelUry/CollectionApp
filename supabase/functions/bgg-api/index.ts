@@ -1007,6 +1007,28 @@ async function handleGame(id: string): Promise<Response> {
   return json({ game: { ...game, ...extras } });
 }
 
+function isBggCoverCaption(caption: string): boolean {
+  const c = caption.toLowerCase().trim();
+  if (!c) return false;
+  return /\b(box\s*cover|boxart|box\s*art|cover\s*art|front\s*cover|bo[iî]te|couverture|jaquette|cover)\b/i
+    .test(c);
+}
+
+/** Host + path sans query / segments taille — dédup variantes cover. */
+function normalizeBggImageKey(raw: string): string {
+  let url = raw.trim().replace(/\\/g, "");
+  if (url.startsWith("//")) url = `https:${url}`;
+  try {
+    const u = new URL(url);
+    let path = u.pathname
+      .replace(/\/fit-in\/\d+x\d+\//, "/")
+      .replace(/\/original\//, "/");
+    return `${u.host}${path}`.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
 async function handleImages(id: string): Promise<Response> {
   if (!/^\d+$/.test(id)) {
     return json({ error: "Invalid id" }, 400);
@@ -1018,7 +1040,7 @@ async function handleImages(id: string): Promise<Response> {
   target.searchParams.set("objectid", id);
   target.searchParams.set("objecttype", "thing");
   target.searchParams.set("pageid", "1");
-  target.searchParams.set("showcount", "12");
+  target.searchParams.set("showcount", "18");
   target.searchParams.set("sort", "hot");
   try {
     const res = await fetch(target.toString(), {
@@ -1031,11 +1053,15 @@ async function handleImages(id: string): Promise<Response> {
     const body = await res.json();
     const raw = Array.isArray(body?.images) ? body.images : [];
     const images: { url: string; caption: string }[] = [];
+    const seen = new Set<string>();
     for (const item of raw) {
       const url = bggGalleryUrl(item as Record<string, unknown>);
       if (!url) continue;
       const caption = String(item?.caption ?? "");
-      if (caption.toLowerCase().includes("box cover")) continue;
+      if (isBggCoverCaption(caption)) continue;
+      const key = normalizeBggImageKey(url);
+      if (seen.has(key)) continue;
+      seen.add(key);
       images.push({ url, caption });
       if (images.length >= 8) break;
     }

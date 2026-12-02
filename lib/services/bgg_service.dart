@@ -1415,22 +1415,34 @@ class BggService {
     return [for (final photo in photos) photo.url];
   }
 
-  static Future<List<BggGalleryPhoto>> fetchCommunityGallery(String bggId) async {
+  /// Cache session : évite de refetch la galerie à chaque ouverture de fiche.
+  static final Map<String, List<BggGalleryPhoto>> _galleryCache = {};
+
+  static Future<List<BggGalleryPhoto>> fetchCommunityGallery(
+    String bggId, {
+    String? excludeCoverUrl,
+  }) async {
     final id = bggId.trim();
     if (id.isEmpty) return const [];
 
-    // 1) Galerie communauté (matériel / mise en table).
+    final cacheKey = '$id|${_normalizeImageKey(excludeCoverUrl ?? '')}';
+    final cached = _galleryCache[cacheKey];
+    if (cached != null) return List<BggGalleryPhoto>.from(cached);
+
+    // 1) Galerie communauté (matériel / mise en table) uniquement.
     List<BggGalleryPhoto> community = const [];
     if (_useWebJsonApi) {
       final data = await _jsonApiGet('images', {'id': id});
       final raw = data?['images'];
-      if (raw is List) community = _photosFromApiList(raw);
+      if (raw is List) {
+        community = _photosFromApiList(raw, excludeCoverUrl: excludeCoverUrl);
+      }
     }
     if (community.isEmpty) {
       try {
         var uri = Uri.parse(
           'https://api.geekdo.com/api/images?ajax=1&gallery=game&nosession=1'
-          '&objectid=$id&objecttype=thing&pageid=1&showcount=12&sort=hot',
+          '&objectid=$id&objecttype=thing&pageid=1&showcount=18&sort=hot',
         );
         if (kIsWeb && usesCloudflareCatalogProxy) {
           uri = buildCatalogProxyUri(uri.toString());
@@ -1442,50 +1454,100 @@ class BggService {
         if (response.statusCode == 200 && response.body.isNotEmpty) {
           final decoded = jsonDecode(response.body);
           final images = decoded is Map ? decoded['images'] : null;
-          if (images is List) community = _galleryPhotos(images);
+          if (images is List) {
+            community =
+                _galleryPhotos(images, excludeCoverUrl: excludeCoverUrl);
+          }
         }
       } catch (_) {}
     }
-    if (community.isNotEmpty) return community;
 
-    // 2) Fallback : images du geekitems (couverture / hero).
-    final extras = await _fetchGeekItemExtras(id);
-    final urls = extras['bgg_gallery_urls'];
-    if (urls is! List || urls.isEmpty) return const [];
-    return [
-      for (final raw in urls)
-        if (raw.toString().startsWith('http'))
-          BggGalleryPhoto(url: raw.toString()),
-    ];
+    // Pas de fallback geekitems (multi-tailles de la même box) — ça polluait
+    // la bande « Aperçus & matériel » avec des couvertures répétées.
+    _galleryCache[cacheKey] = List<BggGalleryPhoto>.from(community);
+    return community;
   }
 
-  static List<BggGalleryPhoto> _photosFromApiList(List<dynamic> raw) {
-    final photos = <BggGalleryPhoto>[];
+  /// Caption typique d'une boîte / cover BGG (FR + EN).
+  static bool _isCoverCaption(String caption) {
+    final c = caption.toLowerCase().trim();
+    if (c.isEmpty) return false;
+    return RegExp(
+      r'\b(box\s*cover|boxart|box\s*art|cover\s*art|front\s*cover|'
+      r'bo[iî]te|couverture|jaquette|cover)\b',
+      caseSensitive: false,
+    ).hasMatch(c);
+  }
+
+  /// Clé de dédoublonnage : host + path sans query / segments taille geekdo.
+  static String _normalizeImageKey(String raw) {
+    var url = raw.trim().replaceAll(r'\', '');
+    if (url.startsWith('//')) url = 'https:$url';
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) return url.toLowerCase();
+    var path = uri.path;
+    // /original/… et /fit-in/WxH/… pointent souvent sur la même image.
+    path = path
+        .replaceFirst(RegExp(r'/fit-in/\d+x\d+/'), '/')
+        .replaceFirst(RegExp(r'/original/'), '/');
+    return '${uri.host}$path'.toLowerCase();
+  }
+
+  static List<BggGalleryPhoto> _filterMaterialPhotos(
+    Iterable<BggGalleryPhoto> input, {
+    String? excludeCoverUrl,
+  }) {
+    final excludeKey = excludeCoverUrl == null || excludeCoverUrl.trim().isEmpty
+        ? null
+        : _normalizeImageKey(excludeCoverUrl);
+    final seen = <String>{};
+    final out = <BggGalleryPhoto>[];
+    for (final photo in input) {
+      if (_isCoverCaption(photo.caption)) continue;
+      final url = photo.url.trim().replaceAll(r'\', '');
+      if (!url.startsWith('http')) continue;
+      final key = _normalizeImageKey(url);
+      if (excludeKey != null && key == excludeKey) continue;
+      if (!seen.add(key)) continue;
+      out.add(BggGalleryPhoto(url: url, caption: photo.caption));
+      if (out.length >= 8) break;
+    }
+    return out;
+  }
+
+  static List<BggGalleryPhoto> _photosFromApiList(
+    List<dynamic> raw, {
+    String? excludeCoverUrl,
+  }) {
+    final parsed = <BggGalleryPhoto>[];
     for (final entry in raw) {
       if (entry is String) {
         final url = entry.replaceAll(r'\', '');
-        if (url.startsWith('http')) photos.add(BggGalleryPhoto(url: url));
+        if (url.startsWith('http')) {
+          parsed.add(BggGalleryPhoto(url: url));
+        }
       } else if (entry is Map) {
         final url = (entry['url'] ?? '').toString().replaceAll(r'\', '');
         if (!url.startsWith('http')) continue;
-        photos.add(
+        parsed.add(
           BggGalleryPhoto(
             url: url,
             caption: (entry['caption'] ?? '').toString(),
           ),
         );
       }
-      if (photos.length >= 8) break;
     }
-    return photos;
+    return _filterMaterialPhotos(parsed, excludeCoverUrl: excludeCoverUrl);
   }
 
-  static List<BggGalleryPhoto> _galleryPhotos(List<dynamic> images) {
-    final photos = <BggGalleryPhoto>[];
+  static List<BggGalleryPhoto> _galleryPhotos(
+    List<dynamic> images, {
+    String? excludeCoverUrl,
+  }) {
+    final parsed = <BggGalleryPhoto>[];
     for (final raw in images) {
       if (raw is! Map) continue;
       final caption = raw['caption']?.toString() ?? '';
-      if (caption.toLowerCase().contains('box cover')) continue;
       final nested = raw['images'];
       String? nestedUrl;
       if (nested is Map) {
@@ -1500,14 +1562,10 @@ class BggService {
       final url = (nestedUrl ?? raw['imageurl_lg'] ?? raw['imageurl'] ?? raw['url'])
           ?.toString()
           .replaceAll(r'\', '');
-      if (url != null &&
-          url.startsWith('http') &&
-          photos.every((photo) => photo.url != url)) {
-        photos.add(BggGalleryPhoto(url: url, caption: caption));
-      }
-      if (photos.length >= 8) break;
+      if (url == null || !url.startsWith('http')) continue;
+      parsed.add(BggGalleryPhoto(url: url, caption: caption));
     }
-    return photos;
+    return _filterMaterialPhotos(parsed, excludeCoverUrl: excludeCoverUrl);
   }
 
   /// Fiche BGG du jeu (règles, fichiers, forum).

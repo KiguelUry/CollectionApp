@@ -45,9 +45,7 @@ int resolveMosaicTiles(int count, FeedMosaicDensity density) {
   }
   // Auto : mur compact (évite 1–2 polaroids géants).
   if (count <= 1) return 1;
-  if (count <= 3) return count;
-  if (count <= 4) return 4;
-  if (count <= 6) return 6;
+  if (count <= 6) return count;
   if (count <= 9) return 9;
   return 12;
 }
@@ -55,10 +53,11 @@ int resolveMosaicTiles(int count, FeedMosaicDensity density) {
 /// Peu d'items → mur polaroid horizontal plutôt qu'une seule image pleine largeur.
 bool usePolaroidWall(int count, FeedMosaicDensity density) {
   if (density == FeedMosaicDensity.one) return false;
-  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 4) {
+  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 6) {
     return false;
   }
-  return count <= 3;
+  // Auto / densités légères : mur jusqu'à 6 pour un rythme « polaroid ».
+  return count <= 6;
 }
 
 bool feedEventMatchesKind(ActivityEvent e, FeedActivityKindFilter kind) {
@@ -212,22 +211,12 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                   ),
                 ),
                 if (cat != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surface.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      cat,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  Text(
+                    cat,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
                     ),
                   ),
               ],
@@ -236,15 +225,18 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
           LayoutBuilder(
             builder: (context, constraints) {
               if (usePolaroidWall(group.count, widget.density)) {
-                final tileW = group.count == 1
-                    ? (constraints.maxWidth * 0.42).clamp(120.0, 168.0)
-                    : (constraints.maxWidth * 0.28).clamp(96.0, 128.0);
+                final n = group.count;
+                final tileW = n == 1
+                    ? (constraints.maxWidth * 0.38).clamp(112.0, 148.0)
+                    : n <= 3
+                        ? (constraints.maxWidth * 0.26).clamp(88.0, 118.0)
+                        : (constraints.maxWidth * 0.22).clamp(78.0, 104.0);
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
                   child: Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       for (final ev in group.events)
                         SizedBox(

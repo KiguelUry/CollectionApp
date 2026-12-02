@@ -26,6 +26,14 @@ class MediaCatalogService {
     );
   }
 
+  /// Découverte Discogs (want desc) — vide si pas de token.
+  static Future<List<Map<String, String>>> discover({
+    MediaFormat format = MediaFormat.vinyl,
+    int limit = 24,
+  }) {
+    return DiscogsService.discoverPopular(format: format, limit: limit);
+  }
+
   /// Recherche par titre, artiste, ou les deux combinés.
   static Future<List<Map<String, String>>> searchReleasesAdvanced({
     MediaFormat format = MediaFormat.vinyl,

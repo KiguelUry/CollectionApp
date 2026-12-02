@@ -77,7 +77,7 @@ const collectionParityRoadmap = <CollectionParityRow>[
     category: CollectionCategory.movie,
     features: {
       CollectionParityFeature.hubScreen: ParityStatus.ready,
-      CollectionParityFeature.discoverSearch: ParityStatus.partial,
+      CollectionParityFeature.discoverSearch: ParityStatus.ready,
       CollectionParityFeature.wishlist: ParityStatus.ready,
       CollectionParityFeature.whereabouts: ParityStatus.partial,
       CollectionParityFeature.groupShare: ParityStatus.partial,
@@ -86,7 +86,7 @@ const collectionParityRoadmap = <CollectionParityRow>[
       CollectionParityFeature.duplicatesCopies: ParityStatus.todo,
       CollectionParityFeature.categorySpecific: ParityStatus.ready,
     },
-    nextFocus: 'Enrichissement réalisateur TMDB + notes amis.',
+    nextFocus: 'Notes amis tmdb: + formats déjà en place.',
   ),
   CollectionParityRow(
     category: CollectionCategory.videogame,
@@ -107,7 +107,7 @@ const collectionParityRoadmap = <CollectionParityRow>[
     category: CollectionCategory.media,
     features: {
       CollectionParityFeature.hubScreen: ParityStatus.ready,
-      CollectionParityFeature.discoverSearch: ParityStatus.partial,
+      CollectionParityFeature.discoverSearch: ParityStatus.ready,
       CollectionParityFeature.wishlist: ParityStatus.ready,
       CollectionParityFeature.whereabouts: ParityStatus.partial,
       CollectionParityFeature.groupShare: ParityStatus.partial,
@@ -116,7 +116,7 @@ const collectionParityRoadmap = <CollectionParityRow>[
       CollectionParityFeature.duplicatesCopies: ParityStatus.todo,
       CollectionParityFeature.categorySpecific: ParityStatus.partial,
     },
-    nextFocus: 'Découverte Discogs populaires + état / pressing.',
+    nextFocus: 'État / pressing + notes amis discogs:',
   ),
   CollectionParityRow(
     category: CollectionCategory.card,

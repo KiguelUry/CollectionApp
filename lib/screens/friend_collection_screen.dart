@@ -651,7 +651,9 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
                 _collectionItems.isEmpty &&
                 _pantheonIds.isEmpty &&
                 !(_mine && OwnProfilePanel.memory != null)
-            ? const Center(child: CircularProgressIndicator())
+            ? _FriendProfileSkeleton(
+                dark: friendProfile || (!_mine && widget.collectionView),
+              )
             : _error != null &&
                     _collectionItems.isEmpty &&
                     _pantheonIds.isEmpty
@@ -1586,6 +1588,74 @@ class _QuickPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Skeleton léger pendant le chargement profil ami (évite splash spinner).
+class _FriendProfileSkeleton extends StatelessWidget {
+  final bool dark;
+
+  const _FriendProfileSkeleton({required this.dark});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = dark ? Colors.white12 : Colors.black12;
+    Widget bar({double h = 14, double w = double.infinity}) => Container(
+          height: h,
+          width: w,
+          decoration: BoxDecoration(
+            color: base,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        Row(
+          children: [
+            CircleAvatar(radius: 36, backgroundColor: base),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  bar(h: 18, w: 140),
+                  const SizedBox(height: 8),
+                  bar(h: 12, w: 200),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            for (var i = 0; i < 4; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: bar(h: 40)),
+            ],
+          ],
+        ),
+        const SizedBox(height: 24),
+        bar(h: 16, w: 120),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 110,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: 4,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, _) => Container(
+              width: 90,
+              decoration: BoxDecoration(
+                color: base,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

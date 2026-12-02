@@ -96,6 +96,22 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
     await prefs.setString(_prefsKind, _kind.name);
   }
 
+  /// Cycle rapide densités sans ouvrir le sheet : Compact → Confort → Grand.
+  void _cycleDensity() {
+    setState(() {
+      _density = switch (_density) {
+        FeedMosaicDensity.auto ||
+        FeedMosaicDensity.four ||
+        FeedMosaicDensity.eight ||
+        FeedMosaicDensity.sixteen =>
+          FeedMosaicDensity.two,
+        FeedMosaicDensity.two => FeedMosaicDensity.one,
+        FeedMosaicDensity.one => FeedMosaicDensity.auto,
+      };
+    });
+    unawaited(_persistPrefs());
+  }
+
   Future<void> _loadReactions(List<String> eventIds) async {
     if (eventIds.isEmpty) return;
     final mine = await _service.fetchMyReactions(eventIds);
@@ -450,14 +466,27 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
                 ),
               ),
               const Spacer(),
-              TextButton.icon(
-                onPressed: _openFeedSettings,
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: const Text('Vue'),
+              TextButton(
+                onPressed: _cycleDensity,
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   foregroundColor: scheme.onSurfaceVariant,
                 ),
+                child: Text(
+                  _density == FeedMosaicDensity.auto ||
+                          _density == FeedMosaicDensity.four
+                      ? 'Compact'
+                      : _density == FeedMosaicDensity.one
+                          ? 'Grand'
+                          : 'Confort',
+                ),
+              ),
+              IconButton(
+                tooltip: 'Filtres du flux',
+                onPressed: _openFeedSettings,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                visualDensity: VisualDensity.compact,
+                color: scheme.onSurfaceVariant,
               ),
             ],
           ),

@@ -5,6 +5,7 @@ import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/profile_service.dart';
+import '../services/tmdb_service.dart';
 import '../utils/catalog_hit_metadata.dart';
 import '../widgets/add_item_options_dialog.dart';
 
@@ -17,6 +18,17 @@ Future<bool> quickAddMovieFromHit(
   var meta = metadataFromCatalogHit(hit, CollectionCategory.movie);
   var format = preferredFormat ??
       MoviePhysicalFormat.fromDbValue(hit['physical_format']);
+
+  final tmdbId = hit['tmdb_id']?.trim();
+  if (tmdbId != null &&
+      tmdbId.isNotEmpty &&
+      (meta['director'] == null || meta['director'].toString().isEmpty)) {
+    final director = await TmdbService.fetchDirector(tmdbId);
+    if (director != null && director.isNotEmpty) {
+      meta = {...meta, 'director': director};
+    }
+  }
+  if (!context.mounted) return false;
 
   final picked = await showModalBottomSheet<MoviePhysicalFormat>(
     context: context,

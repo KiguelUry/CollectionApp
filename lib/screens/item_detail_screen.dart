@@ -2454,7 +2454,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   Future<void> _loadBggPhotos(String bggId) async {
     if (mounted) setState(() => _bggPhotosLoading = true);
-    final photos = await BggService.fetchCommunityGallery(bggId);
+    final photos = await BggService.fetchCommunityGallery(
+      bggId,
+      excludeCoverUrl: _item.imageUrl,
+    );
     if (!mounted) return;
     setState(() {
       _bggPhotos = photos;

@@ -111,4 +111,30 @@ class TmdbService {
       'source': 'tmdb',
     };
   }
+
+  /// Réalisateur principal (credits crew job=Director).
+  static Future<String?> fetchDirector(String tmdbId) async {
+    final key = _apiKey;
+    final id = tmdbId.trim();
+    if (key == null || id.isEmpty) return null;
+    try {
+      final uri = Uri.https('api.themoviedb.org', '/3/movie/$id/credits', {
+        'api_key': key,
+      });
+      final response = await http.get(uri, headers: catalogHttpHeaders);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final crew = data['crew'] as List? ?? const [];
+      for (final raw in crew) {
+        if (raw is! Map) continue;
+        if (raw['job']?.toString() == 'Director') {
+          final name = raw['name']?.toString().trim() ?? '';
+          if (name.isNotEmpty) return name;
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('TMDB credits: $e');
+    }
+    return null;
+  }
 }

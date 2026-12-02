@@ -9,6 +9,8 @@ import '../widgets/media_quick_search_sheet.dart';
 import '../widgets/ui/hub_search_bar.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
+import 'media_catalog_grid_screen.dart';
+import '../services/media_catalog_service.dart';
 
 /// Hub Vinyles / CD / K7 — collection + formats + wishlist (template livres).
 class MediaCollectionScreen extends StatelessWidget {
@@ -89,6 +91,23 @@ class MediaCollectionScreen extends StatelessWidget {
                     context,
                     openWishlist: true,
                     screenTitle: 'Wishlist musique',
+                  ),
+                ),
+                CategoryTypeHubItem(
+                  label: 'Découvrir',
+                  description: MediaCatalogService.discogsEnabled
+                      ? 'Les plus demandés sur Discogs'
+                      : 'Recherche (Discogs non configuré)',
+                  icon: Icons.explore_outlined,
+                  color: Colors.deepPurple.shade400,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const MediaCatalogGridScreen(
+                        source: MediaCatalogSource.discover,
+                        title: 'Découvrir des albums',
+                      ),
+                    ),
                   ),
                 ),
                 for (final format in MediaFormat.values)

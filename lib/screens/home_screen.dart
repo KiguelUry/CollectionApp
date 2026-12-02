@@ -59,6 +59,7 @@ import '../models/tech_subcategory.dart';
 import '../models/videogame_platform.dart';
 import '../services/lego_catalog_service.dart';
 import '../services/movie_catalog_service.dart';
+import '../services/tmdb_service.dart';
 import '../services/videogame_catalog_service.dart';
 import 'boardgame/boardgame_discover_screen.dart';
 import '../widgets/watch_quick_search_sheet.dart';
@@ -256,6 +257,19 @@ class _HomeScreenState extends State<HomeScreen>
         ...meta,
         'physical_format': widget.fixedMovieFormat!.dbValue,
       };
+    }
+    if (widget.category == CollectionCategory.movie) {
+      final tmdbId = hit['tmdb_id']?.trim();
+      if (tmdbId != null &&
+          tmdbId.isNotEmpty &&
+          (meta['director'] == null ||
+              meta['director'].toString().trim().isEmpty)) {
+        final director = await TmdbService.fetchDirector(tmdbId);
+        if (director != null && director.isNotEmpty) {
+          meta = {...meta, 'director': director};
+        }
+        if (!mounted) return;
+      }
     }
     if (widget.category == CollectionCategory.videogame) {
       final suggested = VideogamePlatform.inferFromText(hit['platform']);
