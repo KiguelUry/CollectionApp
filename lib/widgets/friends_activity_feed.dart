@@ -382,15 +382,21 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          // Forum / Échanges + bandeau amis : scrollent hors écran.
+          if (!widget.compactChrome)
+            SliverToBoxAdapter(child: _buildCollapsibleShortcuts(scheme)),
+          if (!widget.compactChrome)
+            SliverToBoxAdapter(child: _buildPeopleStrip(scheme)),
           SliverPersistentHeader(
             pinned: true,
             delegate: _PinnedFeedToolbarDelegate(
               scheme: scheme,
               child: _buildFeedToolbar(scheme),
-              extent: widget.compactChrome ? 52 : 96,
+              extent: 52,
             ),
           ),
-          SliverToBoxAdapter(child: _buildPeopleStrip(scheme)),
+          if (widget.compactChrome)
+            SliverToBoxAdapter(child: _buildPeopleStrip(scheme)),
           if (posts.isEmpty)
             const SliverToBoxAdapter(
               child: Padding(
@@ -436,6 +442,8 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
                         emojis: _emoji,
                         onReact: _react,
                         onOpenItem: _openItem,
+                        onOpenBurst:
+                            g.isBurst ? () => _showBurstDetail(g) : null,
                         onQuickWishlist: _canAddFrom(e) ? _addFromActivity : null,
                         addingItemId: _addingItemId,
                       ),
@@ -449,75 +457,72 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
     );
   }
 
+  Widget _buildCollapsibleShortcuts(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.forum_outlined, size: 16),
+            label: const Text('Forum'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CommunityForumScreen(),
+              ),
+            ),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.handshake_outlined, size: 16),
+            label: const Text('Échanges'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ExchangesScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFeedToolbar(ColorScheme scheme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 8, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text(
-                'Flux',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: widget.compactChrome ? 16 : 18,
-                  letterSpacing: -0.2,
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: _cycleDensity,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: scheme.onSurfaceVariant,
-                ),
-                child: Text(
-                  _density == FeedMosaicDensity.auto ||
-                          _density == FeedMosaicDensity.four
-                      ? 'Compact'
-                      : _density == FeedMosaicDensity.one
-                          ? 'Grand'
-                          : 'Confort',
-                ),
-              ),
-              IconButton(
-                tooltip: 'Filtres du flux',
-                onPressed: _openFeedSettings,
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                visualDensity: VisualDensity.compact,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          // PC (compactChrome) : Forum/Échanges déjà dans la sidebar.
-          if (!widget.compactChrome) ...[
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.forum_outlined, size: 16),
-                  label: const Text('Forum'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CommunityForumScreen(),
-                    ),
-                  ),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.handshake_outlined, size: 16),
-                  label: const Text('Échanges'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ExchangesScreen()),
-                  ),
-                ),
-              ],
+          Text(
+            'Échos',
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: widget.compactChrome ? 16 : 18,
+              letterSpacing: -0.2,
             ),
-          ],
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: _cycleDensity,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: scheme.onSurfaceVariant,
+            ),
+            child: Text(
+              _density == FeedMosaicDensity.auto ||
+                      _density == FeedMosaicDensity.four
+                  ? 'Compact'
+                  : _density == FeedMosaicDensity.one
+                      ? 'Grand'
+                      : 'Confort',
+            ),
+          ),
+          IconButton(
+            tooltip: 'Filtres du flux',
+            onPressed: _openFeedSettings,
+            icon: const Icon(Icons.tune_rounded, size: 18),
+            visualDensity: VisualDensity.compact,
+            color: scheme.onSurfaceVariant,
+          ),
         ],
       ),
     );

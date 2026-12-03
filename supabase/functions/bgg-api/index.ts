@@ -1010,7 +1010,8 @@ async function handleGame(id: string): Promise<Response> {
 function isBggCoverCaption(caption: string): boolean {
   const c = caption.toLowerCase().trim();
   if (!c) return false;
-  return /\b(box\s*cover|boxart|box\s*art|cover\s*art|front\s*cover|bo[iî]te|couverture|jaquette|cover)\b/i
+  // Pas de `\bcover\b` seul : trop de photos matériel (table/cover art setup) disparaissaient.
+  return /\b(box\s*cover|boxart|box\s*art|cover\s*art|front\s*cover|bo[iî]te(\s|$)|couverture|jaquette)\b/i
     .test(c);
 }
 

@@ -331,17 +331,17 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
         }
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(
+        PopupMenuItem(
           value: CollectionSort.favoritesFirst,
-          child: Text('❤️ Prioritaires / favoris en premier'),
+          child: Text(
+            showWishlistSortOptions
+                ? '❤️ Prioritaires en premier'
+                : '❤️ Favoris en premier',
+          ),
         ),
         const PopupMenuItem(
           value: CollectionSort.titleAsc,
           child: Text('Titre A → Z'),
-        ),
-        const PopupMenuItem(
-          value: CollectionSort.titleDesc,
-          child: Text('Titre Z → A'),
         ),
         const PopupMenuItem(
           value: CollectionSort.ratingDesc,
@@ -352,24 +352,16 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
             value: CollectionSort.bggRatingDesc,
             child: Text('Note communautaire'),
           ),
-        if (showBoardgameGenreFilter) ...[
+        if (showBoardgameGenreFilter)
           const PopupMenuItem(
             value: CollectionSort.playsDesc,
             child: Text('Nombre de parties'),
           ),
+        if (!showWishlistSortOptions)
           const PopupMenuItem(
-            value: CollectionSort.durationAsc,
-            child: Text('Durée'),
+            value: CollectionSort.locationAsc,
+            child: Text('Localisation'),
           ),
-          const PopupMenuItem(
-            value: CollectionSort.dateAddedDesc,
-            child: Text('Date d\'ajout'),
-          ),
-        ],
-        const PopupMenuItem(
-          value: CollectionSort.locationAsc,
-          child: Text('Localisation'),
-        ),
         const PopupMenuItem(
           value: CollectionSort.estimatedValueDesc,
           child: Text('Valeur estimée'),
@@ -475,7 +467,8 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                     const SizedBox(height: 12),
                     _filterSection(
                       context,
-                      title: 'Favoris',
+                      title:
+                          showWishlistSortOptions ? 'Prioritaires' : 'Favoris',
                       icon: Icons.favorite_border,
                       child: Wrap(
                         spacing: 6,
@@ -491,7 +484,9 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                           ),
                           _sheetChip(
                             context,
-                            label: 'Favoris seulement',
+                            label: showWishlistSortOptions
+                                ? 'Prioritaires seulement'
+                                : 'Favoris seulement',
                             selected: sheetFilters.favoritesOnly,
                             onTap: () => apply(
                               sheetFilters.copyWith(favoritesOnly: true),
@@ -500,7 +495,7 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                         ],
                       ),
                     ),
-                    if (showBoardgameGenreFilter && !showWishlistSortOptions) ...[
+                    if (showBoardgameGenreFilter) ...[
                       _filterSection(
                         context,
                         title: 'Nombre de joueurs',
@@ -577,6 +572,8 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                           ],
                         ),
                       ),
+                    ],
+                    if (showBoardgameGenreFilter && !showWishlistSortOptions) ...[
                       _filterSection(
                         context,
                         title: 'Statut de jeu',
@@ -733,7 +730,7 @@ class _CollectionFilterBarState extends State<CollectionFilterBar> {
                           ],
                         ),
                       ),
-                    if (showFocusFilter)
+                    if (showFocusFilter && !showWishlistSortOptions)
                       _filterSection(
                         context,
                         title: 'Partage & groupes',

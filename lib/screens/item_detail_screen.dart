@@ -1301,6 +1301,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     if (!isBoardgame)
                       Wrap(
                         spacing: 8,
+                        runSpacing: 6,
                         children: [
                           Chip(
                             avatar: Icon(_item.category.icon, size: 18),
@@ -1310,6 +1311,42 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             Chip(label: Text(_item.bookSubcategory!.label)),
                           if (_item.cardSubcategory != null)
                             Chip(label: Text(_item.cardSubcategory!.label)),
+                          if (isBook && _item.isRead)
+                            const Chip(
+                              avatar: Icon(Icons.menu_book, size: 16),
+                              label: Text('Lu'),
+                            ),
+                          if (isVideogame &&
+                              (_item.metadata?['platform']
+                                      ?.toString()
+                                      .trim()
+                                      .isNotEmpty ??
+                                  false))
+                            Chip(
+                              avatar: const Icon(Icons.sports_esports, size: 16),
+                              label: Text(
+                                _item.metadata!['platform'].toString(),
+                              ),
+                            ),
+                          if (_item.category == CollectionCategory.movie)
+                            Chip(
+                              avatar: const Icon(Icons.movie_filter, size: 16),
+                              label: Text(
+                                MoviePhysicalFormat.fromDbValue(
+                                  _item.metadata?['physical_format']
+                                      ?.toString(),
+                                ).label,
+                              ),
+                            ),
+                          if (_item.category == CollectionCategory.media)
+                            Chip(
+                              avatar: const Icon(Icons.album, size: 16),
+                              label: Text(
+                                MediaFormat.fromDbValue(
+                                  _item.metadata?['format']?.toString(),
+                                ).label,
+                              ),
+                            ),
                         ],
                       ),
                     if (!isWishlist)
@@ -2763,6 +2800,20 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       }
     }
 
+    // Autres collections : mêmes puces « vibe JdS » à partir des métadonnées.
+    final accentTiles = <Widget>[...boardTiles];
+    var remainingRows = List<MapEntry<String, String>>.from(extraRows);
+    if (!isBoardgame && remainingRows.isNotEmpty) {
+      final accent = _item.category.color;
+      final take = remainingRows.take(4).toList();
+      remainingRows = remainingRows.skip(take.length).toList();
+      for (final row in take) {
+        accentTiles.add(
+          _infoTile(_iconForMetaKey(row.key), row.value, accent),
+        );
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2777,26 +2828,26 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text('Maison d\'édition · $publishers'),
           ),
-        if (boardTiles.isNotEmpty) ...[
-          if (boardTiles.length >= 2)
+        if (accentTiles.isNotEmpty) ...[
+          if (accentTiles.length >= 2)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: boardTiles.take(2).toList(),
+              children: accentTiles.take(2).toList(),
             ),
-          if (boardTiles.length > 2) ...[
+          if (accentTiles.length > 2) ...[
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: boardTiles.skip(2).take(2).toList(),
+              children: accentTiles.skip(2).take(2).toList(),
             ),
-          ] else if (boardTiles.length == 1)
+          ] else if (accentTiles.length == 1)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: boardTiles,
+              children: accentTiles,
             ),
-          if (extraRows.isNotEmpty) const SizedBox(height: 12),
+          if (remainingRows.isNotEmpty) const SizedBox(height: 12),
         ],
-        ...extraRows.map(
+        ...remainingRows.map(
           (row) => ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
@@ -3008,6 +3059,32 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         ),
       ),
     );
+  }
+
+  IconData _iconForMetaKey(String key) {
+    final k = key.toLowerCase();
+    if (k.contains('auteur') || k.contains('réalis')) return Icons.person_outline;
+    if (k.contains('année') || k.contains('parution')) {
+      return Icons.calendar_today_outlined;
+    }
+    if (k.contains('plateforme') || k.contains('support')) {
+      return Icons.devices_outlined;
+    }
+    if (k.contains('format') || k.contains('pressage')) {
+      return Icons.album_outlined;
+    }
+    if (k.contains('type') || k.contains('univers')) {
+      return Icons.category_outlined;
+    }
+    if (k.contains('rareté') || k.contains('gradation')) {
+      return Icons.workspace_premium_outlined;
+    }
+    if (k.contains('marque') || k.contains('modèle')) {
+      return Icons.precision_manufacturing_outlined;
+    }
+    if (k.contains('pièces') || k.contains('set')) return Icons.extension_outlined;
+    if (k.contains('kilométr')) return Icons.speed_outlined;
+    return Icons.info_outline;
   }
 
   Widget _infoTile(

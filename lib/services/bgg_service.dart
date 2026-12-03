@@ -1429,9 +1429,10 @@ class BggService {
     final cached = _galleryCache[cacheKey];
     if (cached != null) return List<BggGalleryPhoto>.from(cached);
 
-    // 1) Galerie communauté (matériel / mise en table) uniquement.
+    // 1) Galerie communauté (matériel / mise en table).
     List<BggGalleryPhoto> community = const [];
-    if (_useWebJsonApi) {
+    // Toujours tenter l'edge `bgg-api` si dispo (web CORS).
+    if (_useWebJsonApi || kIsWeb) {
       final data = await _jsonApiGet('images', {'id': id});
       final raw = data?['images'];
       if (raw is List) {
@@ -1444,7 +1445,7 @@ class BggService {
           'https://api.geekdo.com/api/images?ajax=1&gallery=game&nosession=1'
           '&objectid=$id&objecttype=thing&pageid=1&showcount=18&sort=hot',
         );
-        if (kIsWeb && usesCloudflareCatalogProxy) {
+        if (kIsWeb) {
           uri = buildCatalogProxyUri(uri.toString());
         }
         final response = await http.get(
@@ -1462,22 +1463,24 @@ class BggService {
       } catch (_) {}
     }
 
-    // Pas de fallback geekitems (multi-tailles de la même box) — ça polluait
-    // la bande « Aperçus & matériel » avec des couvertures répétées.
+    // Pas de fallback multi-tailles couverture. Si 0 photo : bande vide.
     _galleryCache[cacheKey] = List<BggGalleryPhoto>.from(community);
     return community;
   }
 
-  /// Caption typique d'une boîte / cover BGG (FR + EN).
+  /// Caption typique d'une **boîte** BGG uniquement (pas « cover » seul :
+  /// trop de photos matériel étaient filtrées → galerie vide).
   static bool _isCoverCaption(String caption) {
     final c = caption.toLowerCase().trim();
     if (c.isEmpty) return false;
     return RegExp(
       r'\b(box\s*cover|boxart|box\s*art|cover\s*art|front\s*cover|'
-      r'bo[iî]te|couverture|jaquette|cover)\b',
+      r'bo[iî]te(\s|$)|couverture|jaquette)\b',
       caseSensitive: false,
     ).hasMatch(c);
   }
+
+  static void clearGalleryCache() => _galleryCache.clear();
 
   /// Clé de dédoublonnage : host + path sans query / segments taille geekdo.
   static String _normalizeImageKey(String raw) {

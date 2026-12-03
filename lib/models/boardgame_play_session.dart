@@ -234,9 +234,10 @@ class BoardgamePlaySession {
           }
         }
         if (members.isNotEmpty) {
-          return 'Équipe gagnante : $w (Joueurs : ${_formatNameList(members)})';
+          // Compact : badge large + noms à part dans l'UI si besoin.
+          return '🏆 $w · ${_formatNameList(members)}';
         }
-        return 'Gagnant : $w';
+        return '🏆 $w';
       }
       if (w.contains('&')) return 'Gagnants : $w';
       return isCooperative ? 'Coop réussi' : 'Gagnant : $w';

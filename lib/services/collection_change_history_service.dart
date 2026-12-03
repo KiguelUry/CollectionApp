@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,10 +62,10 @@ class CollectionChangeEvent {
       };
 }
 
-/// Historique local (SharedPreferences) — **50 dernières entrées** (pas de TTL).
+/// Historique **50 dernières** (pas de TTL).
 ///
-/// Disparaît aussi si l'utilisateur efface les données du site / cookies
-/// (stockage navigateur) ou change de profil. ~50 JSON légers = négligeable.
+/// Local (SharedPreferences) + miroir cloud `profiles.modifs_cache` pour que
+/// GSM et PC voient les mêmes entrées (après `schema_modifs_sync.sql`).
 class CollectionChangeHistoryService {
   CollectionChangeHistoryService._();
   static final instance = CollectionChangeHistoryService._();
@@ -85,21 +86,110 @@ class CollectionChangeHistoryService {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) return const [];
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storageKey(userId, category));
+    final local = _decodeList(prefs.getString(_storageKey(userId, category)));
+    final cloud = await _loadCloud(userId, category);
+    final merged = _mergeEvents(local, cloud);
+    final kept = merged.take(_maxEntries).toList();
+    if (kept.isNotEmpty) {
+      final localRaw = prefs.getString(_storageKey(userId, category));
+      final encoded = jsonEncode(kept.map((e) => e.toJson()).toList());
+      if (localRaw != encoded) {
+        await prefs.setString(_storageKey(userId, category), encoded);
+      }
+      // Remonte le cloud si le local a plus récent (ex. PC → GSM).
+      if (cloud.length < kept.length ||
+          (kept.isNotEmpty &&
+              cloud.isNotEmpty &&
+              kept.first.at.isAfter(cloud.first.at))) {
+        unawaited(_pushCloud(userId, category, kept));
+      }
+    }
+    return kept;
+  }
+
+  List<CollectionChangeEvent> _decodeList(String? raw) {
     if (raw == null || raw.isEmpty) return const [];
     try {
-      final list = (jsonDecode(raw) as List)
+      return (jsonDecode(raw) as List)
           .whereType<Map>()
-          .map((e) => CollectionChangeEvent.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => CollectionChangeEvent.fromJson(
+              Map<String, dynamic>.from(e),
+            ),
+          )
           .toList()
         ..sort((a, b) => b.at.compareTo(a.at));
-      final kept = list.take(_maxEntries).toList();
-      if (kept.length != list.length) {
-        await _save(userId, category, kept);
-      }
-      return kept;
     } catch (_) {
       return const [];
+    }
+  }
+
+  List<CollectionChangeEvent> _mergeEvents(
+    List<CollectionChangeEvent> a,
+    List<CollectionChangeEvent> b,
+  ) {
+    final byId = <String, CollectionChangeEvent>{};
+    for (final e in [...a, ...b]) {
+      final prev = byId[e.id];
+      if (prev == null || e.at.isAfter(prev.at)) {
+        byId[e.id] = e;
+      }
+    }
+    final out = byId.values.toList()..sort((x, y) => y.at.compareTo(x.at));
+    return out;
+  }
+
+  Future<List<CollectionChangeEvent>> _loadCloud(
+    String userId,
+    CollectionCategory category,
+  ) async {
+    try {
+      final row = await Supabase.instance.client
+          .from('profiles')
+          .select('modifs_cache')
+          .eq('id', userId)
+          .maybeSingle();
+      final cache = row?['modifs_cache'];
+      if (cache is! Map) return const [];
+      final raw = cache[category.dbValue];
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map>()
+          .map(
+            (e) => CollectionChangeEvent.fromJson(
+              Map<String, dynamic>.from(e),
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _pushCloud(
+    String userId,
+    CollectionCategory category,
+    List<CollectionChangeEvent> events,
+  ) async {
+    try {
+      final row = await Supabase.instance.client
+          .from('profiles')
+          .select('modifs_cache')
+          .eq('id', userId)
+          .maybeSingle();
+      final prev = row?['modifs_cache'];
+      final map = prev is Map
+          ? Map<String, dynamic>.from(prev)
+          : <String, dynamic>{};
+      map[category.dbValue] =
+          events.map((e) => e.toJson()).toList(growable: false);
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'modifs_cache': map})
+          .eq('id', userId);
+    } catch (_) {
+      // Colonne absente tant que schema_modifs_sync.sql n'est pas appliqué.
     }
   }
 
@@ -332,6 +422,7 @@ class CollectionChangeHistoryService {
       _storageKey(userId, category),
       jsonEncode(events.map((e) => e.toJson()).toList()),
     );
+    unawaited(_pushCloud(userId, category, events));
   }
 
   Map<String, dynamic> _snapshotFromItem(CollectionItem item) {

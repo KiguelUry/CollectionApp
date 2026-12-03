@@ -1,6 +1,6 @@
 import '../models/activity_event.dart';
 
-/// Regroupe les rafales d'ajouts du même ami pour un fil plus lisible.
+/// Regroupe les rafales d'activité du même ami pour un fil plus lisible.
 class ActivityFeedGroup {
   final List<ActivityEvent> events;
 
@@ -14,16 +14,40 @@ class ActivityFeedGroup {
 
   DateTime get createdAt => head.createdAt;
 
+  int get wishlistCount =>
+      events.where((e) => e.eventType == 'wishlist_added').length;
+
+  int get collectionCount =>
+      events.where((e) => e.eventType == 'item_added').length;
+
+  int get ratingCount => events
+      .where(
+        (e) => e.eventType == 'item_rated' || e.eventType == 'trophies_updated',
+      )
+      .length;
+
+  /// Libellé mixte (wishlist + collection + notes dans la même bulle).
   String summaryLabel(ActivityEvent e) {
     final name = e.actorUsername;
     if (!isBurst) return e.description;
-    final n = count;
-    return switch (e.eventType) {
-      'item_added' => '$name a ajouté $n objet${n > 1 ? 's' : ''}',
-      'wishlist_added' =>
-        '$name a mis $n objet${n > 1 ? 's' : ''} en wishlist',
-      _ => e.description,
-    };
+    final parts = <String>[];
+    if (collectionCount > 0) {
+      parts.add(
+        '$collectionCount ajout${collectionCount > 1 ? 's' : ''} collection',
+      );
+    }
+    if (wishlistCount > 0) {
+      parts.add(
+        '$wishlistCount wishlist',
+      );
+    }
+    if (ratingCount > 0) {
+      parts.add('$ratingCount note${ratingCount > 1 ? 's' : ''}');
+    }
+    if (parts.isEmpty) {
+      return '$name · $count activité${count > 1 ? 's' : ''}';
+    }
+    return '$name · ${parts.join(' · ')}';
   }
 }
 
@@ -80,12 +104,17 @@ List<ActivityFeedGroup> groupActivityEvents(List<ActivityEvent> events) {
   return groups;
 }
 
+const _mergeableTypes = {
+  'item_added',
+  'wishlist_added',
+  'item_rated',
+};
+
+/// Même ami, ajouts collection / wishlist / notes dans une fenêtre ~48 h.
 bool _mergeable(ActivityEvent newer, ActivityEvent older) {
   if (newer.actorId != older.actorId) return false;
-  if (newer.eventType != older.eventType) return false;
-  if (!{'item_added', 'wishlist_added'}.contains(newer.eventType)) {
-    return false;
-  }
-  final gap = newer.createdAt.difference(older.createdAt);
-  return gap.inHours <= 3;
+  if (!_mergeableTypes.contains(newer.eventType)) return false;
+  if (!_mergeableTypes.contains(older.eventType)) return false;
+  final gap = newer.createdAt.difference(older.createdAt).abs();
+  return gap <= const Duration(hours: 48);
 }

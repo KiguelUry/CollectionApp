@@ -19,7 +19,7 @@ import 'groups_screen.dart';
 
 const kAppPublicUrl = 'https://kiguelury.github.io/CollectionApp/';
 
-/// Social : Activité · Amis & Groupes · Demandes.
+/// Échos : Activité · Amis & Groupes · Demandes.
 class FriendsScreen extends StatefulWidget {
   final int initialTab;
 
@@ -212,7 +212,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     if (wide) {
       return Scaffold(
-        appBar: AppAppBar(title: 'Social', actions: [foyersAction]),
+        appBar: AppAppBar(title: 'Échos', actions: [foyersAction]),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
@@ -237,8 +237,36 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     }
 
+    // GSM : AppBar + onglets se replient au scroll du flux.
+    if (_tab == 0) {
+      return Scaffold(
+        body: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverAppBar(
+              title: const Text('Échos'),
+              floating: true,
+              snap: true,
+              forceElevated: innerBoxIsScrolled,
+              actions: [foyersAction],
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: _SocialPillBar(
+                  index: _tab,
+                  pending: pending,
+                  onChanged: (i) => setState(() => _tab = i),
+                ),
+              ),
+            ),
+          ],
+          body: const FriendsActivityFeed(),
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: AppAppBar(title: 'Social', actions: [foyersAction]),
+      appBar: AppAppBar(title: 'Échos', actions: [foyersAction]),
       body: Column(
         children: [
           Padding(
@@ -251,9 +279,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
           Expanded(
             child: IndexedStack(
-              index: _tab,
+              index: _tab == 0 ? 0 : _tab - 1,
               children: [
-                const FriendsActivityFeed(),
                 _buildPeopleTab(),
                 _buildRequestsTab(),
               ],

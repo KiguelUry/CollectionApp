@@ -71,14 +71,33 @@ bool feedEventMatchesKind(ActivityEvent e, FeedActivityKindFilter kind) {
 }
 
 String feedVerbFor(ActivityFeedGroup group) {
+  if (group.isBurst) {
+    final parts = <String>[];
+    if (group.collectionCount > 0) {
+      parts.add(
+        'a ajouté ${group.collectionCount} à sa collection',
+      );
+    }
+    if (group.wishlistCount > 0) {
+      parts.add(
+        group.wishlistCount == 1
+            ? 'wishlist'
+            : '${group.wishlistCount} wishlist',
+      );
+    }
+    if (group.ratingCount > 0) {
+      parts.add(
+        'a noté ${group.ratingCount}',
+      );
+    }
+    if (parts.isNotEmpty) return parts.join(' · ');
+  }
   final e = group.head;
   return switch (e.eventType) {
     'item_rated' => 'a noté',
-    'wishlist_added' => group.isBurst
-        ? 'a mis en wishlist'
-        : 'wishlist',
+    'wishlist_added' => 'wishlist',
     'trophies_updated' => 'trophées',
-    'item_added' => group.isBurst ? 'a ajouté' : 'a ajouté',
+    'item_added' => 'a ajouté',
     _ => 'activité',
   };
 }
@@ -106,6 +125,7 @@ class SocialActivityPost extends StatefulWidget {
   final List<String> emojis;
   final void Function(String eventId, String emoji) onReact;
   final ValueChanged<ActivityEvent> onOpenItem;
+  final VoidCallback? onOpenBurst;
   final ValueChanged<ActivityEvent>? onQuickWishlist;
   final String? addingItemId;
 
@@ -123,6 +143,7 @@ class SocialActivityPost extends StatefulWidget {
     required this.emojis,
     required this.onReact,
     required this.onOpenItem,
+    this.onOpenBurst,
     this.onQuickWishlist,
     this.addingItemId,
   });
@@ -155,10 +176,9 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
     final tiles = resolveMosaicTiles(group.count, widget.density);
     final slides = _chunk(group.events, tiles);
     final cat = categoryBadgeLabel(e.itemCategory);
-    final isWishlist = e.eventType == 'wishlist_added';
     final verb = feedVerbFor(group);
     final summary = group.isBurst
-        ? '$verb ${group.count} objet${group.count > 1 ? 's' : ''}'
+        ? verb
         : '$verb ${e.itemTitle ?? 'un objet'}'
             '${e.eventType == 'item_rated' && e.rating != null ? ' ${e.rating}★' : ''}';
 
@@ -174,52 +194,64 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: Row(
-              children: [
-                widget.actorAvatar,
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: widget.actorName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
+          InkWell(
+            onTap: group.isBurst ? widget.onOpenBurst : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Row(
+                children: [
+                  widget.actorAvatar,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: widget.actorName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                ),
                               ),
-                            ),
-                            TextSpan(
-                              text: '  $summary',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                              TextSpan(
+                                text: '  $summary',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (cat != null)
-                  Text(
-                    cat,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+                        if (group.isBurst)
+                          Text(
+                            'Voir tout · slide les images',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.primary.withValues(alpha: 0.85),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
+                  if (cat != null)
+                    Text(
+                      cat,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           LayoutBuilder(
@@ -246,7 +278,7 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                             child: _PolaroidTile(
                               event: ev,
                               large: false,
-                              isWishlist: isWishlist,
+                              isWishlist: ev.eventType == 'wishlist_added',
                               onOpen: widget.onOpenItem,
                               onQuickWishlist: widget.onQuickWishlist,
                               adding: widget.addingItemId == ev.itemId,
@@ -281,7 +313,6 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                       itemBuilder: (context, i) => _MosaicSlide(
                         events: slides[i],
                         tilesPerSlide: tiles,
-                        isWishlist: isWishlist,
                         onOpen: widget.onOpenItem,
                         onQuickWishlist: widget.onQuickWishlist,
                         addingItemId: widget.addingItemId,
@@ -437,7 +468,6 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
 class _MosaicSlide extends StatelessWidget {
   final List<ActivityEvent> events;
   final int tilesPerSlide;
-  final bool isWishlist;
   final ValueChanged<ActivityEvent> onOpen;
   final ValueChanged<ActivityEvent>? onQuickWishlist;
   final String? addingItemId;
@@ -445,7 +475,6 @@ class _MosaicSlide extends StatelessWidget {
   const _MosaicSlide({
     required this.events,
     required this.tilesPerSlide,
-    required this.isWishlist,
     required this.onOpen,
     this.onQuickWishlist,
     this.addingItemId,
@@ -458,7 +487,7 @@ class _MosaicSlide extends StatelessWidget {
       return _PolaroidTile(
         event: events.first,
         large: true,
-        isWishlist: isWishlist,
+        isWishlist: events.first.eventType == 'wishlist_added',
         onOpen: onOpen,
         onQuickWishlist: onQuickWishlist,
         adding: addingItemId == events.first.itemId,
@@ -486,7 +515,7 @@ class _MosaicSlide extends StatelessWidget {
         itemBuilder: (context, i) => _PolaroidTile(
           event: events[i],
           large: false,
-          isWishlist: isWishlist,
+          isWishlist: events[i].eventType == 'wishlist_added',
           onOpen: onOpen,
           onQuickWishlist: onQuickWishlist,
           adding: addingItemId == events[i].itemId,
@@ -584,65 +613,72 @@ class _PolaroidTile extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (large) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (isWishlist)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.pinkAccent.withValues(alpha: 0.85),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text(
-                                'Wishlist',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          if (event.rating != null) ...[
-                            if (isWishlist) const SizedBox(width: 6),
-                            Text(
-                              '★ ${event.rating}',
-                              style: const TextStyle(
-                                color: Colors.amber,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
-                          if (onQuickWishlist != null &&
-                              event.itemId != null &&
-                              !isWishlist)
-                            IconButton(
-                              tooltip: '+ Wishlist',
-                              visualDensity: VisualDensity.compact,
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isWishlist
+                                ? Colors.pinkAccent.withValues(alpha: 0.9)
+                                : event.eventType == 'item_rated'
+                                    ? Colors.amber.withValues(alpha: 0.9)
+                                    : const Color(0xFF5B8DEF)
+                                        .withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isWishlist
+                                ? 'Wishlist'
+                                : event.eventType == 'item_rated'
+                                    ? 'Note'
+                                    : 'Collection',
+                            style: TextStyle(
                               color: Colors.white,
-                              onPressed: adding
-                                  ? null
-                                  : () => onQuickWishlist!(event),
-                              icon: adding
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(Icons.favorite_border, size: 18),
+                              fontSize: large ? 10.5 : 9,
+                              fontWeight: FontWeight.w800,
                             ),
+                          ),
+                        ),
+                        if (event.rating != null) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '★ ${event.rating}',
+                            style: TextStyle(
+                              color: Colors.amber,
+                              fontWeight: FontWeight.w800,
+                              fontSize: large ? 12 : 10,
+                            ),
+                          ),
                         ],
-                      ),
-                    ],
+                        const Spacer(),
+                        if (large &&
+                            onQuickWishlist != null &&
+                            event.itemId != null &&
+                            !isWishlist)
+                          IconButton(
+                            tooltip: '+ Wishlist',
+                            visualDensity: VisualDensity.compact,
+                            color: Colors.white,
+                            onPressed: adding
+                                ? null
+                                : () => onQuickWishlist!(event),
+                            icon: adding
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.favorite_border, size: 18),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
