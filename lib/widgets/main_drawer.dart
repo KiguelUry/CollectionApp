@@ -10,6 +10,7 @@ import '../services/auth_service.dart';
 import '../services/exchanges_badge_service.dart';
 import '../services/inventory_service.dart';
 import '../services/loan_service.dart';
+import '../services/notification_service.dart';
 import '../services/profile_cache_service.dart';
 import '../utils/collection_grid_grouper.dart';
 import '../utils/marketplace_status.dart';
@@ -49,12 +50,9 @@ class _MainDrawerState extends State<MainDrawer> {
 
   Future<void> _refreshExchangesBadge() async {
     try {
-      final results = await Future.wait([
-        InventoryService().fetchOwnedItems(),
-        LoanService().fetchActiveLoans(),
-      ]);
-      final owned = results[0];
-      final loans = results[1];
+      await NotificationService.instance.refresh();
+      final owned = await InventoryService().fetchOwnedItems();
+      final loans = await LoanService().fetchActiveLoans();
       final duplicates = CollectionGridGrouper.group(
         owned.where((i) => !i.isWishlist && !i.isSold).toList(),
       ).where((g) => g.hasDuplicates).length;
@@ -69,7 +67,9 @@ class _MainDrawerState extends State<MainDrawer> {
         duplicatesCount: duplicates,
         forSaleCount: forSale,
       );
-      if (mounted) setState(() => _exchangesBadge = n);
+      final pendingBorrow =
+          NotificationService.instance.pendingBorrowRequests().length;
+      if (mounted) setState(() => _exchangesBadge = n + pendingBorrow);
     } catch (_) {
       if (mounted) setState(() => _exchangesBadge = 0);
     }

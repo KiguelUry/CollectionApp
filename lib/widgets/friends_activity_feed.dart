@@ -12,9 +12,11 @@ import '../models/collection_group.dart';
 import '../screens/community_forum_screen.dart';
 import '../screens/exchanges_screen.dart';
 import '../screens/item_detail_screen.dart';
+import '../screens/loans_screen.dart';
 import '../services/activity_service.dart';
 import '../services/friend_service.dart';
 import '../services/group_service.dart';
+import '../services/notification_service.dart';
 import '../utils/activity_feed_grouper.dart';
 import '../utils/copy_friend_item.dart';
 import 'collection_cover_image.dart';
@@ -64,9 +66,17 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
       _digests = _buildDigests(_groups);
       _loading = false;
     }
+    NotificationService.instance.attach();
+    unawaited(NotificationService.instance.refresh());
     _loadPrefs();
     _load(silent: cached != null && cached.isNotEmpty);
     _loadGroups();
+  }
+
+  @override
+  void dispose() {
+    NotificationService.instance.detach();
+    super.dispose();
   }
 
   Future<void> _loadPrefs() async {
@@ -458,6 +468,8 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
   }
 
   Widget _buildCollapsibleShortcuts(ColorScheme scheme) {
+    final pendingLoans =
+        NotificationService.instance.pendingBorrowRequests().length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
       child: Wrap(
@@ -481,6 +493,24 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
               context,
               MaterialPageRoute(builder: (_) => const ExchangesScreen()),
             ),
+          ),
+          ActionChip(
+            avatar: Badge(
+              isLabelVisible: pendingLoans > 0,
+              label: Text('$pendingLoans'),
+              child: const Icon(Icons.volunteer_activism_outlined, size: 16),
+            ),
+            label: Text(
+              pendingLoans > 0
+                  ? 'Prêts ($pendingLoans)'
+                  : 'Demandes de prêts',
+            ),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const LoansScreen()),
+            ).then((_) {
+              if (mounted) setState(() {});
+            }),
           ),
         ],
       ),

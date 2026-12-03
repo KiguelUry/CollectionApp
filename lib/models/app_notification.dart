@@ -5,7 +5,9 @@ enum AppNotificationType {
   playShared('play_shared'),
   borrowRequest('borrow_request'),
   friendAccepted('friend_accepted'),
-  activityReaction('activity_reaction');
+  activityReaction('activity_reaction'),
+  loanDecision('loan_decision'),
+  groupItemChanged('group_item_changed');
 
   const AppNotificationType(this.dbValue);
   final String dbValue;
@@ -86,7 +88,9 @@ class AppNotification {
   /// Notification purement informative (pas de bouton accepter / refuser).
   bool get isInformational =>
       type == AppNotificationType.friendAccepted ||
-      type == AppNotificationType.activityReaction;
+      type == AppNotificationType.activityReaction ||
+      type == AppNotificationType.loanDecision ||
+      type == AppNotificationType.groupItemChanged;
 
   /// En attente d'une réponse (accepter / refuser).
   bool get isPending =>

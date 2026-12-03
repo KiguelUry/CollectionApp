@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_item.dart';
+import '../services/favorite_service.dart';
 import '../utils/collection_grid_grouper.dart';
 import '../utils/collection_item_scope.dart';
 import '../utils/supabase_embeds.dart';
@@ -110,16 +111,17 @@ class InventoryService {
 
       final seen = <String>{};
       final raw = <Map<String, dynamic>>[];
-      final items = <CollectionItem>[];
+      final parsed = <CollectionItem>[];
       for (final row in rows as List) {
         try {
           final map = Map<String, dynamic>.from(row as Map);
           final id = map['id']?.toString() ?? '';
           if (id.isNotEmpty && !seen.add(id)) continue;
           raw.add(map);
-          items.add(CollectionItem.fromJson(map));
+          parsed.add(CollectionItem.fromJson(map));
         } catch (_) {}
       }
+      final items = await FavoriteService.instance.hydrate(parsed);
       _rawCache = raw;
       _cache = items;
       _cacheAt = DateTime.now();

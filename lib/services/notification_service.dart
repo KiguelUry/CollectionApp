@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/app_notification.dart';
+import '../services/collection_change_history_service.dart';
+import '../services/loan_service.dart';
 import '../utils/item_recommendation.dart';
 import '../utils/notification_grouping.dart';
 import '../utils/wishlist_promote.dart';
@@ -220,6 +222,8 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
         message = await _lendToSender(n);
       case AppNotificationType.friendAccepted:
       case AppNotificationType.activityReaction:
+      case AppNotificationType.loanDecision:
+      case AppNotificationType.groupItemChanged:
         message = 'OK';
     }
     await _setStatus([n.id], AppNotificationStatus.accepted);
@@ -230,20 +234,39 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
   Future<String> _lendToSender(AppNotification n) async {
     final uid = _userId;
     final itemId = n.payload['item_id']?.toString();
-    if (uid == null || itemId == null || itemId.isEmpty) {
+    final senderId = n.senderId;
+    if (uid == null ||
+        itemId == null ||
+        itemId.isEmpty ||
+        senderId == null ||
+        senderId.isEmpty) {
       throw Exception('Demande d\'emprunt invalide');
     }
-    await _client
-        .from('collection_items')
-        .update({
-          'loaned_to_id': n.senderId,
-          'loaned_to_name': n.senderName,
-          'loaned_at': DateTime.now().toUtc().toIso8601String(),
-        })
-        .eq('id', itemId)
-        .eq('added_by', uid);
+    final updated = await LoanService().lendToFriend(
+      itemId: itemId,
+      profileId: senderId,
+      displayName: n.senderName,
+    );
+    unawaited(
+      CollectionChangeHistoryService.instance.recordLoan(
+        item: updated,
+        borrower: n.senderName,
+      ),
+    );
     CollectionRefresh.instance.bump();
-    final title = n.payload['item_title']?.toString() ?? 'Le jeu';
+    final title = n.payload['item_title']?.toString() ?? updated.title;
+    unawaited(
+      send(
+        recipientId: senderId,
+        type: AppNotificationType.loanDecision,
+        payload: {
+          'item_id': itemId,
+          'item_title': title,
+          'accepted': true,
+        },
+        dedupeKey: 'loan_ok:$itemId:$senderId:${DateTime.now().millisecondsSinceEpoch}',
+      ),
+    );
     return '« $title » est marqué comme prêté à ${n.senderName}';
   }
 
@@ -254,8 +277,36 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
         await FriendService().rejectFriendRequest(friendshipId);
       }
     }
+    if (n.type == AppNotificationType.borrowRequest &&
+        n.senderId != null &&
+        n.senderId!.isNotEmpty) {
+      final title = n.payload['item_title']?.toString() ?? 'l\'objet';
+      unawaited(
+        send(
+          recipientId: n.senderId!,
+          type: AppNotificationType.loanDecision,
+          payload: {
+            'item_id': n.payload['item_id'],
+            'item_title': title,
+            'accepted': false,
+          },
+          dedupeKey:
+              'loan_no:${n.payload['item_id']}:${n.senderId}:${DateTime.now().millisecondsSinceEpoch}',
+        ),
+      );
+    }
     await _setStatus([n.id], AppNotificationStatus.declined);
-    return 'Refusé';
+    return n.type == AppNotificationType.borrowRequest
+        ? 'Demande de prêt refusée'
+        : 'Refusé';
+  }
+
+  /// Demandes d'emprunt en attente (pour l'écran Prêts / Échos).
+  List<AppNotification> pendingBorrowRequests() {
+    return [
+      for (final n in _items)
+        if (n.type == AppNotificationType.borrowRequest && n.isPending) n,
+    ];
   }
 
   Future<String> _addRecommendationToWishlist(AppNotification n) async {

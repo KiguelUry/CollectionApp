@@ -20,6 +20,10 @@ IconData notificationTypeIcon(AppNotificationType type) {
       return Icons.how_to_reg_rounded;
     case AppNotificationType.activityReaction:
       return Icons.local_fire_department_rounded;
+    case AppNotificationType.loanDecision:
+      return Icons.assignment_turned_in_rounded;
+    case AppNotificationType.groupItemChanged:
+      return Icons.edit_note_rounded;
   }
 }
 
@@ -37,6 +41,8 @@ String notificationAcceptLabel(AppNotificationType type) {
       return 'Prêter';
     case AppNotificationType.friendAccepted:
     case AppNotificationType.activityReaction:
+    case AppNotificationType.loanDecision:
+    case AppNotificationType.groupItemChanged:
       return 'OK';
   }
 }

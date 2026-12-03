@@ -84,6 +84,10 @@ String groupedNotificationTitle(AppNotificationType type, int count) {
       return '$count personnes ont accepté ta demande d\'ami';
     case AppNotificationType.activityReaction:
       return '$count réactions à ton activité';
+    case AppNotificationType.loanDecision:
+      return '$count réponses à tes demandes de prêt';
+    case AppNotificationType.groupItemChanged:
+      return '$count changements sur des objets de groupe';
   }
 }
 
@@ -147,6 +151,18 @@ String notificationTitle(AppNotification n) {
       return title == null || title.isEmpty
           ? '$who a réagi $emoji à ton activité'
           : '$who a réagi $emoji à « $title »';
+    case AppNotificationType.loanDecision:
+      final title = n.payload['item_title']?.toString().trim() ?? 'l\'objet';
+      final accepted = n.payload['accepted'] == true;
+      return accepted
+          ? '$who a accepté de te prêter « $title »'
+          : '$who a refusé ta demande pour « $title »';
+    case AppNotificationType.groupItemChanged:
+      final title = n.payload['item_title']?.toString().trim() ?? 'un objet';
+      final detail = n.payload['detail']?.toString().trim();
+      return detail == null || detail.isEmpty
+          ? '$who a modifié « $title » (groupe)'
+          : '$who · « $title » · $detail';
   }
 }
 

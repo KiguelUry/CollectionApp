@@ -88,23 +88,54 @@ class CollectionChangeHistoryService {
     final prefs = await SharedPreferences.getInstance();
     final local = _decodeList(prefs.getString(_storageKey(userId, category)));
     final cloud = await _loadCloud(userId, category);
-    final merged = _mergeEvents(local, cloud);
-    final kept = merged.take(_maxEntries).toList();
-    if (kept.isNotEmpty) {
-      final localRaw = prefs.getString(_storageKey(userId, category));
-      final encoded = jsonEncode(kept.map((e) => e.toJson()).toList());
-      if (localRaw != encoded) {
-        await prefs.setString(_storageKey(userId, category), encoded);
-      }
-      // Remonte le cloud si le local a plus récent (ex. PC → GSM).
-      if (cloud.length < kept.length ||
-          (kept.isNotEmpty &&
-              cloud.isNotEmpty &&
-              kept.first.at.isAfter(cloud.first.at))) {
-        unawaited(_pushCloud(userId, category, kept));
-      }
+    final personal = _mergeEvents(local, cloud).take(_maxEntries).toList();
+    final encoded = jsonEncode(personal.map((e) => e.toJson()).toList());
+    final localRaw = prefs.getString(_storageKey(userId, category));
+    if (personal.isNotEmpty && localRaw != encoded) {
+      await prefs.setString(_storageKey(userId, category), encoded);
     }
-    return kept;
+    if (personal.isNotEmpty &&
+        (cloud.length < personal.length ||
+            (cloud.isNotEmpty &&
+                personal.first.at.isAfter(cloud.first.at)))) {
+      unawaited(_pushCloud(userId, category, personal));
+    }
+    final shared = await _loadSharedGroupModifs(category);
+    // Affichage = perso + modifs des membres du groupe (même catégorie).
+    return _mergeEvents(personal, shared).take(_maxEntries).toList();
+  }
+
+  Future<List<CollectionChangeEvent>> _loadSharedGroupModifs(
+    CollectionCategory category,
+  ) async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('shared_collection_modifs')
+          .select()
+          .eq('category', category.dbValue)
+          .order('created_at', ascending: false)
+          .limit(_maxEntries);
+      return [
+        for (final row in rows as List)
+          CollectionChangeEvent(
+            id: (row as Map)['id']?.toString() ??
+                'shared_${row['created_at']}',
+            action: row['action']?.toString() ?? 'location',
+            at: DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            category: category,
+            title: row['title']?.toString() ?? 'Objet',
+            imageUrl: row['image_url']?.toString(),
+            actorUsername: row['actor_username']?.toString(),
+            detail: row['detail']?.toString(),
+            snapshot: Map<String, dynamic>.from(
+              row['snapshot'] as Map? ?? {},
+            ),
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   List<CollectionChangeEvent> _decodeList(String? raw) {
@@ -410,7 +441,77 @@ class CollectionChangeHistoryService {
     );
     final next = [entry, ...events].take(_maxEntries).toList();
     await _save(userId, item.category, next);
+    // Objet de groupe : fan-out historique + notifs aux autres membres.
+    final gid = item.groupId?.trim();
+    if (gid != null && gid.isNotEmpty) {
+      unawaited(_fanOutGroupModif(entry: entry, groupId: gid, actorId: userId));
+    }
   }
+
+  Future<void> _fanOutGroupModif({
+    required CollectionChangeEvent entry,
+    required String groupId,
+    required String actorId,
+  }) async {
+    try {
+      await Supabase.instance.client.from('shared_collection_modifs').upsert({
+        'id': entry.id,
+        'group_id': groupId,
+        'actor_id': actorId,
+        'category': entry.category.dbValue,
+        'action': entry.action,
+        'title': entry.title,
+        'image_url': entry.imageUrl,
+        'detail': entry.detail,
+        'actor_username': entry.actorUsername,
+        'snapshot': entry.snapshot,
+        'created_at': entry.at.toUtc().toIso8601String(),
+      });
+    } catch (_) {
+      // Table absente tant que le SQL n'est pas joué.
+      return;
+    }
+    try {
+      final members = await Supabase.instance.client
+          .from('group_members')
+          .select('profile_id')
+          .eq('group_id', groupId);
+      final detail = entry.detail ?? _actionLabel(entry.action);
+      final actorName = entry.actorUsername ?? 'Quelqu\'un';
+      for (final row in members as List) {
+        final pid = (row as Map)['profile_id']?.toString();
+        if (pid == null || pid.isEmpty || pid == actorId) continue;
+        try {
+          await Supabase.instance.client.from('app_notifications').insert({
+            'recipient_id': pid,
+            'sender_id': actorId,
+            'type': 'group_item_changed',
+            'payload': {
+              'sender_username': actorName,
+              'group_id': groupId,
+              'item_id':
+                  entry.snapshot['id'] ?? entry.snapshot['_previous_id'],
+              'item_title': entry.title,
+              'category': entry.category.dbValue,
+              'detail': detail,
+              'action': entry.action,
+            },
+            'dedupe_key': 'gmod:$groupId:${entry.id}:$pid',
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  String _actionLabel(String action) => switch (action) {
+        'added' => 'ajout',
+        'deleted' => 'suppression',
+        'location' => 'changement de lieu',
+        'loaned' => 'prêt',
+        'returned' => 'retour de prêt',
+        'play' => 'partie',
+        _ => 'modification',
+      };
 
   Future<void> _save(
     String userId,

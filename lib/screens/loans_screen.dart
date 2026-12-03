@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+
+import '../models/app_notification.dart';
 import '../models/collection_item.dart';
 import '../services/loan_service.dart';
-import '../widgets/bgg_network_image.dart';
+import '../services/notification_service.dart';
+import '../utils/notification_grouping.dart';
 import '../widgets/app_app_bar.dart';
+import '../widgets/bgg_network_image.dart';
 import 'item_detail_screen.dart';
 
-/// Registre des objets actuellement prêtés.
+/// Prêts en cours + demandes d'emprunt en attente.
 class LoansScreen extends StatefulWidget {
   const LoansScreen({super.key});
 
@@ -13,21 +17,44 @@ class LoansScreen extends StatefulWidget {
   State<LoansScreen> createState() => _LoansScreenState();
 }
 
-class _LoansScreenState extends State<LoansScreen> {
+class _LoansScreenState extends State<LoansScreen>
+    with SingleTickerProviderStateMixin {
   final _loanService = LoanService();
+  late final TabController _tabs;
   List<CollectionItem> _loans = [];
+  List<AppNotification> _requests = [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+    NotificationService.instance.attach();
+    NotificationService.instance.addListener(_onNotifs);
     _load();
+  }
+
+  @override
+  void dispose() {
+    NotificationService.instance.removeListener(_onNotifs);
+    NotificationService.instance.detach();
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _onNotifs() {
+    if (!mounted) return;
+    setState(() {
+      _requests = NotificationService.instance.pendingBorrowRequests();
+    });
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
+      await NotificationService.instance.refresh(force: true);
       _loans = await _loanService.fetchActiveLoans();
+      _requests = NotificationService.instance.pendingBorrowRequests();
     } catch (_) {
       _loans = [];
     }
@@ -73,6 +100,34 @@ class _LoansScreenState extends State<LoansScreen> {
     }
   }
 
+  Future<void> _acceptRequest(AppNotification n) async {
+    try {
+      final msg = await NotificationService.instance.accept(n);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur : $e')),
+      );
+    }
+  }
+
+  Future<void> _declineRequest(AppNotification n) async {
+    try {
+      final msg = await NotificationService.instance.decline(n);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur : $e')),
+      );
+    }
+  }
+
   String _formatLoanDate(CollectionItem item) {
     final at = item.loanedAt;
     if (at == null) return '';
@@ -96,84 +151,247 @@ class _LoansScreenState extends State<LoansScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pending = _requests.length;
     return Scaffold(
-      appBar: const AppAppBar(title: 'Mes prêts'),
+      appBar: AppAppBar(
+        title: 'Mes prêts',
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: [
+            const Tab(text: 'En cours'),
+            Tab(
+              child: Badge(
+                isLabelVisible: pending > 0,
+                label: Text('$pending'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Text('Demandes'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _loans.isEmpty
-              ? _buildEmpty()
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: _loans.length,
-                    itemBuilder: (context, index) {
-                      final item = _loans[index];
-                      final loanAccent = _loanAccent(item);
-                      return Card(
-                        color: loanAccent?.withValues(alpha: 0.06),
-                        child: ListTile(
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: item.imageUrl != null
-                                  ? BggNetworkImage(url: item.imageUrl!)
-                                  : ColoredBox(
-                                      color: item.category.color
-                                          .withValues(alpha: 0.15),
-                                      child: Icon(
-                                        item.category.icon,
-                                        color: item.category.color,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                          title: Text(item.title),
-                          subtitle: Text(
-                            [
-                              '→ ${item.loaneeDisplayName}',
-                              item.category.label,
-                              _formatLoanDate(item),
-                            ].where((s) => s.isNotEmpty).join(' · '),
-                            style: loanAccent != null
-                                ? TextStyle(
-                                    color: loanAccent,
-                                    fontWeight: FontWeight.w600,
-                                  )
-                                : null,
-                          ),
-                          isThreeLine: true,
-                          trailing: IconButton(
-                            icon: const Icon(Icons.undo),
-                            tooltip: 'Marquer comme rendu',
-                            onPressed: () => _returnLoan(item),
-                          ),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  ItemDetailScreen(item: item),
-                            ),
-                          ).then((_) => _load()),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+          : TabBarView(
+              controller: _tabs,
+              children: [
+                _buildLoansTab(),
+                _buildRequestsTab(),
+              ],
+            ),
     );
   }
 
-  Widget _buildEmpty() {
+  Widget _buildLoansTab() {
+    if (_loans.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: MediaQuery.sizeOf(context).height * 0.2),
+            _buildEmptyLoans(),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(12),
+        itemCount: _loans.length,
+        itemBuilder: (context, index) {
+          final item = _loans[index];
+          final loanAccent = _loanAccent(item);
+          return Card(
+            color: loanAccent?.withValues(alpha: 0.06),
+            child: ListTile(
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: item.imageUrl != null
+                      ? BggNetworkImage(url: item.imageUrl!)
+                      : ColoredBox(
+                          color: item.category.color.withValues(alpha: 0.15),
+                          child: Icon(
+                            item.category.icon,
+                            color: item.category.color,
+                          ),
+                        ),
+                ),
+              ),
+              title: Text(item.title),
+              subtitle: Text(
+                [
+                  '→ ${item.loaneeDisplayName}',
+                  item.category.label,
+                  _formatLoanDate(item),
+                ].where((s) => s.isNotEmpty).join(' · '),
+                style: loanAccent != null
+                    ? TextStyle(
+                        color: loanAccent,
+                        fontWeight: FontWeight.w600,
+                      )
+                    : null,
+              ),
+              isThreeLine: true,
+              trailing: IconButton(
+                icon: const Icon(Icons.undo),
+                tooltip: 'Marquer comme rendu',
+                onPressed: () => _returnLoan(item),
+              ),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (ctx) => ItemDetailScreen(item: item),
+                ),
+              ).then((_) => _load()),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildRequestsTab() {
+    if (_requests.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: MediaQuery.sizeOf(context).height * 0.2),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.inbox_outlined,
+                      size: 64,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Aucune demande de prêt',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Quand un ami demande à emprunter un de tes objets, '
+                      'ça apparaît ici (et dans Échos / notifications).',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(12),
+        itemCount: _requests.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, i) {
+          final n = _requests[i];
+          final title =
+              n.payload['item_title']?.toString().trim() ?? 'Objet';
+          final image = n.payload['image_url']?.toString();
+          final note = n.payload['message']?.toString().trim();
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: image != null && image.isNotEmpty
+                              ? BggNetworkImage(url: image)
+                              : ColoredBox(
+                                  color: Colors.teal.withValues(alpha: 0.15),
+                                  child: const Icon(Icons.handshake_outlined),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              notificationTitle(n),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (note != null && note.isNotEmpty)
+                              Text(
+                                note,
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => _declineRequest(n),
+                        child: const Text('Refuser'),
+                      ),
+                      const Spacer(),
+                      FilledButton.icon(
+                        onPressed: () => _acceptRequest(n),
+                        icon: const Icon(Icons.handshake, size: 18),
+                        label: Text('Prêter « $title »'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmptyLoans() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.handshake_outlined,
-                size: 64, color: Colors.grey.shade400),
+            Icon(
+              Icons.handshake_outlined,
+              size: 64,
+              color: Colors.grey.shade400,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Aucun prêt en cours',
@@ -181,8 +399,8 @@ class _LoansScreenState extends State<LoansScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Depuis la fiche d\'un objet, utilise « Prêter » pour suivre '
-              'qui a ton manga, ton jeu, etc.',
+              'Prête depuis une fiche, ou accepte une demande dans l\'onglet '
+              'Demandes.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade600),
             ),
