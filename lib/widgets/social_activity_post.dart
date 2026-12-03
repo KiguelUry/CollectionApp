@@ -175,7 +175,10 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
     final e = group.head;
     final tiles = resolveMosaicTiles(group.count, widget.density);
     final slides = _chunk(group.events, tiles);
-    final cat = categoryBadgeLabel(e.itemCategory);
+    final cats = group.categories;
+    final cat = cats.length > 1
+        ? 'Mixte'
+        : categoryBadgeLabel(e.itemCategory);
     final verb = feedVerbFor(group);
     final summary = group.isBurst
         ? verb

@@ -26,6 +26,13 @@ class ActivityFeedGroup {
       )
       .length;
 
+  /// Catégories distinctes dans le lot (pour badge « Mixte »).
+  Set<String> get categories => {
+        for (final e in events)
+          if (e.itemCategory != null && e.itemCategory!.trim().isNotEmpty)
+            e.itemCategory!.trim(),
+      };
+
   /// Libellé mixte (wishlist + collection + notes dans la même bulle).
   String summaryLabel(ActivityEvent e) {
     final name = e.actorUsername;
@@ -37,9 +44,7 @@ class ActivityFeedGroup {
       );
     }
     if (wishlistCount > 0) {
-      parts.add(
-        '$wishlistCount wishlist',
-      );
+      parts.add('$wishlistCount wishlist');
     }
     if (ratingCount > 0) {
       parts.add('$ratingCount note${ratingCount > 1 ? 's' : ''}');
@@ -83,24 +88,39 @@ List<ActivityEvent> dedupeActivityEvents(
   return out;
 }
 
+/// Regroupe **par personne d'abord** (ignore l'intercalage d'autres amis),
+/// puis fusionne collection / wishlist / notes sur ~7 jours.
 List<ActivityFeedGroup> groupActivityEvents(List<ActivityEvent> events) {
   events = dedupeActivityEvents(events);
   if (events.isEmpty) return [];
 
-  final groups = <ActivityFeedGroup>[];
-  var current = <ActivityEvent>[events.first];
-
-  for (var i = 1; i < events.length; i++) {
-    final e = events[i];
-    final head = current.first;
-    if (_mergeable(head, e)) {
-      current.add(e);
-    } else {
-      groups.add(ActivityFeedGroup(List.unmodifiable(current)));
-      current = [e];
-    }
+  final actorOrder = <String>[];
+  final byActor = <String, List<ActivityEvent>>{};
+  for (final e in events) {
+    if (!byActor.containsKey(e.actorId)) actorOrder.add(e.actorId);
+    byActor.putIfAbsent(e.actorId, () => []).add(e);
   }
-  groups.add(ActivityFeedGroup(List.unmodifiable(current)));
+
+  final groups = <ActivityFeedGroup>[];
+  for (final actorId in actorOrder) {
+    final list = byActor[actorId]!;
+    // list déjà du plus récent au plus ancien (ordre du fil global).
+    var current = <ActivityEvent>[list.first];
+    for (var i = 1; i < list.length; i++) {
+      final e = list[i];
+      final newestInGroup = current.first;
+      final previous = current.last;
+      if (_mergeable(newestInGroup, e) || _chainMergeable(previous, e)) {
+        current.add(e);
+      } else {
+        groups.add(ActivityFeedGroup(List.unmodifiable(current)));
+        current = [e];
+      }
+    }
+    groups.add(ActivityFeedGroup(List.unmodifiable(current)));
+  }
+
+  groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
   return groups;
 }
 
@@ -110,11 +130,20 @@ const _mergeableTypes = {
   'item_rated',
 };
 
-/// Même ami, ajouts collection / wishlist / notes dans une fenêtre ~48 h.
+/// Fenêtre large : une même « session sociale » sur plusieurs jours.
+const _mergeWindow = Duration(days: 7);
+
 bool _mergeable(ActivityEvent newer, ActivityEvent older) {
   if (newer.actorId != older.actorId) return false;
   if (!_mergeableTypes.contains(newer.eventType)) return false;
   if (!_mergeableTypes.contains(older.eventType)) return false;
-  final gap = newer.createdAt.difference(older.createdAt).abs();
-  return gap <= const Duration(hours: 48);
+  return newer.createdAt.difference(older.createdAt).abs() <= _mergeWindow;
+}
+
+/// Chaînage : deux actions successives du même ami à ≤ 7 j d'écart.
+bool _chainMergeable(ActivityEvent a, ActivityEvent b) {
+  if (a.actorId != b.actorId) return false;
+  if (!_mergeableTypes.contains(a.eventType)) return false;
+  if (!_mergeableTypes.contains(b.eventType)) return false;
+  return a.createdAt.difference(b.createdAt).abs() <= _mergeWindow;
 }
