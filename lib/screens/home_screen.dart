@@ -71,6 +71,7 @@ import '../widgets/offline_banner.dart';
 import '../utils/catalog_hit_metadata.dart';
 import '../widgets/catalog_search_sheet.dart';
 import '../widgets/bgg_category_import_prompt.dart';
+import '../widgets/collection_import_sheets.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
@@ -1599,6 +1600,11 @@ class _HomeScreenState extends State<HomeScreen>
           icon: Icons.qr_code_scanner_rounded,
           onTap: _scanIsbnAndAdd,
         ),
+        CategoryQuickAction(
+          label: 'Import AniList',
+          icon: Icons.download_rounded,
+          onTap: () => showAnilistImportSheet(context),
+        ),
       ],
       CollectionCategory.card => [
         CategoryQuickAction(
@@ -1628,6 +1634,11 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher / scanner',
           icon: Icons.album_rounded,
           onTap: _showMediaAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'Import Discogs',
+          icon: Icons.download_rounded,
+          onTap: () => showDiscogsImportSheet(context),
         ),
       ],
       CollectionCategory.movie => [
@@ -1665,6 +1676,11 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher',
           icon: Icons.search_rounded,
           onTap: _showVideogameAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'Import Steam',
+          icon: Icons.download_rounded,
+          onTap: () => showSteamImportSheet(context),
         ),
         CategoryQuickAction(
           label: 'Classement',

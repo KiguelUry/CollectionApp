@@ -179,6 +179,98 @@ class DiscogsService {
     };
   }
 
+  /// Collection Discogs d’un utilisateur (dossier « All » = 0).
+  /// Le token app suffit si la collection est publique, ou si c’est ton compte.
+  static Future<List<Map<String, String>>> fetchUserCollection(
+    String username, {
+    int maxPages = 5,
+    int perPage = 100,
+  }) async {
+    if (!isConfigured) return [];
+    final user = username.trim();
+    if (user.isEmpty) return [];
+    final out = <Map<String, String>>[];
+    try {
+      for (var page = 1; page <= maxPages; page++) {
+        final url = Uri.https(
+          'api.discogs.com',
+          '/users/$user/collection/folders/0/releases',
+          {
+            'page': '$page',
+            'per_page': '${perPage.clamp(1, 100)}',
+            'sort': 'added',
+            'sort_order': 'desc',
+          },
+        );
+        final response = await http.get(url, headers: _headers);
+        if (response.statusCode != 200) break;
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final releases = data['releases'] as List<dynamic>? ?? [];
+        if (releases.isEmpty) break;
+        for (final raw in releases) {
+          if (raw is! Map<String, dynamic>) continue;
+          final basic = raw['basic_information'] as Map<String, dynamic>?;
+          if (basic == null) continue;
+          final mapped = _mapCollectionRelease(basic);
+          if (mapped != null) out.add(mapped);
+        }
+        final pagination = data['pagination'] as Map<String, dynamic>?;
+        final pages = pagination?['pages'];
+        if (pages is num && page >= pages.toInt()) break;
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs collection: $e');
+    }
+    return out;
+  }
+
+  static Map<String, String>? _mapCollectionRelease(Map<String, dynamic> r) {
+    final id = r['id'];
+    if (id == null) return null;
+    final title = r['title']?.toString().trim() ?? '';
+    if (title.isEmpty) return null;
+    final artists = r['artists'] as List<dynamic>? ?? const [];
+    var artist = '';
+    if (artists.isNotEmpty && artists.first is Map) {
+      artist = (artists.first as Map)['name']?.toString() ?? '';
+    }
+    final year = r['year']?.toString() ?? '';
+    final thumb = r['thumb']?.toString() ?? '';
+    final cover = r['cover_image']?.toString() ?? '';
+    final imageUrl = cover.isNotEmpty ? cover : thumb;
+    final formats = r['formats'] as List<dynamic>? ?? const [];
+    var formatLabel = '';
+    var mediaFormat = 'vinyl';
+    if (formats.isNotEmpty && formats.first is Map) {
+      final f = formats.first as Map;
+      formatLabel = f['name']?.toString() ?? '';
+      final lower = formatLabel.toLowerCase();
+      if (lower.contains('cd')) {
+        mediaFormat = 'cd';
+      } else if (lower.contains('cass')) {
+        mediaFormat = 'cassette';
+      } else {
+        mediaFormat = 'vinyl';
+      }
+    }
+    final labels = r['labels'] as List<dynamic>? ?? const [];
+    final label = labels.isNotEmpty && labels.first is Map
+        ? (labels.first as Map)['name']?.toString() ?? ''
+        : '';
+    return {
+      'title': title,
+      'artist': artist,
+      'year': year,
+      'image_url': imageUrl,
+      'discogs_release_id': '$id',
+      'format': mediaFormat,
+      if (formatLabel.isNotEmpty) 'pressing_format': formatLabel,
+      if (label.isNotEmpty) 'label': label,
+      'source': 'discogs',
+    };
+  }
+
   /// Prix marché Discogs (min / médian / max) pour un release.
   static Future<DiscogsMarketStats?> fetchMarketStats(int releaseId) async {
     if (!isConfigured) return null;

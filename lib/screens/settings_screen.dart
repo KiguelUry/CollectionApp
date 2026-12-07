@@ -14,7 +14,9 @@ import '../utils/network_feedback.dart';
 import '../utils/supabase_error_messages.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_collection_import_card.dart';
+import '../widgets/collection_import_sheets.dart';
 import '../widgets/households_sheet.dart';
+import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
 import 'privacy_visibility_screen.dart';
 
@@ -463,6 +465,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: _openBggImport,
                   );
                 },
+              ),
+              ListTile(
+                leading: const Icon(Icons.movie_filter_rounded),
+                title: const Text('Import Letterboxd (films)'),
+                subtitle: const Text('CSV diary / watched / watchlist'),
+                onTap: () => showLetterboxdImportSheet(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.album_rounded),
+                title: const Text('Import Discogs (musique)'),
+                subtitle: const Text('Pseudo Discogs — collection publique'),
+                onTap: () => showDiscogsImportSheet(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sports_esports_rounded),
+                title: const Text('Import Steam (jeux vidéo)'),
+                subtitle: const Text('Profil public ou CSV'),
+                onTap: () => showSteamImportSheet(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.menu_book_rounded),
+                title: const Text('Import AniList (mangas)'),
+                subtitle: const Text('Pseudo AniList — listes manga'),
+                onTap: () => showAnilistImportSheet(context),
               ),
             ],
           ),
