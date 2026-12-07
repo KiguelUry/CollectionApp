@@ -3,21 +3,18 @@ import 'package:flutter/material.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../services/movie_catalog_service.dart';
-import '../theme/category_hub_theme.dart';
 import '../widgets/catalog_search_sheet.dart';
-import '../widgets/category_catalog_hub_body.dart';
-import '../widgets/category_hub_header.dart';
 import '../widgets/category_type_hub.dart';
+import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'movie_catalog_grid_screen.dart';
 
-/// Hub films physiques — collection / formats / wishlist / découverte TMDB.
+/// Hub films physiques — même DA que Jeux de société.
 class MovieCollectionScreen extends StatelessWidget {
   const MovieCollectionScreen({super.key});
 
   static final _accent = Colors.pink.shade700;
-  static final _theme = CategoryHubTheme.movie(_accent);
 
   void _openSearch(
     BuildContext context, {
@@ -73,25 +70,21 @@ class MovieCollectionScreen extends StatelessWidget {
     );
   }
 
-  void _openGrid(
-    BuildContext context, {
-    required MovieCatalogSource source,
-    required String title,
-  }) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MovieCatalogGridScreen(
-          source: source,
-          title: title,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return DiscoveryHubScaffold(
+      title: 'Films',
+      accent: _accent,
+      watermark: Icons.theaters_rounded,
+      subtitle:
+          'Blu-ray, DVD, steelbooks — ajoute tes films physiques en un tap.',
+      searchBar: DiscoveryHubSearchTap(
+        hint: 'Rechercher un film',
+        subtitle: MovieCatalogService.catalogLabel,
+        accent: _accent,
+        icon: Icons.movie_filter_rounded,
+        onTap: () => _openSearch(context),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openSearch(context),
         backgroundColor: _accent,
@@ -99,96 +92,81 @@ class MovieCollectionScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Ajouter'),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CategoryHubHeader(title: 'Films', accentColor: _accent),
-          Expanded(
-            child: CategoryCatalogHubBody(
-              hubTitle: 'Films',
-              theme: _theme,
-              onSearch: () => _openSearch(context),
-              items: [
-                CategoryTypeHubItem(
-                  label: 'Ma collection',
-                  description: 'Tous mes supports physiques',
-                  icon: Icons.video_library_rounded,
-                  color: _accent,
-                  onTap: () => _openHome(context, screenTitle: 'Films'),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Découvrir',
-                  description: MovieCatalogService.tmdbEnabled
-                      ? 'Tendances TMDB de la semaine'
-                      : 'Recherche (TMDB non configuré)',
-                  icon: Icons.explore_outlined,
-                  color: Colors.deepPurple.shade400,
-                  onTap: () => _openGrid(
-                    context,
-                    source: MovieCatalogSource.discover,
-                    title: 'Découvrir des films',
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Wishlist',
-                  description: 'Films à choper',
-                  icon: Icons.favorite_outline_rounded,
-                  color: Colors.pink.shade400,
-                  onTap: () => _openHome(
-                    context,
-                    openWishlist: true,
-                    screenTitle: 'Wishlist films',
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: MoviePhysicalFormat.bluray.label,
-                  description: 'Haute définition',
-                  icon: Icons.high_quality_rounded,
-                  color: Colors.blueGrey.shade600,
-                  onTap: () => _openHome(
-                    context,
-                    format: MoviePhysicalFormat.bluray,
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: MoviePhysicalFormat.dvd.label,
-                  description: 'DVD & coffrets',
-                  icon: Icons.inventory_2_outlined,
-                  color: Colors.blueGrey.shade400,
-                  onTap: () => _openHome(
-                    context,
-                    format: MoviePhysicalFormat.dvd,
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: MoviePhysicalFormat.steelbook.label,
-                  description: 'Éditions métal',
-                  icon: Icons.workspace_premium_outlined,
-                  color: Colors.amber.shade800,
-                  onTap: () => _openHome(
-                    context,
-                    format: MoviePhysicalFormat.steelbook,
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Modifs',
-                  description: 'Historiques ajouts / lieux',
-                  icon: Icons.restore_rounded,
-                  color: Colors.blueGrey.shade700,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CollectionChangeHistoryScreen(
-                        category: CollectionCategory.movie,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+      onClassicList: () => _openHome(context, screenTitle: 'Films'),
+      featuredItem: CategoryTypeHubItem(
+        label: 'Ma collection',
+        description: 'Ta collection et ta wishlist',
+        icon: Icons.video_library_rounded,
+        color: _accent,
+        onTap: () => _openHome(context, screenTitle: 'Films'),
+      ),
+      items: [
+        CategoryTypeHubItem(
+          label: 'Wishlist',
+          description: 'Films à choper',
+          icon: Icons.favorite_outline_rounded,
+          color: Colors.pink.shade400,
+          onTap: () => _openHome(
+            context,
+            openWishlist: true,
+            screenTitle: 'Wishlist films',
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Découvrir',
+          description: MovieCatalogService.tmdbEnabled
+              ? 'Tendances TMDB de la semaine'
+              : 'Recherche (TMDB non configuré)',
+          icon: Icons.local_fire_department,
+          color: Colors.red,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const MovieCatalogGridScreen(
+                source: MovieCatalogSource.discover,
+                title: 'Découvrir des films',
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+        CategoryTypeHubItem(
+          label: MoviePhysicalFormat.bluray.label,
+          description: 'Haute définition',
+          icon: Icons.high_quality_rounded,
+          color: Colors.blueGrey.shade600,
+          onTap: () =>
+              _openHome(context, format: MoviePhysicalFormat.bluray),
+        ),
+        CategoryTypeHubItem(
+          label: MoviePhysicalFormat.dvd.label,
+          description: 'DVD & coffrets',
+          icon: Icons.inventory_2_outlined,
+          color: Colors.blueGrey.shade400,
+          onTap: () => _openHome(context, format: MoviePhysicalFormat.dvd),
+        ),
+        CategoryTypeHubItem(
+          label: MoviePhysicalFormat.steelbook.label,
+          description: 'Éditions métal',
+          icon: Icons.workspace_premium_outlined,
+          color: Colors.amber.shade800,
+          onTap: () =>
+              _openHome(context, format: MoviePhysicalFormat.steelbook),
+        ),
+        CategoryTypeHubItem(
+          label: 'Modifs',
+          description: 'Historiques ajouts / lieux',
+          icon: Icons.restore_rounded,
+          color: Colors.blueGrey.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const CollectionChangeHistoryScreen(
+                category: CollectionCategory.movie,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

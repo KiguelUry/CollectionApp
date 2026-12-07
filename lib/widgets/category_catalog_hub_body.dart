@@ -9,6 +9,8 @@ class CategoryCatalogHubBody extends StatelessWidget {
   final String hubTitle;
   final CategoryHubTheme theme;
   final List<CategoryTypeHubItem> items;
+  final CategoryTypeHubItem? featuredItem;
+  final CategoryTypeHubItem? secondaryFeaturedItem;
   final VoidCallback onSearch;
   final VoidCallback? onClassicList;
 
@@ -18,6 +20,8 @@ class CategoryCatalogHubBody extends StatelessWidget {
     required this.theme,
     required this.items,
     required this.onSearch,
+    this.featuredItem,
+    this.secondaryFeaturedItem,
     this.onClassicList,
   });
 
@@ -28,6 +32,8 @@ class CategoryCatalogHubBody extends StatelessWidget {
       title: hubTitle,
       showTitleInHero: false,
       subtitle: theme.tagline,
+      featuredItem: featuredItem,
+      secondaryFeaturedItem: secondaryFeaturedItem,
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -1441,8 +1441,9 @@ class BggService {
     }
     if (community.isEmpty) {
       try {
+        // BGG : /api/images (pluriel) → 404 ; endpoint actuel = /api/image.
         var uri = Uri.parse(
-          'https://api.geekdo.com/api/images?ajax=1&gallery=game&nosession=1'
+          'https://api.geekdo.com/api/image?nosession=1&gallery=game'
           '&objectid=$id&objecttype=thing&pageid=1&showcount=18&sort=hot',
         );
         if (kIsWeb) {
@@ -1463,8 +1464,10 @@ class BggService {
       } catch (_) {}
     }
 
-    // Pas de fallback multi-tailles couverture. Si 0 photo : bande vide.
-    _galleryCache[cacheKey] = List<BggGalleryPhoto>.from(community);
+    // Ne cache pas une galerie vide (évite de figer un échec API temporaire).
+    if (community.isNotEmpty) {
+      _galleryCache[cacheKey] = List<BggGalleryPhoto>.from(community);
+    }
     return community;
   }
 

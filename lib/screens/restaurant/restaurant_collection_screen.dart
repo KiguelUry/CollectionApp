@@ -4,101 +4,117 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collection_category.dart';
 import '../../models/collection_item.dart';
 import '../../services/collection_refresh.dart';
-import '../../widgets/category_hub_header.dart';
+import '../../widgets/category_type_hub.dart';
 import '../../widgets/collection_item_tile.dart';
+import '../../widgets/discovery_hub_scaffold.dart';
+import '../item_detail_screen.dart';
 import 'restaurant_map_screen.dart';
 import 'restaurant_search_screen.dart';
-import '../item_detail_screen.dart';
 
-/// Hub journal culinaire (onglets visités / wishlist).
-class RestaurantCollectionScreen extends StatefulWidget {
+/// Hub restaurants — landing découverte (DA JdS), listes en destinations.
+class RestaurantCollectionScreen extends StatelessWidget {
   const RestaurantCollectionScreen({super.key});
 
-  @override
-  State<RestaurantCollectionScreen> createState() =>
-      _RestaurantCollectionScreenState();
-}
-
-class _RestaurantCollectionScreenState extends State<RestaurantCollectionScreen>
-    with SingleTickerProviderStateMixin {
   static final _accent = CollectionCategory.restaurant.color;
-  late final TabController _tabs;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
+  void _openList(BuildContext context, {required bool wishlist}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _RestaurantListScreen(wishlist: wishlist),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        children: [
-          CategoryHubHeader(
-            title: 'Restaurants',
-            accentColor: _accent,
-            trailingActions: [
-              IconButton(
-                icon: Icon(Icons.map_outlined, color: Colors.white),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const RestaurantMapScreen(),
-                  ),
-                ),
-              ),
-            ],
-            tabBar: TabBar(
-              controller: _tabs,
-              tabs: const [
-                Tab(text: 'Déjà faits'),
-                Tab(text: 'À tester'),
-              ],
-            ),
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: const [
-                _RestaurantListTab(wishlist: false),
-                _RestaurantListTab(wishlist: true),
-              ],
-            ),
-          ),
-        ],
+    return DiscoveryHubScaffold(
+      title: 'Restaurants',
+      accent: _accent,
+      watermark: Icons.restaurant_rounded,
+      subtitle:
+          'Journal culinaire — lieux visités, wishlist et carte de tes restos.',
+      searchBar: DiscoveryHubSearchTap(
+        hint: 'Chercher un resto',
+        subtitle: 'Nom, ville, cuisine…',
+        accent: _accent,
+        icon: Icons.search_rounded,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RestaurantSearchScreen()),
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => const RestaurantSearchScreen(),
-          ),
+          MaterialPageRoute(builder: (_) => const RestaurantSearchScreen()),
         ),
         backgroundColor: _accent,
-        icon: const Icon(Icons.search),
-        label: const Text('Chercher un resto'),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Ajouter'),
       ),
+      trailingActions: [
+        IconButton(
+          icon: const Icon(Icons.map_outlined, color: Colors.white),
+          tooltip: 'Carte',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const RestaurantMapScreen()),
+          ),
+        ),
+      ],
+      featuredItem: CategoryTypeHubItem(
+        label: 'Déjà faits',
+        description: 'Tes restos visités',
+        icon: Icons.restaurant_menu_rounded,
+        color: _accent,
+        onTap: () => _openList(context, wishlist: false),
+      ),
+      items: [
+        CategoryTypeHubItem(
+          label: 'À tester',
+          description: 'Wishlist restos',
+          icon: Icons.favorite_outline_rounded,
+          color: Colors.pink.shade400,
+          onTap: () => _openList(context, wishlist: true),
+        ),
+        CategoryTypeHubItem(
+          label: 'Carte',
+          description: 'Voir sur la carte',
+          icon: Icons.map_outlined,
+          color: Colors.teal.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const RestaurantMapScreen()),
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Rechercher',
+          description: 'Ajouter un nouveau lieu',
+          icon: Icons.travel_explore,
+          color: Colors.blueGrey,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const RestaurantSearchScreen()),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _RestaurantListTab extends StatefulWidget {
+class _RestaurantListScreen extends StatefulWidget {
   final bool wishlist;
 
-  const _RestaurantListTab({required this.wishlist});
+  const _RestaurantListScreen({required this.wishlist});
 
   @override
-  State<_RestaurantListTab> createState() => _RestaurantListTabState();
+  State<_RestaurantListScreen> createState() => _RestaurantListScreenState();
 }
 
-class _RestaurantListTabState extends State<_RestaurantListTab> {
+class _RestaurantListScreenState extends State<_RestaurantListScreen> {
+  static final _accent = CollectionCategory.restaurant.color;
   List<CollectionItem>? _items;
   Object? _error;
 
@@ -143,39 +159,64 @@ class _RestaurantListTabState extends State<_RestaurantListTab> {
 
   @override
   Widget build(BuildContext context) {
+    final title = widget.wishlist ? 'À tester' : 'Déjà faits';
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RestaurantSearchScreen()),
+        ),
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.search),
+        label: const Text('Chercher'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _reload,
+        child: _buildBody(),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
     if (_error != null) {
-      return Center(child: Text('Erreur : $_error'));
+      return ListView(
+        children: [
+          SizedBox(height: MediaQuery.sizeOf(context).height * 0.3),
+          Center(child: Text('Erreur : $_error')),
+        ],
+      );
     }
     final items = _items;
     if (items == null) {
       return const Center(child: CircularProgressIndicator());
     }
-
     if (items.isEmpty) {
-      return Center(
-        child: Text(
-          widget.wishlist
-              ? 'Aucun resto en wishlist.'
-              : 'Aucune visite enregistrée.',
-          style: TextStyle(color: Colors.grey.shade600),
-        ),
+      return ListView(
+        children: [
+          SizedBox(height: MediaQuery.sizeOf(context).height * 0.25),
+          Center(
+            child: Text(
+              widget.wishlist
+                  ? 'Aucun resto en wishlist.'
+                  : 'Aucun resto visité pour l\'instant.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       );
     }
-
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 0.75,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
       itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, i) {
         final item = items[i];
         return CollectionItemTile(
           item: item,
           category: CollectionCategory.restaurant,
+          totalQuantity: item.quantity,
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(

@@ -579,6 +579,7 @@ class BookSeriesService {
         coverByVolume: covers,
       );
     }
+    await _markPublicationsRefreshed(updated);
     return (await fetchSeriesById(updated.id)) ?? updated;
   }
 
@@ -1269,6 +1270,23 @@ class BookSeriesService {
   }
 
   static const enrichCoversTtl = Duration(hours: 24);
+
+  /// TTL pour re-scanner les nouveaux tomes (AniList / MangaDex / catalogues).
+  static const refreshPublicationsTtl = Duration(days: 7);
+
+  bool shouldAutoRefreshPublications(BookSeries series) {
+    final raw = series.metadata['last_publications_refresh_at']?.toString();
+    final at = raw == null ? null : DateTime.tryParse(raw);
+    if (at == null) return true;
+    return DateTime.now().difference(at) >= refreshPublicationsTtl;
+  }
+
+  Future<void> _markPublicationsRefreshed(BookSeries series) async {
+    final meta = Map<String, dynamic>.from(series.metadata);
+    meta['last_publications_refresh_at'] =
+        DateTime.now().toUtc().toIso8601String();
+    await updateSeries(series.copyWith(metadata: meta));
+  }
 
   /// Vrai si un enrichissement auto est encore utile (trous ou TTL dépassé).
   bool shouldAutoEnrichCovers({

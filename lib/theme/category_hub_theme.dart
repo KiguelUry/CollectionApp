@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/lego_catalog_service.dart';
+import '../services/media_catalog_service.dart';
 import '../services/movie_catalog_service.dart';
 import '../services/videogame_catalog_service.dart';
 import '../services/tmdb_service.dart';
@@ -75,6 +76,21 @@ class CategoryHubTheme {
           if (RebrickableService.isConfigured)
             const HubSourceChip('Rebrickable', Icons.apps_rounded),
           const HubSourceChip('Wiki Lego', Icons.menu_book_outlined),
+        ],
+      );
+
+  static CategoryHubTheme media(Color accent) => CategoryHubTheme(
+        accent: accent,
+        watermarkIcon: Icons.album_rounded,
+        tagline:
+            'Vinyles, CD, cassettes — Discogs en tête, MusicBrainz en secours.',
+        searchHint: 'Rechercher un album',
+        searchSubtitle: 'Artiste, titre, scan EAN…',
+        searchIcon: Icons.album_rounded,
+        sourceChips: [
+          if (MediaCatalogService.discogsEnabled)
+            const HubSourceChip('Discogs', Icons.album),
+          const HubSourceChip('MusicBrainz', Icons.music_note_outlined),
         ],
       );
 

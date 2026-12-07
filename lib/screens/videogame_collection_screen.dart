@@ -2,32 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../models/collection_category.dart';
 import '../models/videogame_platform.dart';
-import '../services/videogame_catalog_service.dart';
-import '../widgets/category_hub_header.dart';
 import '../widgets/category_type_hub.dart';
+import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'videogame_catalog_grid_screen.dart';
 import 'videogame_ranking_screen.dart';
 
-/// Hub jeux vidéo — style proche des jeux de société.
-class VideogameCollectionScreen extends StatefulWidget {
+/// Hub jeux vidéo — même DA que Jeux de société.
+class VideogameCollectionScreen extends StatelessWidget {
   const VideogameCollectionScreen({super.key});
 
-  @override
-  State<VideogameCollectionScreen> createState() =>
-      _VideogameCollectionScreenState();
-}
-
-class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
   static final _accent = Colors.green.shade700;
-  final _searchController = TextEditingController();
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
 
   void _openCollection(
     BuildContext context, {
@@ -54,7 +40,6 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
     BuildContext context, {
     required VideogameCatalogSource source,
     required String title,
-    String? query,
   }) {
     Navigator.push(
       context,
@@ -62,7 +47,6 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
         builder: (ctx) => VideogameCatalogGridScreen(
           source: source,
           title: title,
-          initialQuery: query,
         ),
       ),
     );
@@ -109,150 +93,114 @@ class _VideogameCollectionScreenState extends State<VideogameCollectionScreen> {
     }
   }
 
-  void _openRanking(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (ctx) => const VideogameRankingScreen()),
-    );
-  }
-
-  void _openSearch(BuildContext context) {
-    final q = _searchController.text.trim();
-    if (q.length < 2) {
-      _openGrid(
-        context,
-        source: VideogameCatalogSource.search,
-        title: 'Rechercher un jeu',
-      );
-      return;
-    }
-    _openGrid(
-      context,
-      source: VideogameCatalogSource.search,
-      title: 'Rechercher un jeu',
-      query: q,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CategoryHubHeader(title: 'Jeux vidéo', accentColor: _accent),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _openSearch(context),
-              decoration: InputDecoration(
-                hintText: 'Rechercher un jeu (RAWG + Steam)',
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward),
-                  onPressed: () => _openSearch(context),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: CategoryTypeHub(
-              accentColor: _accent,
-              title: 'Jeux vidéo',
-              showTitleInHero: false,
-              heroWatermark: Icons.sports_esports,
-              subtitle:
-                  'Découvre, note et classe tes jeux — comme pour les jeux de société.',
-              featuredItem: CategoryTypeHubItem(
-                label: 'Mes jeux vidéo',
-                description: 'Collection et wishlist',
-                icon: Icons.view_module_rounded,
-                color: _accent,
-                onTap: () => _openCollection(context),
-              ),
-              items: [
-                CategoryTypeHubItem(
-                  label: 'Wishlist',
-                  description: 'Jeux à choper',
-                  icon: Icons.favorite_outline_rounded,
-                  color: Colors.pink.shade400,
-                  onTap: () => _openCollection(context, openWishlist: true),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Mon classement',
-                  description: 'Tes notes, avis et % de finition',
-                  icon: Icons.emoji_events_rounded,
-                  color: Colors.amber.shade800,
-                  onTap: () => _openRanking(context),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Populaires',
-                  description: 'Les mieux notés sur RAWG',
-                  icon: Icons.local_fire_department,
-                  color: Colors.red,
-                  onTap: () => _openGrid(
-                    context,
-                    source: VideogameCatalogSource.popular,
-                    title: 'Populaires',
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Ajouts des amis',
-                  description: 'Ce que tes potes ont ajouté',
-                  icon: Icons.people_outline,
-                  color: Colors.teal,
-                  onTap: () => _openGrid(
-                    context,
-                    source: VideogameCatalogSource.friends,
-                    title: 'Ajouts des amis',
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Rechercher',
-                  description: VideogameCatalogService.catalogLabel,
-                  icon: Icons.travel_explore,
-                  color: Colors.blueGrey,
-                  onTap: () => _openSearch(context),
-                ),
-                CategoryTypeHubItem(
-                  label: 'PC & Steam',
-                  description: 'Filtrer ta collection PC',
-                  icon: Icons.computer_rounded,
-                  color: Colors.blue.shade700,
-                  onTap: () => _openCollection(
-                    context,
-                    platform: VideogamePlatform.pc,
-                  ),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Consoles',
-                  description: 'PlayStation, Xbox, Switch…',
-                  icon: Icons.gamepad_rounded,
-                  color: Colors.orange.shade800,
-                  onTap: () => _openConsoleFilter(context),
-                ),
-                CategoryTypeHubItem(
-                  label: 'Modifs',
-                  description: 'Historiques ajouts / lieux',
-                  icon: Icons.restore_rounded,
-                  color: Colors.blueGrey.shade700,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CollectionChangeHistoryScreen(
-                        category: CollectionCategory.videogame,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+    return DiscoveryHubScaffold(
+      title: 'Jeux vidéo',
+      accent: _accent,
+      watermark: Icons.sports_esports_rounded,
+      subtitle:
+          'Découvre, note et classe tes jeux — comme pour les jeux de société.',
+      searchBar: DiscoveryHubSearchTap(
+        hint: 'Rechercher un jeu',
+        subtitle: 'RAWG + Steam',
+        accent: _accent,
+        icon: Icons.videogame_asset_rounded,
+        onTap: () => _openGrid(
+          context,
+          source: VideogameCatalogSource.search,
+          title: 'Rechercher un jeu',
+        ),
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openGrid(
+          context,
+          source: VideogameCatalogSource.search,
+          title: 'Rechercher un jeu',
+        ),
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Ajouter'),
+      ),
+      onClassicList: () => _openCollection(context),
+      featuredItem: CategoryTypeHubItem(
+        label: 'Mes jeux vidéo',
+        description: 'Ta collection et ta wishlist',
+        icon: Icons.view_module_rounded,
+        color: _accent,
+        onTap: () => _openCollection(context),
+      ),
+      items: [
+        CategoryTypeHubItem(
+          label: 'Wishlist',
+          description: 'Jeux à choper',
+          icon: Icons.favorite_outline_rounded,
+          color: Colors.pink.shade400,
+          onTap: () => _openCollection(context, openWishlist: true),
+        ),
+        CategoryTypeHubItem(
+          label: 'Populaires',
+          description: 'Les mieux notés sur RAWG',
+          icon: Icons.local_fire_department,
+          color: Colors.red,
+          onTap: () => _openGrid(
+            context,
+            source: VideogameCatalogSource.popular,
+            title: 'Populaires',
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Ajouts des amis',
+          description: 'Ce que tes potes ont ajouté',
+          icon: Icons.people_outline,
+          color: Colors.teal,
+          onTap: () => _openGrid(
+            context,
+            source: VideogameCatalogSource.friends,
+            title: 'Ajouts des amis',
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Mon classement',
+          description: 'Notes, avis et % de finition',
+          icon: Icons.emoji_events_rounded,
+          color: Colors.amber.shade800,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const VideogameRankingScreen()),
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'PC & Steam',
+          description: 'Filtrer ta collection PC',
+          icon: Icons.computer_rounded,
+          color: Colors.blue.shade700,
+          onTap: () =>
+              _openCollection(context, platform: VideogamePlatform.pc),
+        ),
+        CategoryTypeHubItem(
+          label: 'Consoles',
+          description: 'PlayStation, Xbox, Switch…',
+          icon: Icons.gamepad_rounded,
+          color: Colors.orange.shade800,
+          onTap: () => _openConsoleFilter(context),
+        ),
+        CategoryTypeHubItem(
+          label: 'Modifs',
+          description: 'Historiques ajouts / lieux',
+          icon: Icons.restore_rounded,
+          color: Colors.blueGrey.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const CollectionChangeHistoryScreen(
+                category: CollectionCategory.videogame,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

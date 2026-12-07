@@ -9,14 +9,15 @@ import '../services/onepiece_tcg_service.dart';
 import '../services/riftscribe_service.dart';
 import '../services/scryfall_service.dart';
 import '../services/ygoprodeck_service.dart';
-import '../widgets/category_hub_header.dart';
 import '../widgets/category_type_hub.dart';
+import '../widgets/discovery_hub_scaffold.dart';
+import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'tcg/pokemon_series_blocks_screen.dart';
 import 'tcg/tcg_global_search_screen.dart';
 import 'tcg/tcg_series_blocks_screen.dart';
 
-/// Hub Cartes : univers populaires → navigateur de séries ou liste classique.
+/// Hub Cartes — même DA que Jeux de société.
 class CardsCollectionScreen extends StatefulWidget {
   const CardsCollectionScreen({super.key});
 
@@ -60,7 +61,8 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
         builder: (ctx) => TcgGlobalSearchScreen(
           subcategory: _searchSub,
           query: q,
-          pokemonLang: _searchSub == CardSubcategory.pokemon ? _searchLang : null,
+          pokemonLang:
+              _searchSub == CardSubcategory.pokemon ? _searchLang : null,
         ),
       ),
     );
@@ -76,7 +78,8 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           content: const Text(
             'Astuce : « Toutes mes cartes » pour ta collection, ou parcours les séries par univers.',
           ),
@@ -141,130 +144,152 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CategoryHubHeader(
-            title: 'Cartes',
-            accentColor: _accent,
+  Widget _buildSearchBar(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final sub in CardSubcategory.hubOrder.where(
+                (s) => s.supportsCatalogSearch,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(
+                      sub.label,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    selected: _searchSub == sub,
+                    onSelected: (_) => setState(() => _searchSub = sub),
+                    avatar: Icon(sub.icon, size: 16, color: sub.color),
+                    showCheckmark: false,
+                  ),
+                ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        ),
+        if (_searchSub == CardSubcategory.pokemon) ...[
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 32,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
               children: [
-                SizedBox(
-                  height: 40,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final sub in CardSubcategory.hubOrder.where(
-                        (s) => s.supportsCatalogSearch,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: Text(
-                              sub.label,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            selected: _searchSub == sub,
-                            onSelected: (_) =>
-                                setState(() => _searchSub = sub),
-                            avatar: Icon(sub.icon, size: 16, color: sub.color),
-                            showCheckmark: false,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (_searchSub == CardSubcategory.pokemon) ...[
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 32,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final lang in PokemonCardLang.all)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FilterChip(
-                              label: Text(
-                                PokemonCardLang.shortLabel(lang),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                              selected: _searchLang == lang,
-                              onSelected: (_) =>
-                                  setState(() => _searchLang = lang),
-                              showCheckmark: false,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _openGlobalSearch(context),
-                  decoration: InputDecoration(
-                    hintText: _searchSub == CardSubcategory.pokemon
-                        ? 'Rechercher « dracaufeu » dans Pokémon…'
-                        : 'Rechercher une carte dans ${_searchSub.label}…',
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.arrow_forward),
-                      onPressed: () => _openGlobalSearch(context),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: CategoryTypeHub(
-              accentColor: _accent,
-              title: 'Cartes',
-              showTitleInHero: false,
-              subtitle:
-                  'Pokémon FR / EN / JA (TCGdex) ; One Piece & Lorcana en anglais.',
-              featuredItem: CategoryTypeHubItem(
-                label: 'Toutes mes cartes',
-                description: 'Vue globale — filtre par univers (Pokémon, One Piece…)',
-                icon: Icons.view_module_rounded,
-                color: _accent,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (ctx) => const HomeScreen(
-                        category: CollectionCategory.card,
-                        screenTitle: 'Toutes les cartes',
-                        accentOverride: _accent,
+                for (final lang in PokemonCardLang.all)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilterChip(
+                      label: Text(
+                        PokemonCardLang.shortLabel(lang),
+                        style: const TextStyle(fontSize: 11),
                       ),
+                      selected: _searchLang == lang,
+                      onSelected: (_) => setState(() => _searchLang = lang),
+                      showCheckmark: false,
                     ),
-                  );
-                },
-              ),
-              items: [
-                for (final sub in CardSubcategory.hubOrder)
-                  CategoryTypeHubItem(
-                    label: sub.label,
-                    description: sub.description,
-                    icon: sub.icon,
-                    color: sub.color,
-                    onTap: () => _openSubcategory(context, sub),
                   ),
               ],
             ),
           ),
         ],
+        const SizedBox(height: 8),
+        DiscoveryHubSearchField(
+          controller: _searchController,
+          hint: _searchSub == CardSubcategory.pokemon
+              ? 'Rechercher « dracaufeu » dans Pokémon…'
+              : 'Rechercher une carte dans ${_searchSub.label}…',
+          onSubmit: () => _openGlobalSearch(context),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DiscoveryHubScaffold(
+      title: 'Cartes',
+      accent: _accent,
+      watermark: Icons.style_rounded,
+      subtitle:
+          'Parcours les séries, cherche une carte et ajoute-la en un tap.',
+      searchBar: _buildSearchBar(context),
+      onClassicList: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (ctx) => const HomeScreen(
+              category: CollectionCategory.card,
+              screenTitle: 'Toutes les cartes',
+              accentOverride: _accent,
+            ),
+          ),
+        );
+      },
+      featuredItem: CategoryTypeHubItem(
+        label: 'Toutes mes cartes',
+        description: 'Ta collection et ta wishlist',
+        icon: Icons.view_module_rounded,
+        color: _accent,
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (ctx) => const HomeScreen(
+                category: CollectionCategory.card,
+                screenTitle: 'Toutes les cartes',
+                accentOverride: _accent,
+              ),
+            ),
+          );
+        },
       ),
+      items: [
+        CategoryTypeHubItem(
+          label: 'Wishlist',
+          description: 'Cartes à choper',
+          icon: Icons.favorite_outline_rounded,
+          color: Colors.pink.shade400,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (ctx) => const HomeScreen(
+                  category: CollectionCategory.card,
+                  screenTitle: 'Wishlist cartes',
+                  accentOverride: _accent,
+                  initialWishlistTab: true,
+                ),
+              ),
+            );
+          },
+        ),
+        for (final sub in CardSubcategory.hubOrder)
+          CategoryTypeHubItem(
+            label: sub.label,
+            description: sub.description,
+            icon: sub.icon,
+            color: sub.color,
+            onTap: () => _openSubcategory(context, sub),
+          ),
+        CategoryTypeHubItem(
+          label: 'Modifs',
+          description: 'Historiques ajouts / lieux',
+          icon: Icons.restore_rounded,
+          color: Colors.blueGrey.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const CollectionChangeHistoryScreen(
+                category: CollectionCategory.card,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

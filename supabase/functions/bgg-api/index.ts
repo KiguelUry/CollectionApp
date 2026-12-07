@@ -1034,10 +1034,10 @@ async function handleImages(id: string): Promise<Response> {
   if (!/^\d+$/.test(id)) {
     return json({ error: "Invalid id" }, 400);
   }
-  const target = new URL("https://api.geekdo.com/api/images");
-  target.searchParams.set("ajax", "1");
-  target.searchParams.set("gallery", "game");
+  // BGG a renommé /api/images → /api/image (singulier). L'ancien endpoint 404.
+  const target = new URL("https://api.geekdo.com/api/image");
   target.searchParams.set("nosession", "1");
+  target.searchParams.set("gallery", "game");
   target.searchParams.set("objectid", id);
   target.searchParams.set("objecttype", "thing");
   target.searchParams.set("pageid", "1");
@@ -1047,7 +1047,8 @@ async function handleImages(id: string): Promise<Response> {
     const res = await fetch(target.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "CollectionFamille/1.0",
+        "User-Agent": "Mozilla/5.0 (compatible; Collectingo/1.1)",
+        Referer: `https://boardgamegeek.com/boardgame/${id}`,
       },
     });
     if (!res.ok) return json({ images: [] });

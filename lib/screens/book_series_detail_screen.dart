@@ -134,21 +134,35 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
       final volumesForBg = volumes;
       Future(() async {
         var any = false;
-        if (seriesForBg.communityRating == null) {
-          final hydrated =
-              await _service.hydrateCommunityRating(seriesForBg);
-          if (hydrated.communityRating != null) any = true;
+        var working = seriesForBg;
+        if (working.communityRating == null) {
+          final hydrated = await _service.hydrateCommunityRating(working);
+          if (hydrated.communityRating != null) {
+            any = true;
+            working = hydrated;
+          }
+        }
+        // Nouveaux tomes : scan catalogues ~1× / semaine à l'ouverture.
+        if (_service.shouldAutoRefreshPublications(working)) {
+          try {
+            final before = working.expectedVolumeCount ?? 0;
+            working = await _service.refreshPublications(working);
+            if ((working.expectedVolumeCount ?? 0) > before) {
+              any = true;
+              _markDirty();
+            }
+          } catch (_) {}
         }
         // Pas de recalcul auto si couvertures OK ou enrichi < 24 h.
         if (!_service.shouldAutoEnrichCovers(
-          series: seriesForBg,
+          series: working,
           volumes: volumesForBg,
         )) {
           if (any && mounted) await _load(silent: true);
           return;
         }
         final n = await _service.enrichMissingVolumeCovers(
-          series: seriesForBg,
+          series: working,
           volumes: volumesForBg,
           repairUnverified: true,
           onSeriesUpdated: (fresh) {

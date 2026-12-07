@@ -16,8 +16,8 @@ extension MediaFormatUi on MediaFormat {
       };
 
   Color get color => switch (this) {
-        MediaFormat.vinyl => Colors.teal,
-        MediaFormat.cd => Colors.cyan.shade700,
-        MediaFormat.cassette => Colors.brown,
+        MediaFormat.vinyl => Colors.teal.shade600,
+        MediaFormat.cd => Colors.lightBlue.shade700,
+        MediaFormat.cassette => Colors.deepOrange.shade700,
       };
 }

@@ -5,8 +5,9 @@ import '../models/collection_group.dart';
 import '../services/friend_service.dart';
 import '../services/group_service.dart';
 import '../services/profile_cache_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/add_friend_sheet.dart';
-import '../widgets/app_app_bar.dart';
+import '../widgets/category_hub_header.dart';
 import '../widgets/friends_activity_feed.dart';
 import '../widgets/households_sheet.dart';
 import '../widgets/group_badge.dart';
@@ -30,6 +31,8 @@ class FriendsScreen extends StatefulWidget {
 }
 
 class _FriendsScreenState extends State<FriendsScreen> {
+  static const _accent = Color(0xFF039BE5);
+
   final _service = FriendService();
   final _groupService = GroupService();
   final _filterController = TextEditingController();
@@ -200,36 +203,99 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   static const _wideBreakpoint = 950.0;
 
+  Widget _foyersAction() {
+    return IconButton(
+      icon: const Icon(Icons.home_work_outlined, color: Colors.white),
+      tooltip: 'Foyers & lieux liés',
+      onPressed: () => showHouseholdsSheet(context),
+    );
+  }
+
+  Widget _echosChrome({required int pending, required Widget body}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CategoryHubHeader(
+          title: 'Échos',
+          accentColor: _accent,
+          trailingActions: [_foyersAction()],
+        ),
+        Container(
+          width: double.infinity,
+          decoration: AppTheme.heroGradient(
+            _accent,
+            brightness: Theme.of(context).brightness,
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -8,
+                top: -10,
+                child: Icon(
+                  Icons.forum_rounded,
+                  size: 110,
+                  color: _accent.withValues(alpha: 0.14),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'L’activité de tes amis et groupes — ajouts, parties, prêts.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _SocialPillBar(
+                      index: _tab,
+                      pending: pending,
+                      accent: _accent,
+                      onChanged: (i) => setState(() => _tab = i),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pending = _incoming.length;
     final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
-    final foyersAction = IconButton(
-      icon: const Icon(Icons.home_work_outlined),
-      tooltip: 'Foyers & lieux liés',
-      onPressed: () => showHouseholdsSheet(context),
-    );
 
     if (wide) {
       return Scaffold(
-        appBar: AppAppBar(title: 'Échos', actions: [foyersAction]),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1080),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Expanded(
-                    child: FriendsActivityFeed(compactChrome: true),
-                  ),
-                  const SizedBox(width: 16),
-                  SizedBox(
-                    width: 340,
-                    child: _buildDesktopSidebar(pending),
-                  ),
-                ],
+        body: _echosChrome(
+          pending: pending,
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: FriendsActivityFeed(compactChrome: true),
+                    ),
+                    const SizedBox(width: 16),
+                    SizedBox(
+                      width: 340,
+                      child: _buildDesktopSidebar(pending),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -237,82 +303,51 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     }
 
-    // GSM : AppBar + onglets se replient au scroll du flux.
+    late final Widget tabBody;
     if (_tab == 0) {
-      return Scaffold(
-        body: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverAppBar(
-              title: const Text('Échos'),
-              floating: true,
-              snap: true,
-              forceElevated: innerBoxIsScrolled,
-              actions: [foyersAction],
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: _SocialPillBar(
-                  index: _tab,
-                  pending: pending,
-                  onChanged: (i) => setState(() => _tab = i),
-                ),
-              ),
-            ),
-          ],
-          body: const FriendsActivityFeed(),
-        ),
+      tabBody = const FriendsActivityFeed();
+    } else {
+      tabBody = IndexedStack(
+        index: _tab - 1,
+        children: [
+          _buildPeopleTab(),
+          _buildRequestsTab(),
+        ],
       );
     }
 
     return Scaffold(
-      appBar: AppAppBar(title: 'Échos', actions: [foyersAction]),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: _SocialPillBar(
-              index: _tab,
-              pending: pending,
-              onChanged: (i) => setState(() => _tab = i),
-            ),
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _tab == 0 ? 0 : _tab - 1,
-              children: [
-                _buildPeopleTab(),
-                _buildRequestsTab(),
-              ],
-            ),
-          ),
-        ],
-      ),
+      body: _echosChrome(pending: pending, body: tabBody),
     );
   }
 
   Widget _socialShortcuts() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      child: Row(
         children: [
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CommunityForumScreen()),
+          Expanded(
+            child: _ShortcutTile(
+              accent: _accent,
+              icon: Icons.forum_outlined,
+              label: 'Forum',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CommunityForumScreen()),
+              ),
             ),
-            icon: const Icon(Icons.forum_outlined, size: 18),
-            label: const Text('Forum'),
           ),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ExchangesScreen()),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _ShortcutTile(
+              accent: _accent,
+              icon: Icons.handshake_outlined,
+              label: 'Échanges',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ExchangesScreen()),
+              ),
             ),
-            icon: const Icon(Icons.handshake_outlined, size: 18),
-            label: const Text('Échanges'),
           ),
         ],
       ),
@@ -897,14 +932,69 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 }
 
+class _ShortcutTile extends StatelessWidget {
+  final Color accent;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ShortcutTile({
+    required this.accent,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: accent.withValues(alpha: 0.22)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 18, color: accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.outline),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SocialPillBar extends StatelessWidget {
   final int index;
   final int pending;
+  final Color accent;
   final ValueChanged<int> onChanged;
 
   const _SocialPillBar({
     required this.index,
     required this.pending,
+    required this.accent,
     required this.onChanged,
   });
 
@@ -914,8 +1004,9 @@ class _SocialPillBar extends StatelessWidget {
     final labels = ['Flux', 'Amis & Groupes', 'Demandes'];
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        color: scheme.surface.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.22)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(4),
@@ -925,7 +1016,7 @@ class _SocialPillBar extends StatelessWidget {
               Expanded(
                 child: Material(
                   color: index == i
-                      ? scheme.surface
+                      ? accent.withValues(alpha: 0.16)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(11),
                   child: InkWell(
@@ -944,6 +1035,9 @@ class _SocialPillBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
+                            color: index == i
+                                ? accent
+                                : scheme.onSurfaceVariant,
                             fontWeight:
                                 index == i ? FontWeight.w800 : FontWeight.w600,
                           ),
