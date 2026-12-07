@@ -28,12 +28,18 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
   final String? filterTitle;
   /// Ouvre déjà en « toutes les parties » (filtre ami désactivé).
   final bool startShowAllPlays;
+  /// Parties préchargées (ex. collection d'un ami) — ne recharge pas les tiennes.
+  final List<GlobalPlayHistoryEntry>? initialEntries;
+  /// Lecture seule (profil ami) : pas de FAB / suppression.
+  final bool readOnly;
 
   const GlobalPlayHistoryScreen({
     super.key,
     this.playerNameFilter,
     this.filterTitle,
     this.startShowAllPlays = false,
+    this.initialEntries,
+    this.readOnly = false,
   });
 
   @override
@@ -67,6 +73,9 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
       widget.playerNameFilter != null &&
       widget.playerNameFilter!.any((n) => n.trim().isNotEmpty);
 
+  bool get _friendScoped =>
+      widget.initialEntries != null || widget.readOnly;
+
   @override
   void initState() {
     super.initState();
@@ -74,6 +83,13 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     PlayerAliasService.instance.ensureLoaded().then((_) {
       if (mounted) setState(() {});
     });
+    final seeded = widget.initialEntries;
+    if (seeded != null) {
+      _entries = List<GlobalPlayHistoryEntry>.from(seeded);
+      _groups = groupPlayHistoryEntries(_entries);
+      _loading = false;
+      return;
+    }
     final cached = _service.cachedEntries;
     if (cached != null && cached.isNotEmpty) {
       _entries = _applyPlayerFilter(cached);
@@ -112,6 +128,15 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (widget.initialEntries != null) {
+      if (!mounted) return;
+      setState(() {
+        _entries = List<GlobalPlayHistoryEntry>.from(widget.initialEntries!);
+        _groups = groupPlayHistoryEntries(_entries);
+        _loading = false;
+      });
+      return;
+    }
     if (!silent) setState(() => _loading = true);
     final all = await _service.loadAllEntries();
     if (!mounted) return;
@@ -443,7 +468,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           ],
         ],
       ),
-      floatingActionButton: _tabIndex == 0
+      floatingActionButton: _tabIndex == 0 && !_friendScoped
           ? FloatingActionButton.extended(
               onPressed: _addSession,
               icon: const Icon(Icons.add_rounded, size: 26),
@@ -689,10 +714,15 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                     imageUrl: group.imageUrl,
                     nested: true,
                     onTap: () => _openEntry(entry),
-                    onRelaunch: () => _relaunchEntry(entry),
-                    onAttach:
-                        entry.isOrphan ? () => _attachOrphan(entry) : null,
-                    onDelete: () => _deleteEntry(entry),
+                    onRelaunch:
+                        _friendScoped ? null : () => _relaunchEntry(entry),
+                    onAttach: _friendScoped
+                        ? null
+                        : (entry.isOrphan
+                            ? () => _attachOrphan(entry)
+                            : null),
+                    onDelete:
+                        _friendScoped ? null : () => _deleteEntry(entry),
                     onOpenGame: () => _openGameDetail(entry),
                   ),
               ],

@@ -48,6 +48,7 @@ query ($perPage: Int) {
       title { romaji english native }
       volumes
       chapters
+      startDate { year }
       coverImage { large extraLarge }
       averageScore
       status
@@ -122,6 +123,7 @@ query ($search: String, $perPage: Int) {
       title { romaji english native }
       volumes
       chapters
+      startDate { year }
       coverImage { large extraLarge }
       averageScore
       status
@@ -267,6 +269,10 @@ query ($search: String, $perPage: Int) {
     final country = media['countryOfOrigin']?.toString();
     final description = media['description']?.toString();
     final status = media['status']?.toString();
+    final start = media['startDate'] as Map<String, dynamic>?;
+    final startYear = start?['year'] is int
+        ? start!['year'] as int
+        : int.tryParse('${start?['year'] ?? ''}');
 
     return AnilistMangaMeta(
       title: BookSeriesNormalizer.displaySeriesName(title),
@@ -278,6 +284,7 @@ query ($search: String, $perPage: Int) {
       countryOfOrigin: country,
       description: description,
       status: status,
+      startYear: startYear != null && startYear > 1900 ? startYear : null,
     );
   }
 }
@@ -292,6 +299,8 @@ class AnilistMangaMeta {
   final String? countryOfOrigin;
   final String? description;
   final String? status;
+  /// Année de début JP/origine (pas forcément la VF).
+  final int? startYear;
 
   const AnilistMangaMeta({
     required this.title,
@@ -303,6 +312,7 @@ class AnilistMangaMeta {
     this.countryOfOrigin,
     this.description,
     this.status,
+    this.startYear,
   });
 
   /// JP / KR / CN (ou langue d'origine asiatique). Un pays occidental exclut le manga.

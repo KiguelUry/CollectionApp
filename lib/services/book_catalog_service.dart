@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/book_subcategory.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_vf_edition.dart';
+import 'anilist_manga_service.dart';
 import 'book_intelligence_service.dart';
 import 'google_books_service.dart';
 import 'itunes_books_service.dart';
@@ -223,6 +224,8 @@ class BookCatalogService {
     return {
       if ((book['author'] ?? '').isNotEmpty) 'author': book['author']!,
       if ((book['year'] ?? '').isNotEmpty) 'year': book['year']!,
+      if ((book['year_original'] ?? '').isNotEmpty)
+        'year_original': book['year_original']!,
       if ((book['isbn'] ?? '').isNotEmpty) 'isbn': book['isbn']!,
       if ((book['publisher'] ?? '').isNotEmpty) 'publisher': book['publisher']!,
       if ((book['author_photo_url'] ?? '').isNotEmpty)
@@ -243,6 +246,31 @@ class BookCatalogService {
       if ((book['volume_dates_json'] ?? '').isNotEmpty)
         'volume_dates_json': book['volume_dates_json']!,
     };
+  }
+
+  /// Complète `year` / `year_original` via AniList si manquant (mangas JP).
+  static Future<Map<String, String>> fillMangaYearIfMissing(
+    Map<String, String> book, {
+    String? seriesHint,
+  }) async {
+    final hasYear = (book['year'] ?? '').trim().isNotEmpty;
+    final hasOrig = (book['year_original'] ?? '').trim().isNotEmpty;
+    if (hasYear && hasOrig) return book;
+    final q = (seriesHint ?? book['series_title'] ?? book['title'] ?? '').trim();
+    if (q.length < 2) return book;
+    try {
+      final ani = await AnilistMangaService.lookupManga(q);
+      if (ani == null || ani.startYear == null) return book;
+      final out = Map<String, String>.from(book);
+      out['year_original'] ??= '${ani.startYear}';
+      // Si aucune année VF : afficher l'origine comme année de repli.
+      if ((out['year'] ?? '').trim().isEmpty) {
+        out['year'] = '${ani.startYear}';
+      }
+      return out;
+    } catch (_) {
+      return book;
+    }
   }
 
   /// Enrichit les résultats avec photo auteur (Open Library, secours).

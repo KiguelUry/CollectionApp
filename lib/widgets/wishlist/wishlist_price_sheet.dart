@@ -90,32 +90,81 @@ class _WishlistPriceSheetState extends State<_WishlistPriceSheet> {
     final placeCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
     String? photoUrl;
+    String condition = 'occasion';
 
     try {
       final saved = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setLocal) => AlertDialog(
-            title: const Text('Vu a...'),
+            title: const Text('Vu à…'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
                     controller: priceCtrl,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
-                      labelText: 'Prix (EUR)',
+                      labelText: 'Prix (€)',
                       hintText: '24.90',
                     ),
                   ),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: placeCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Magasin / contact',
-                      hintText: 'Philibert, ami, brocante...',
+                      labelText: 'Où ?',
+                      hintText: 'Philibert, Vinted, Fnac…',
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final p in const [
+                        'Vinted',
+                        'Philibert',
+                        'Fnac',
+                        'Leboncoin',
+                        'Magasin',
+                        'Ami',
+                      ])
+                        ActionChip(
+                          label: Text(p, style: const TextStyle(fontSize: 12)),
+                          onPressed: () => setLocal(() => placeCtrl.text = p),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: condition,
+                    decoration: const InputDecoration(
+                      labelText: 'État',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'neuf', child: Text('Neuf')),
+                      DropdownMenuItem(
+                        value: 'scelle',
+                        child: Text('Scellé'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'occasion',
+                        child: Text('Occasion'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'abime',
+                        child: Text('Abîmé'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setLocal(() => condition = v);
+                    },
                   ),
                   TextField(
                     controller: urlCtrl,
@@ -159,8 +208,8 @@ class _WishlistPriceSheetState extends State<_WishlistPriceSheet> {
                     ),
                     label: Text(
                       photoUrl == null
-                          ? 'Photo / capture d annonce'
-                          : 'Photo ajoutee',
+                          ? 'Photo / capture d\'annonce'
+                          : 'Photo ajoutée',
                     ),
                   ),
                 ],
@@ -201,6 +250,7 @@ class _WishlistPriceSheetState extends State<_WishlistPriceSheet> {
           url: url.isEmpty ? null : url,
           photoUrl: photoUrl,
           seenAt: DateTime.now(),
+          condition: condition,
         ),
         ...priceSightingsFromMetadata(_item.metadata),
       ];
@@ -318,16 +368,17 @@ class _WishlistPriceSheetState extends State<_WishlistPriceSheet> {
                               ),
                             ),
                       title: Text(
-                        '${formatEuroChip(s.priceEur, compact: false)} chez ${s.place}',
+                        '${formatEuroChip(s.priceEur, compact: false)} · ${s.place}',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: s.url == null
-                          ? null
-                          : Text(
-                              s.url!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                      subtitle: Text(
+                        [
+                          if (s.conditionLabel.isNotEmpty) s.conditionLabel,
+                          if (s.url != null) s.url!,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

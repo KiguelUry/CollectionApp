@@ -55,6 +55,7 @@ import '../widgets/temporary_loan_toggle.dart';
 import '../widgets/cost_per_play_badge.dart';
 import '../widgets/recommend_to_friend_button.dart';
 import '../utils/wishlist_market_metadata.dart';
+import '../widgets/wishlist/wishlist_price_sheet.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
 import '../utils/boardgame_display.dart';
@@ -827,6 +828,17 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         estimateLabel != null ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
+                if (priceSightingsSummary(_item.metadata) != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    priceSightingsSummary(_item.metadata)!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 TextField(
                   controller: _priceController,
@@ -843,6 +855,39 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     setState(() {});
                     _scheduleSave();
                   },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await showWishlistPriceSheet(
+                      context,
+                      item: _item,
+                      readOnly: ro,
+                    );
+                    if (!mounted) return;
+                    // Recharge metadata (observations éventuellement ajoutées).
+                    try {
+                      final row = await Supabase.instance.client
+                          .from('collection_items')
+                          .select('metadata')
+                          .eq('id', _item.id)
+                          .maybeSingle();
+                      final meta = row?['metadata'];
+                      if (meta is Map && mounted) {
+                        setState(() {
+                          _item = _item.copyWith(
+                            metadata: Map<String, dynamic>.from(meta),
+                          );
+                        });
+                      }
+                    } catch (_) {}
+                  },
+                  icon: const Icon(Icons.storefront, size: 18),
+                  label: Text(
+                    priceSightingsFromMetadata(_item.metadata).isEmpty
+                        ? 'Vu à… (noter un prix)'
+                        : 'Mes observations de prix',
+                  ),
                 ),
                 if (_item.category == CollectionCategory.boardgame) ...[
                   const SizedBox(height: 8),
@@ -2491,10 +2536,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   Future<void> _loadBggPhotos(String bggId) async {
     if (mounted) setState(() => _bggPhotosLoading = true);
-    final photos = await BggService.fetchCommunityGallery(
+    BggService.clearGalleryCache();
+    var photos = await BggService.fetchCommunityGallery(
       bggId,
       excludeCoverUrl: _item.imageUrl,
     );
+    // Repli : sans exclusion couverture si galerie vide.
+    if (photos.isEmpty) {
+      photos = await BggService.fetchCommunityGallery(bggId);
+    }
     if (!mounted) return;
     setState(() {
       _bggPhotos = photos;

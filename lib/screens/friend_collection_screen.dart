@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/boardgame_play_session.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/user_profile.dart';
 import '../services/friend_service.dart';
+import '../services/global_play_history_service.dart';
 import '../services/player_alias_service.dart';
 import '../services/profile_cache_service.dart';
 import '../services/profile_service.dart';
@@ -356,6 +358,46 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       );
       return;
     }
+    if (!commonOnly) {
+      // Parties de l'ami (pas les miennes) depuis ses boardgame_plays.
+      final entries = <GlobalPlayHistoryEntry>[];
+      for (final item in [..._collectionItems, ..._groupItems]) {
+        if (item.category != CollectionCategory.boardgame) continue;
+        final sessions = parseBoardgamePlays(item.metadata);
+        for (var i = 0; i < sessions.length; i++) {
+          entries.add(
+            GlobalPlayHistoryEntry(
+              itemId: item.id,
+              title: item.title,
+              imageUrl: item.imageUrl,
+              bggId: item.metadata?['bgg_id']?.toString(),
+              session: sessions[i],
+              sessionIndex: i,
+            ),
+          );
+        }
+      }
+      entries.sort(
+        (a, b) => compareBoardgamePlaySessions(
+          a.session,
+          a.sessionIndex,
+          b.session,
+          b.sessionIndex,
+        ),
+      );
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => GlobalPlayHistoryScreen(
+            filterTitle: 'Parties · ${widget.username}',
+            initialEntries: entries,
+            readOnly: true,
+          ),
+        ),
+      );
+      return;
+    }
     final meNames = await _myPlayNames();
     final friendNames = await _friendPlayNames(meNames);
     if (!mounted) return;
@@ -364,10 +406,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       MaterialPageRoute(
         builder: (_) => GlobalPlayHistoryScreen(
           playerNameFilter: friendNames.toList(),
-          filterTitle: commonOnly
-              ? 'Avec ${widget.username}'
-              : 'Parties · ${widget.username}',
-          startShowAllPlays: !commonOnly,
+          filterTitle: 'Avec ${widget.username}',
+          startShowAllPlays: false,
         ),
       ),
     );

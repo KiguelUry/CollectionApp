@@ -203,8 +203,12 @@ class CategoryMetadata {
         final fmt = MoviePhysicalFormat.fromDbValue(
           item.metadata?['physical_format']?.toString(),
         );
-        final year = item.metadata?['year']?.toString();
-        if (year != null && year.isNotEmpty) return '${fmt.label} · $year';
+        final year = item.metadata?['year']?.toString().trim();
+        final yearOrig = item.metadata?['year_original']?.toString().trim();
+        final y = (year != null && year.isNotEmpty)
+            ? year
+            : (yearOrig != null && yearOrig.isNotEmpty ? yearOrig : null);
+        if (y != null) return '${fmt.label} · $y';
         return fmt.label;
       case CollectionCategory.wildlife:
         return item.metadata?['scientific_name']?.toString();
@@ -255,8 +259,12 @@ class CategoryMetadata {
         if ((m['author'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Auteur', m['author'].toString()));
         }
-        if ((m['year'] as String?)?.isNotEmpty == true) {
-          rows.add(MapEntry('Année', m['year'].toString()));
+        final yearFr = m['year']?.toString().trim();
+        final yearOrig = m['year_original']?.toString().trim();
+        if (yearFr != null && yearFr.isNotEmpty) {
+          rows.add(MapEntry('Année', yearFr));
+        } else if (yearOrig != null && yearOrig.isNotEmpty) {
+          rows.add(MapEntry('Parution origine', yearOrig));
         }
         if (item.subcategory != null) {
           rows.add(MapEntry(

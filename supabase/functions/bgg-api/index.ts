@@ -1053,20 +1053,24 @@ async function handleImages(id: string): Promise<Response> {
     if (!res.ok) return json({ images: [] });
     const body = await res.json();
     const raw = Array.isArray(body?.images) ? body.images : [];
-    const images: { url: string; caption: string }[] = [];
-    const seen = new Set<string>();
-    for (const item of raw) {
-      const url = bggGalleryUrl(item as Record<string, unknown>);
-      if (!url) continue;
-      const caption = String(item?.caption ?? "");
-      if (isBggCoverCaption(caption)) continue;
-      const key = normalizeBggImageKey(url);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      images.push({ url, caption });
-      if (images.length >= 8) break;
-    }
-    return json({ images });
+    const pick = (skipCoverCaption: boolean) => {
+      const images: { url: string; caption: string }[] = [];
+      const seen = new Set<string>();
+      for (const item of raw) {
+        const url = bggGalleryUrl(item as Record<string, unknown>);
+        if (!url) continue;
+        const caption = String(item?.caption ?? "");
+        if (skipCoverCaption && isBggCoverCaption(caption)) continue;
+        const key = normalizeBggImageKey(url);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        images.push({ url, caption });
+        if (images.length >= 8) break;
+      }
+      return images;
+    };
+    const filtered = pick(true);
+    return json({ images: filtered.length ? filtered : pick(false) });
   } catch {
     return json({ images: [] });
   }

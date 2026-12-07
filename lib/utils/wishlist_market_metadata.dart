@@ -190,7 +190,7 @@ Map<String, dynamic> mergeMarketMetadataPatch(
   return merged;
 }
 
-/// Observation manuelle : « Vu à X € chez [lieu] » (+ URL / photo optionnels).
+/// Observation manuelle : « Vu à X € » (magasin / Vinted / état…).
 class PriceSighting {
   final String id;
   final double priceEur;
@@ -198,6 +198,8 @@ class PriceSighting {
   final String? url;
   final String? photoUrl;
   final DateTime? seenAt;
+  /// neuf | occasion | abime | autre
+  final String? condition;
 
   const PriceSighting({
     required this.id,
@@ -206,7 +208,16 @@ class PriceSighting {
     this.url,
     this.photoUrl,
     this.seenAt,
+    this.condition,
   });
+
+  String get conditionLabel => switch (condition) {
+        'neuf' => 'Neuf',
+        'occasion' => 'Occasion',
+        'abime' => 'Abîmé',
+        'scelle' => 'Scellé',
+        _ => condition == null || condition!.isEmpty ? '' : condition!,
+      };
 
   factory PriceSighting.fromJson(Map<dynamic, dynamic> json) {
     final atRaw = json['seen_at']?.toString();
@@ -218,6 +229,7 @@ class PriceSighting {
       url: json['url']?.toString(),
       photoUrl: json['photo_url']?.toString(),
       seenAt: atRaw == null ? null : DateTime.tryParse(atRaw),
+      condition: json['condition']?.toString(),
     );
   }
 
@@ -229,7 +241,24 @@ class PriceSighting {
         if (photoUrl != null && photoUrl!.trim().isNotEmpty)
           'photo_url': photoUrl!.trim(),
         if (seenAt != null) 'seen_at': seenAt!.toIso8601String(),
+        if (condition != null && condition!.trim().isNotEmpty)
+          'condition': condition!.trim(),
       };
+}
+
+String? priceSightingsSummary(Map<String, dynamic>? metadata) {
+  final list = priceSightingsFromMetadata(metadata);
+  if (list.isEmpty) return null;
+  if (list.length == 1) {
+    final s = list.first;
+    final cond = s.conditionLabel;
+    return 'Vu à ${formatEuroChip(s.priceEur, compact: false)}'
+        ' · ${s.place}'
+        '${cond.isEmpty ? '' : ' ($cond)'}';
+  }
+  final cheapest = list.reduce((a, b) => a.priceEur <= b.priceEur ? a : b);
+  return '${list.length} observations · dès '
+      '${formatEuroChip(cheapest.priceEur, compact: false)}';
 }
 
 List<PriceSighting> priceSightingsFromMetadata(Map<String, dynamic>? metadata) {

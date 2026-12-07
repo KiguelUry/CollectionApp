@@ -1628,6 +1628,16 @@ class BookSeriesService {
             BookSeriesNormalizer.namesMatch(ani.title, working.name)) {
           if (ani.status?.toUpperCase() == 'FINISHED') mangaFinished = true;
           anilistSynopsis = _cleanSynopsis(ani.description);
+          if (ani.startYear != null) {
+            try {
+              final meta = Map<String, dynamic>.from(working.metadata);
+              meta.putIfAbsent('year_original', () => '${ani.startYear}');
+              working = working.copyWith(metadata: meta);
+              await _client.from('book_series').update({
+                'metadata': meta,
+              }).eq('id', working.id);
+            } catch (_) {}
+          }
         }
       } catch (_) {}
     } else if (vfMax > (working.expectedVolumeCount ?? 0)) {

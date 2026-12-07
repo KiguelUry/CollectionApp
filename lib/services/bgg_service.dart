@@ -1503,19 +1503,27 @@ class BggService {
     final excludeKey = excludeCoverUrl == null || excludeCoverUrl.trim().isEmpty
         ? null
         : _normalizeImageKey(excludeCoverUrl);
-    final seen = <String>{};
-    final out = <BggGalleryPhoto>[];
-    for (final photo in input) {
-      if (_isCoverCaption(photo.caption)) continue;
-      final url = photo.url.trim().replaceAll(r'\', '');
-      if (!url.startsWith('http')) continue;
-      final key = _normalizeImageKey(url);
-      if (excludeKey != null && key == excludeKey) continue;
-      if (!seen.add(key)) continue;
-      out.add(BggGalleryPhoto(url: url, caption: photo.caption));
-      if (out.length >= 8) break;
+
+    List<BggGalleryPhoto> take({required bool skipCoverCaption}) {
+      final seen = <String>{};
+      final out = <BggGalleryPhoto>[];
+      for (final photo in input) {
+        if (skipCoverCaption && _isCoverCaption(photo.caption)) continue;
+        final url = photo.url.trim().replaceAll(r'\', '');
+        if (!url.startsWith('http')) continue;
+        final key = _normalizeImageKey(url);
+        if (excludeKey != null && key == excludeKey) continue;
+        if (!seen.add(key)) continue;
+        out.add(BggGalleryPhoto(url: url, caption: photo.caption));
+        if (out.length >= 8) break;
+      }
+      return out;
     }
-    return out;
+
+    final filtered = take(skipCoverCaption: true);
+    // Si tout a été filtré (captions ambiguës), garde les photos hors couverture.
+    if (filtered.isNotEmpty) return filtered;
+    return take(skipCoverCaption: false);
   }
 
   static List<BggGalleryPhoto> _photosFromApiList(

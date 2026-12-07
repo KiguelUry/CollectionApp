@@ -48,7 +48,6 @@ Future<void> quickAddBoardgameFromCatalog(
   List<BggGalleryPhoto> communityPhotos = const [];
   if (game.bggId.isNotEmpty) {
     details = await BggService.getGameFullDetails(game.bggId);
-    communityPhotos = await BggService.fetchCommunityGallery(game.bggId);
   }
 
   if (!context.mounted) return;
@@ -58,6 +57,12 @@ Future<void> quickAddBoardgameFromCatalog(
     details: details,
     catalogUrl: game.imageUrl,
   );
+  if (game.bggId.isNotEmpty) {
+    communityPhotos = await BggService.fetchCommunityGallery(
+      game.bggId,
+      excludeCoverUrl: coverUrl ?? game.imageUrl,
+    );
+  }
   final bggAvg = details != null
       ? parseBggAvgRating(details['bgg_avg_rating'])
       : null;
@@ -71,14 +76,8 @@ Future<void> quickAddBoardgameFromCatalog(
     if (!missing(catalogTitle)) return catalogTitle;
     return detailTitle.isNotEmpty ? detailTitle : catalogTitle;
   }();
-  final seedPhotos = <BggGalleryPhoto>[
-    ...communityPhotos,
-    for (final raw in (details?['bgg_gallery_urls'] is List
-        ? details!['bgg_gallery_urls'] as List
-        : const []))
-      if (raw.toString().startsWith('http'))
-        BggGalleryPhoto(url: raw.toString()),
-  ];
+  // Matériel seulement — pas les bgg_gallery_urls (souvent la boîte).
+  final seedPhotos = List<BggGalleryPhoto>.from(communityPhotos);
   final year = details?['year_published'] is int
       ? details!['year_published'] as int
       : int.tryParse('${details?['year_published'] ?? ''}');

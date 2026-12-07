@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/book_subcategory.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
@@ -974,13 +975,20 @@ class _HomeScreenState extends State<HomeScreen>
       context,
       onManualEntry: _showManualAddFlow,
       onQuickAddVolume: books.quickAddVolume,
-      onBookSelected: (book, subcategory) => _showOptionsDialog(
-        title: book['title']!,
-        imageUrl: book['image_url']!.isEmpty ? null : book['image_url'],
-        subcategory: subcategory.dbValue,
-        metadata: BookCatalogService.metadataFromLookup(book),
-        closesTwoDialogs: true,
-      ),
+      onBookSelected: (book, subcategory) async {
+        var filled = book;
+        if (subcategory == BookSubcategory.manga) {
+          filled = await BookCatalogService.fillMangaYearIfMissing(book);
+        }
+        if (!mounted) return;
+        _showOptionsDialog(
+          title: filled['title']!,
+          imageUrl: filled['image_url']!.isEmpty ? null : filled['image_url'],
+          subcategory: subcategory.dbValue,
+          metadata: BookCatalogService.metadataFromLookup(filled),
+          closesTwoDialogs: true,
+        );
+      },
     );
   }
 
@@ -1078,14 +1086,8 @@ class _HomeScreenState extends State<HomeScreen>
     final desc = bggDetails?['bgg_description']?.toString() ??
         bggDetails?['bgg_short_description']?.toString();
     final avg = parseBggAvgRating(bggDetails?['bgg_avg_rating']);
-    final seedPhotos = <BggGalleryPhoto>[
-      ...?photos,
-      for (final raw in (bggDetails?['bgg_gallery_urls'] is List
-          ? bggDetails!['bgg_gallery_urls'] as List
-          : const []))
-        if (raw.toString().startsWith('http'))
-          BggGalleryPhoto(url: raw.toString()),
-    ];
+    // Matériel communauté seulement — pas les bgg_gallery_urls (boîte).
+    final seedPhotos = <BggGalleryPhoto>[...?photos];
 
     showDialog(
       context: context,

@@ -42,13 +42,17 @@ class BookItemAddCoordinator {
       context,
       initialSub: subcategory, // null = Tous
       initialQuery: initialQuery,
-      onBookSelected: (book, sub) {
+      onBookSelected: (book, sub) async {
         // Toujours la catégorie détectée (Manga/BD/…), jamais la pilule seule.
+        var filled = book;
+        if (sub == BookSubcategory.manga) {
+          filled = await BookCatalogService.fillMangaYearIfMissing(book);
+        }
         _prepareAdd(
-          title: book['title']!,
-          imageUrl: book['image_url']!.isEmpty ? null : book['image_url'],
+          title: filled['title']!,
+          imageUrl: filled['image_url']!.isEmpty ? null : filled['image_url'],
           subcategory: sub,
-          metadata: BookCatalogService.metadataFromLookup(book),
+          metadata: BookCatalogService.metadataFromLookup(filled),
         );
       },
       onAddSeries: (
@@ -327,17 +331,22 @@ class BookItemAddCoordinator {
     final sub = await showBookSubcategoryPicker(context, suggested: suggested);
     if (!context.mounted || sub == null) return;
 
+    var filled = book;
+    if (sub == BookSubcategory.manga) {
+      filled = await BookCatalogService.fillMangaYearIfMissing(book);
+    }
     await _prepareAdd(
-      title: book['title']!,
-      imageUrl: book['image_url']?.isNotEmpty == true ? book['image_url'] : null,
+      title: filled['title']!,
+      imageUrl:
+          filled['image_url']?.isNotEmpty == true ? filled['image_url'] : null,
       subcategory: sub,
-      metadata: BookCatalogService.metadataFromLookup(book),
+      metadata: BookCatalogService.metadataFromLookup(filled),
     );
   }
 
   /// Mode Rafale : lookup → rattache/crée la série → ✓ Possédé.
   Future<IsbnRafaleHistoryEntry?> _handleRafaleIsbn(String isbn) async {
-    final book = await BookCatalogService.lookupByIsbn(isbn);
+    var book = await BookCatalogService.lookupByIsbn(isbn);
     if (book == null) return null;
 
     final title = (book['title'] ?? '').trim();
@@ -346,6 +355,9 @@ class BookItemAddCoordinator {
     final sub = book['subcategory_hint'] != null
         ? BookSubcategory.fromDbValue(book['subcategory_hint'])
         : BookSubcategory.other;
+    if (sub == BookSubcategory.manga) {
+      book = await BookCatalogService.fillMangaYearIfMissing(book);
+    }
     final metadata = BookCatalogService.metadataFromLookup(book);
     final imageUrl =
         book['image_url']?.isNotEmpty == true ? book['image_url'] : null;
