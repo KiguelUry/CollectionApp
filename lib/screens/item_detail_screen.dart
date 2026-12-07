@@ -55,7 +55,7 @@ import '../widgets/temporary_loan_toggle.dart';
 import '../widgets/cost_per_play_badge.dart';
 import '../widgets/recommend_to_friend_button.dart';
 import '../utils/wishlist_market_metadata.dart';
-import '../widgets/wishlist/wishlist_price_sheet.dart';
+import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
 import '../utils/boardgame_display.dart';
@@ -137,6 +137,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   int _ownedDisplayQty = 0;
   String? _expandedBento;
   bool _marketPanelOpen = false;
+  bool _sightingsPanelOpen = true;
   bool _bggDescExpanded = false;
   int? _expansionCatalogTotal;
   List<BggGalleryPhoto> _bggPhotos = const [];
@@ -828,17 +829,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         estimateLabel != null ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
-                if (priceSightingsSummary(_item.metadata) != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    priceSightingsSummary(_item.metadata)!,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 8),
                 TextField(
                   controller: _priceController,
@@ -857,38 +847,25 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   },
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await showWishlistPriceSheet(
-                      context,
-                      item: _item,
-                      readOnly: ro,
-                    );
-                    if (!mounted) return;
-                    // Recharge metadata (observations éventuellement ajoutées).
-                    try {
-                      final row = await Supabase.instance.client
-                          .from('collection_items')
-                          .select('metadata')
-                          .eq('id', _item.id)
-                          .maybeSingle();
-                      final meta = row?['metadata'];
-                      if (meta is Map && mounted) {
-                        setState(() {
-                          _item = _item.copyWith(
-                            metadata: Map<String, dynamic>.from(meta),
-                          );
-                        });
-                      }
-                    } catch (_) {}
-                  },
-                  icon: const Icon(Icons.storefront, size: 18),
-                  label: Text(
-                    priceSightingsFromMetadata(_item.metadata).isEmpty
-                        ? 'Vu à… (noter un prix)'
-                        : 'Mes observations de prix',
+                DetailBentoSubTile(
+                  icon: Icons.storefront_outlined,
+                  title: 'Vu à…',
+                  subtitle: priceSightingsSummary(_item.metadata) ??
+                      'Noter un prix vu · + ajouter',
+                  accent: Colors.teal.shade600,
+                  selected: _sightingsPanelOpen,
+                  onTap: () => setState(
+                    () => _sightingsPanelOpen = !_sightingsPanelOpen,
                   ),
                 ),
+                if (_sightingsPanelOpen) ...[
+                  const SizedBox(height: 10),
+                  WishlistSightingsPanel(
+                    item: _item,
+                    readOnly: ro,
+                    onItemUpdated: (next) => setState(() => _item = next),
+                  ),
+                ],
                 if (_item.category == CollectionCategory.boardgame) ...[
                   const SizedBox(height: 8),
                   DetailBentoSubTile(

@@ -71,11 +71,19 @@ import '../widgets/offline_banner.dart';
 import '../utils/catalog_hit_metadata.dart';
 import '../widgets/catalog_search_sheet.dart';
 import '../widgets/bgg_category_import_prompt.dart';
+import '../widgets/letterboxd_import_sheet.dart';
 import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
 import 'book/book_collection_screen.dart';
 import 'book_wishlist_tab.dart';
+import 'cards_collection_screen.dart';
+import 'lego_collection_screen.dart';
+import 'media_collection_screen.dart';
+import 'movie_collection_screen.dart';
+import 'tech_collection_screen.dart';
+import 'videogame_collection_screen.dart';
 import 'videogame_ranking_screen.dart';
+import 'watch_collection_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final CollectionCategory category;
@@ -1594,12 +1602,28 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       CollectionCategory.card => [
         CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CardsCollectionScreen()),
+          ),
+        ),
+        CategoryQuickAction(
           label: 'Chercher une carte',
           icon: Icons.search_rounded,
           onTap: _showCardAddChooser,
         ),
       ],
       CollectionCategory.media => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MediaCollectionScreen()),
+          ),
+        ),
         CategoryQuickAction(
           label: 'Chercher / scanner',
           icon: Icons.album_rounded,
@@ -1608,12 +1632,35 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       CollectionCategory.movie => [
         CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MovieCollectionScreen()),
+          ),
+        ),
+        CategoryQuickAction(
           label: 'Chercher',
           icon: Icons.search_rounded,
           onTap: _showMovieAddChooser,
         ),
+        CategoryQuickAction(
+          label: 'Import Letterboxd',
+          icon: Icons.upload_file_rounded,
+          onTap: () => showLetterboxdImportSheet(context),
+        ),
       ],
       CollectionCategory.videogame => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const VideogameCollectionScreen(),
+            ),
+          ),
+        ),
         CategoryQuickAction(
           label: 'Chercher',
           icon: Icons.search_rounded,
@@ -1634,9 +1681,37 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       CollectionCategory.lego => [
         CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LegoCollectionScreen()),
+          ),
+        ),
+        CategoryQuickAction(
           label: 'Chercher un set',
           icon: Icons.search_rounded,
           onTap: _showLegoAddChooser,
+        ),
+      ],
+      CollectionCategory.watch => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const WatchCollectionScreen()),
+          ),
+        ),
+      ],
+      CollectionCategory.tech => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TechCollectionScreen()),
+          ),
         ),
       ],
       _ => const <CategoryQuickAction>[],

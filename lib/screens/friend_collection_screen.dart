@@ -73,9 +73,9 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   bool? _wishlistShared;
   bool _loading = true;
   String? _error;
-  CollectionCategory _selectedCategory = CollectionCategory.boardgame;
+  /// null = toutes les catégories (vue d’arrivée).
+  CollectionCategory? _selectedCategory;
   FriendOverlapIndex _overlap = FriendOverlapIndex.empty;
-  bool _categorySynced = false;
   FriendQuickFilter _quick = FriendQuickFilter.all;
   late bool _showWishlist = widget.initialWishlist;
   List<String> _pantheonIds = [];
@@ -227,7 +227,6 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
                 _friendSharePlays ? _countFriendPlaysTotal() : null;
           }),
       ]);
-      _categorySynced = false;
       _error = null;
     } catch (e) {
       if (!keepShown) {
@@ -255,7 +254,6 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         );
       }
       setState(() => _loading = false);
-      _pickInitialCategory([..._collectionItems, ..._wishlistItems]);
     }
   }
 
@@ -413,21 +411,6 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     );
   }
 
-  void _pickInitialCategory(List<CollectionItem> items) {
-    if (_categorySynced || items.isEmpty) return;
-    if (items.any((i) => i.category == _selectedCategory)) {
-      _categorySynced = true;
-      return;
-    }
-    for (final cat in CollectionCategory.values) {
-      if (items.any((i) => i.category == cat)) {
-        _categorySynced = true;
-        setState(() => _selectedCategory = cat);
-        return;
-      }
-    }
-  }
-
   /// Collection de l'ami + groupes communs (dédoublonnés par id).
   /// Réservé à la vue "moi" / filtre Groupes — jamais pour stats/Panthéon ami.
   List<CollectionItem> _sharedItems() {
@@ -462,7 +445,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   }
 
   List<CollectionItem> _visibleFor(
-    CollectionCategory category, {
+    CollectionCategory? category, {
     FriendQuickFilter? quick,
   }) {
     final f = quick ?? _quick;
@@ -473,14 +456,14 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     return base
         .where(
           (i) =>
-              i.category == category &&
+              (category == null || i.category == category) &&
               _passesQuick(i, f) &&
               itemMatchesSearch(i, q),
         )
         .toList();
   }
 
-  int _countFor(CollectionCategory category) => _visibleFor(category)
+  int _countFor(CollectionCategory? category) => _visibleFor(category)
       .where((i) => !i.isExpansion)
       .length;
 
@@ -1228,10 +1211,27 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
-                child: PopupMenuButton<CollectionCategory>(
+                child: PopupMenuButton<CollectionCategory?>(
                   tooltip: 'Changer de collection',
                   onSelected: (c) => setState(() => _selectedCategory = c),
                   itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: null,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.apps_rounded, size: 18),
+                          const SizedBox(width: 10),
+                          const Expanded(child: Text('Toutes')),
+                          Text(
+                            '${_countFor(null)}',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     for (final cat in _visibleCategories)
                       PopupMenuItem(
                         value: cat,
@@ -1264,10 +1264,15 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(_selectedCategory.icon, size: 18),
+                        Icon(
+                          _selectedCategory?.icon ?? Icons.apps_rounded,
+                          size: 18,
+                        ),
                         const SizedBox(width: 8),
                         Text(
-                          '${_selectedCategory.label} (${_countFor(_selectedCategory)})',
+                          _selectedCategory == null
+                              ? 'Toutes (${_countFor(null)})'
+                              : '${_selectedCategory!.label} (${_countFor(_selectedCategory)})',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(width: 4),
@@ -1298,7 +1303,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     return cats;
   }
 
-  Widget _buildCategoryGridSliver(CollectionCategory category) {
+  Widget _buildCategoryGridSliver(CollectionCategory? category) {
     final items = _visibleFor(category)
       ..sort(
         (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -1320,11 +1325,14 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
 
     final grouped = CollectionGridGrouper.group(items);
 
+    final layoutCategory = category ?? CollectionCategory.boardgame;
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
       sliver: SliverGrid(
-        gridDelegate:
-            CollectionGridLayout.collectionDelegate(context, category),
+        gridDelegate: CollectionGridLayout.collectionDelegate(
+          context,
+          layoutCategory,
+        ),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final entry = grouped[index];
@@ -1333,7 +1341,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
 
             return CollectionItemTile(
               item: item,
-              category: category,
+              category: item.category,
               totalQuantity: entry.totalQuantity,
               showDuplicateBadge: entry.hasDuplicates,
               overlapKind: overlap == FriendOverlapKind.none ? null : overlap,

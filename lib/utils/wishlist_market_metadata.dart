@@ -246,6 +246,14 @@ class PriceSighting {
       };
 }
 
+PriceSighting? lowestPriceSighting(List<PriceSighting> list) {
+  if (list.isEmpty) return null;
+  return list.reduce((a, b) => a.priceEur <= b.priceEur ? a : b);
+}
+
+int priceSightingsCount(Map<String, dynamic>? metadata) =>
+    priceSightingsFromMetadata(metadata).length;
+
 String? priceSightingsSummary(Map<String, dynamic>? metadata) {
   final list = priceSightingsFromMetadata(metadata);
   if (list.isEmpty) return null;
@@ -256,7 +264,7 @@ String? priceSightingsSummary(Map<String, dynamic>? metadata) {
         ' · ${s.place}'
         '${cond.isEmpty ? '' : ' ($cond)'}';
   }
-  final cheapest = list.reduce((a, b) => a.priceEur <= b.priceEur ? a : b);
+  final cheapest = lowestPriceSighting(list)!;
   return '${list.length} observations · dès '
       '${formatEuroChip(cheapest.priceEur, compact: false)}';
 }

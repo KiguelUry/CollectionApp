@@ -1,0 +1,234 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/collection_category.dart';
+import 'collection_refresh.dart';
+import 'movie_catalog_service.dart';
+
+class LetterboxdImportRow {
+  final String title;
+  final int? year;
+  final String? letterboxdUri;
+  final double? rating5;
+  final bool wishlist;
+
+  const LetterboxdImportRow({
+    required this.title,
+    this.year,
+    this.letterboxdUri,
+    this.rating5,
+    this.wishlist = false,
+  });
+}
+
+class LetterboxdImportResult {
+  final int imported;
+  final int skipped;
+  final int failed;
+  final List<String> errors;
+
+  const LetterboxdImportResult({
+    required this.imported,
+    required this.skipped,
+    required this.failed,
+    this.errors = const [],
+  });
+}
+
+/// Import one-shot depuis un export Letterboxd (CSV diary / watched / watchlist).
+abstract final class LetterboxdImportService {
+  static List<LetterboxdImportRow> parseCsv(
+    String raw, {
+    bool asWishlist = false,
+  }) {
+    final lines = _splitCsvLines(raw);
+    if (lines.isEmpty) return const [];
+    final header = lines.first.map((c) => c.trim().toLowerCase()).toList();
+    final nameIdx = _col(header, const ['name', 'title']);
+    if (nameIdx < 0) return const [];
+    final yearIdx = _col(header, const ['year']);
+    final uriIdx = _col(header, const ['letterboxd uri', 'letterboxduri', 'url']);
+    final ratingIdx = _col(header, const ['rating']);
+
+    final out = <LetterboxdImportRow>[];
+    final seen = <String>{};
+    for (final row in lines.skip(1)) {
+      if (row.isEmpty) continue;
+      final title = nameIdx < row.length ? row[nameIdx].trim() : '';
+      if (title.isEmpty) continue;
+      final year = yearIdx >= 0 && yearIdx < row.length
+          ? int.tryParse(row[yearIdx].trim())
+          : null;
+      final key = '${title.toLowerCase()}|${year ?? ''}';
+      if (!seen.add(key)) continue;
+      final rating = ratingIdx >= 0 && ratingIdx < row.length
+          ? double.tryParse(row[ratingIdx].trim().replaceAll(',', '.'))
+          : null;
+      final uri = uriIdx >= 0 && uriIdx < row.length
+          ? row[uriIdx].trim()
+          : null;
+      out.add(
+        LetterboxdImportRow(
+          title: title,
+          year: year,
+          letterboxdUri: (uri == null || uri.isEmpty) ? null : uri,
+          rating5: rating,
+          wishlist: asWishlist,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Importe jusqu’à [limit] lignes (TMDB match + insert).
+  static Future<LetterboxdImportResult> importRows(
+    List<LetterboxdImportRow> rows, {
+    int limit = 80,
+  }) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('Non connecté');
+    }
+    final client = Supabase.instance.client;
+    var imported = 0;
+    var skipped = 0;
+    var failed = 0;
+    final errors = <String>[];
+
+    final existing = await client
+        .from('collection_items')
+        .select('id,title,metadata,is_wishlist')
+        .eq('category', CollectionCategory.movie.dbValue)
+        .or('added_by.eq.$userId,location_user_id.eq.$userId');
+    final existingKeys = <String>{};
+    for (final raw in (existing as List)) {
+      final m = Map<String, dynamic>.from(raw as Map);
+      final title = (m['title']?.toString() ?? '').toLowerCase().trim();
+      final year = m['metadata'] is Map
+          ? (m['metadata']['year'] ?? m['metadata']['year_published'])
+              ?.toString()
+          : null;
+      if (title.isNotEmpty) existingKeys.add('$title|${year ?? ''}');
+      final lb = m['metadata'] is Map
+          ? m['metadata']['letterboxd_uri']?.toString()
+          : null;
+      if (lb != null && lb.isNotEmpty) existingKeys.add('uri:$lb');
+    }
+
+    final batch = rows.take(limit);
+    for (final row in batch) {
+      final key = '${row.title.toLowerCase()}|${row.year ?? ''}';
+      if (existingKeys.contains(key) ||
+          (row.letterboxdUri != null &&
+              existingKeys.contains('uri:${row.letterboxdUri}'))) {
+        skipped++;
+        continue;
+      }
+      try {
+        final hits = await MovieCatalogService.search(row.title);
+        Map<String, String>? hit;
+        if (hits.isNotEmpty) {
+          if (row.year != null) {
+            for (final h in hits) {
+              final y = h['year'] ?? '';
+              final sub = h['subtitle'] ?? '';
+              if (y == '${row.year}' || sub.contains('${row.year}')) {
+                hit = h;
+                break;
+              }
+            }
+          }
+          hit ??= hits.first;
+        }
+
+        final title = hit?['title'] ?? row.title;
+        final image = hit?['image_url'] ?? hit?['image'];
+        final meta = <String, dynamic>{
+          if (hit != null) ...hit,
+          if (row.year != null) 'year': row.year,
+          if (row.letterboxdUri != null) 'letterboxd_uri': row.letterboxdUri,
+          'import_source': 'letterboxd',
+        };
+        meta.remove('title');
+        meta.remove('image_url');
+        meta.remove('image');
+
+        final rating = row.rating5;
+        await client.from('collection_items').insert({
+          'title': title,
+          'category': CollectionCategory.movie.dbValue,
+          'added_by': userId,
+          'location_user_id': userId,
+          'quantity': row.wishlist ? 0 : 1,
+          'is_wishlist': row.wishlist,
+          if (image != null && image.isNotEmpty) 'image_url': image,
+          if (rating != null && rating > 0) 'personal_rating': rating,
+          'metadata': meta,
+        });
+        existingKeys.add(key);
+        if (row.letterboxdUri != null) {
+          existingKeys.add('uri:${row.letterboxdUri}');
+        }
+        imported++;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      } catch (e) {
+        failed++;
+        if (errors.length < 8) {
+          errors.add('${row.title}: $e');
+        }
+      }
+    }
+
+    if (imported > 0) CollectionRefresh.instance.bump();
+    return LetterboxdImportResult(
+      imported: imported,
+      skipped: skipped,
+      failed: failed,
+      errors: errors,
+    );
+  }
+
+  static int _col(List<String> header, List<String> names) {
+    for (var i = 0; i < header.length; i++) {
+      if (names.contains(header[i])) return i;
+    }
+    return -1;
+  }
+
+  static List<List<String>> _splitCsvLines(String raw) {
+    final text = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final cell = StringBuffer();
+    var inQuotes = false;
+    for (var i = 0; i < text.length; i++) {
+      final ch = text[i];
+      if (inQuotes) {
+        if (ch == '"') {
+          if (i + 1 < text.length && text[i + 1] == '"') {
+            cell.write('"');
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell.write(ch);
+        }
+      } else if (ch == '"') {
+        inQuotes = true;
+      } else if (ch == ',') {
+        row.add(cell.toString());
+        cell.clear();
+      } else if (ch == '\n') {
+        row.add(cell.toString());
+        cell.clear();
+        if (row.any((c) => c.trim().isNotEmpty)) rows.add(row);
+        row = [];
+      } else {
+        cell.write(ch);
+      }
+    }
+    row.add(cell.toString());
+    if (row.any((c) => c.trim().isNotEmpty)) rows.add(row);
+    return rows;
+  }
+}

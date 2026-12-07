@@ -6,6 +6,7 @@ import '../../utils/boardgame_display.dart';
 import '../../utils/wishlist_market_metadata.dart';
 import '../boardgame_tile_inventory_sheets.dart';
 import '../boardgame_tile_sheets.dart';
+import 'wishlist_sightings_panel.dart';
 
 /// Badges wishlist — grille 2×2 (Extensions, Prix, Note, Possédé/Année).
 class WishlistTileMetaIcons extends StatefulWidget {
@@ -30,6 +31,14 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
       isWithinBudget(widget.item.metadata, widget.item.purchasePrice);
 
   String get _valueChipLabel {
+    final sightings = priceSightingsFromMetadata(widget.item.metadata);
+    final lowest = lowestPriceSighting(sightings);
+    if (lowest != null) {
+      final n = sightings.length;
+      return n > 1
+          ? 'dès ${formatEuroChip(lowest.priceEur, compact: false)}'
+          : formatEuroChip(lowest.priceEur, compact: false);
+    }
     final market = marketSecondhandPriceFromMetadata(widget.item.metadata);
     final avg = marketPriceAvgFromMetadata(widget.item.metadata);
     if (market == null && avg != null && avg > 0) {
@@ -38,7 +47,7 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
     if (market != null) return '~${formatEuroChip(market, compact: false)}';
     final neu = marketNewPriceMinFromMetadata(widget.item.metadata);
     if (neu != null) return '~${formatEuroChip(neu, compact: false)}';
-    return '—';
+    return 'Vu à…';
   }
 
   String get _fourthChipLabel {
@@ -97,11 +106,13 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
                       ? Colors.green.shade700
                       : Colors.teal.shade500,
                   textOnly: true,
-                  onTap: () => showBoardgameTileValueSheet(
+                  onTap: () => showWishlistSightingsSheet(
                     context,
                     item: widget.item,
                     readOnly: widget.readOnly,
-                    showPurchaseBlock: false,
+                    onItemUpdated: (_) {
+                      if (mounted) setState(() {});
+                    },
                   ),
                 ),
               ),

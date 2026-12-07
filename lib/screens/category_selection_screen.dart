@@ -11,15 +11,8 @@ import '../models/user_profile.dart';
 import '../utils/collection_grid_layout.dart';
 import 'all_collection_screen.dart';
 import 'books_collection_screen.dart';
-import 'cards_collection_screen.dart';
 import 'home_screen.dart';
-import 'lego_collection_screen.dart';
-import 'media_collection_screen.dart';
-import 'movie_collection_screen.dart';
 import 'stats_screen.dart';
-import 'videogame_collection_screen.dart';
-import 'tech_collection_screen.dart';
-import 'watch_collection_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_haptics.dart';
 import '../utils/category_hub_order.dart';
@@ -346,15 +339,40 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
               accentOverride: Colors.orange,
             ),
           CollectionCategory.book => const BooksCollectionScreen(),
-          CollectionCategory.card => const CardsCollectionScreen(),
-          CollectionCategory.media => const MediaCollectionScreen(),
-          CollectionCategory.lego => const LegoCollectionScreen(),
-          CollectionCategory.watch => const WatchCollectionScreen(),
-          CollectionCategory.videogame => const VideogameCollectionScreen(),
-          CollectionCategory.movie => const MovieCollectionScreen(),
+          // Entrée directe collection/wishlist (comme JdS) — hubs via « Découvrir ».
+          CollectionCategory.card => const HomeScreen(
+              category: CollectionCategory.card,
+              screenTitle: 'Mes cartes',
+              accentOverride: Color(0xFFE65100),
+            ),
+          CollectionCategory.media => const HomeScreen(
+              category: CollectionCategory.media,
+              screenTitle: 'Vinyles & musique',
+            ),
+          CollectionCategory.lego => const HomeScreen(
+              category: CollectionCategory.lego,
+              screenTitle: 'Lego & maquettes',
+            ),
+          CollectionCategory.watch => const HomeScreen(
+              category: CollectionCategory.watch,
+              screenTitle: 'Montres',
+            ),
+          CollectionCategory.videogame => const HomeScreen(
+              category: CollectionCategory.videogame,
+              screenTitle: 'Mes jeux vidéo',
+              accentOverride: Color(0xFF2E7D32),
+            ),
+          CollectionCategory.movie => const HomeScreen(
+              category: CollectionCategory.movie,
+              screenTitle: 'Films',
+            ),
           CollectionCategory.wildlife => const WildlifeCollectionScreen(),
           CollectionCategory.restaurant => const RestaurantCollectionScreen(),
-          CollectionCategory.tech => const TechCollectionScreen(),
+          CollectionCategory.tech => const HomeScreen(
+              category: CollectionCategory.tech,
+              screenTitle: 'High-Tech',
+              accentOverride: Color(0xFF3949AB),
+            ),
           _ => HomeScreen(category: category),
         },
       ),
