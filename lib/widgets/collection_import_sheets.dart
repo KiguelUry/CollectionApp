@@ -18,8 +18,7 @@ Future<void> showDiscogsImportSheet(BuildContext context) {
       title: 'Import Discogs',
       hint: 'Pseudo Discogs',
       help:
-          'Importe ta collection Discogs (dossier All, max 120 / passe). '
-          'La collection doit être publique, ou être la tienne avec le compte lié à l’app.',
+          'Pseudo Discogs public · max 120 / passe · relance pour continuer.',
       actionLabel: 'Importer la collection',
       onImport: DiscogsImportService.importUsername,
       configured: DiscogsService.isConfigured,

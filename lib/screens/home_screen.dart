@@ -314,6 +314,8 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
+  bool _externalImportPromptScheduled = false;
+
   void _onItemRows(List<Map<String, dynamic>> rows) {
     if (!mounted) return;
     setState(() {
@@ -325,6 +327,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _maybePromptExternalImport() {
+    if (_externalImportPromptScheduled || !_syncedFromDb) return;
     final cat = widget.category;
     if (cat != CollectionCategory.movie &&
         cat != CollectionCategory.media &&
@@ -336,6 +339,7 @@ class _HomeScreenState extends State<HomeScreen>
     final hasOwned = scoped.any(
       (item) => !item.isWishlist && isActiveCollectionItem(item),
     );
+    _externalImportPromptScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(

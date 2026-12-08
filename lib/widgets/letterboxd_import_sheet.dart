@@ -111,6 +111,11 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final canContinue = (_result?.remaining ?? 0) > 0;
+    final muted = TextStyle(
+      fontSize: 13,
+      height: 1.3,
+      color: scheme.onSurfaceVariant,
+    );
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -129,43 +134,34 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
                     fontWeight: FontWeight.w800,
                   ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'L’export n’existe pas dans l’app Letterboxd : ouvre letterboxd.com '
-              'sur un ordinateur, Settings → Data → Export your data. '
-              'Tu peux déposer le ZIP tel quel (ou un CSV). '
-              'Matching via TMDB — 80 nouveaux films max par passe ; '
-              'les déjà importés sont ignorés, donc relancer continue vraiment.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.35,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            Text('1. Sur ordi : Settings → Data → Export', style: muted),
+            Text('2. Dépose le ZIP (ou un CSV)', style: muted),
+            Text('3. 80 nouveaux / passe — relance pour la suite', style: muted),
+            const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: _busy ? null : _openExportPage,
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('Ouvrir la page d’export Letterboxd'),
+                label: const Text('Page d’export Letterboxd'),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             FilledButton.icon(
               onPressed: _busy ? null : () => _pickAndImport(wishlist: false),
               icon: const Icon(Icons.movie_filter_rounded),
               label: Text(
                 canContinue && !(_result?.errors.isNotEmpty == true)
-                    ? 'Continuer / recharger ZIP (collection)'
-                    : 'Importer ZIP / CSV (collection)',
+                    ? 'Continuer (collection)'
+                    : 'ZIP / CSV → collection',
               ),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy ? null : () => _pickAndImport(wishlist: true),
               icon: const Icon(Icons.favorite_outline_rounded),
-              label: const Text('Importer ZIP / CSV (wishlist)'),
+              label: const Text('ZIP / CSV → wishlist'),
             ),
             if (_busy) ...[
               const SizedBox(height: 16),
