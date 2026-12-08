@@ -14,6 +14,7 @@ import '../utils/network_feedback.dart';
 import '../utils/supabase_error_messages.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_collection_import_card.dart';
+import '../widgets/collection_csv_export_sheet.dart';
 import '../widgets/collection_import_sheets.dart';
 import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
@@ -538,8 +539,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               ListTile(
+                leading: const Icon(Icons.table_chart_outlined),
+                title: const Text('Exporter ma collection (CSV)'),
+                subtitle: const Text('Tout ou une catégorie — backup / tableur'),
+                onTap: () => showCollectionCsvExportSheet(context),
+              ),
+              ListTile(
                 leading: const Icon(Icons.download_outlined),
                 title: const Text('Exporter mes données (JSON)'),
+                subtitle: const Text('Dump complet (collections, parties…)'),
                 onTap: _exportJson,
               ),
             ],

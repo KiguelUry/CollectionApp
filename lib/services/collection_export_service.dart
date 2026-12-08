@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_scope.dart';
 
@@ -24,33 +25,43 @@ class ShareExportResult {
   });
 }
 
-/// Export CSV pour assurance / inventaire.
+/// Export CSV pour assurance / inventaire / backup.
 class CollectionExportService {
   final _client = Supabase.instance.client;
 
-  Future<String> buildCsv() async {
+  Future<String> buildCsv({CollectionCategory? category}) async {
     final userId = CollectionItemScope.currentUserId;
     if (userId == null) throw Exception('Non connecté');
 
-    final rows = await CollectionItemScope.ownedByUser(
+    var query = CollectionItemScope.ownedByUser(
       _client.from('collection_items').select(
         'id, title, category, subcategory, quantity, purchase_price, rating, '
-        'review, condition, is_wishlist, is_for_sale, is_sold, '
-        'locations(label)',
+        'review, condition, is_wishlist, is_for_sale, is_sold, metadata, '
+        'image_url, locations(label)',
       ),
       userId: userId,
-    ).order('category').order('title');
+    );
+    if (category != null) {
+      query = query.eq('category', category.dbValue);
+    }
+    final rows = await query.order('category').order('title') as List;
 
     final buffer = StringBuffer();
     buffer.writeln(
       'titre;catégorie;sous-type;quantité;prix_achat_eur;note;état;'
-      'wishlist;à_vendre;vendu;emplacement;avis',
+      'wishlist;à_vendre;vendu;emplacement;avis;'
+      'bgg_id;tmdb_id;steam_appid;discogs_release_id;rawg_id;'
+      'letterboxd_uri;anilist_id;import_source;année;image_url',
     );
 
-    for (final row in rows as List) {
-      final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
-      final loc = row['locations'];
+    for (final row in rows) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final item = CollectionItem.fromJson(map);
+      if (category != null && item.category != category) continue;
+      final loc = map['locations'];
       final locLabel = loc is Map ? loc['label'] as String? : null;
+      final meta = item.metadata ?? const <String, dynamic>{};
+      final year = meta['year'] ?? meta['year_published'] ?? '';
 
       buffer.writeln([
         _cell(item.title),
@@ -65,6 +76,16 @@ class CollectionExportService {
         item.isSold ? 'oui' : 'non',
         _cell(locLabel ?? ''),
         _cell(item.review ?? ''),
+        _cell('${meta['bgg_id'] ?? ''}'),
+        _cell('${meta['tmdb_id'] ?? ''}'),
+        _cell('${meta['steam_appid'] ?? ''}'),
+        _cell('${meta['discogs_release_id'] ?? ''}'),
+        _cell('${meta['rawg_id'] ?? ''}'),
+        _cell('${meta['letterboxd_uri'] ?? ''}'),
+        _cell('${meta['anilist_id'] ?? ''}'),
+        _cell('${meta['import_source'] ?? ''}'),
+        _cell('$year'),
+        _cell(item.imageUrl ?? ''),
       ].join(';'));
     }
 
@@ -76,34 +97,44 @@ class CollectionExportService {
     var total = 0.0;
     var priced = 0;
     for (final row in rows) {
-      if (row['is_wishlist'] == true ||
-          row['is_sold'] == true ||
-          row['is_for_sale'] == true) {
+      final map = Map<String, dynamic>.from(row as Map);
+      if (category != null && map['category']?.toString() != category.dbValue) {
         continue;
       }
-      final price = row['purchase_price'];
+      if (map['is_wishlist'] == true ||
+          map['is_sold'] == true ||
+          map['is_for_sale'] == true) {
+        continue;
+      }
+      final price = map['purchase_price'];
       if (price == null) continue;
       final unit = price is num ? price.toDouble() : double.tryParse('$price');
       if (unit == null) continue;
-      final qty = (row['quantity'] as int?) ?? 1;
+      final qty = (map['quantity'] as int?) ?? 1;
       priced++;
       total += unit * qty;
     }
     buffer.writeln('# Objets avec prix;$priced');
     buffer.writeln('# Total achat (€);${total.toStringAsFixed(2)}');
+    if (category != null) {
+      buffer.writeln('# Filtre catégorie;${category.label}');
+    }
 
     return buffer.toString();
   }
 
-  Future<ShareExportResult> shareCsv() async {
-    final csv = await buildCsv();
+  Future<ShareExportResult> shareCsv({CollectionCategory? category}) async {
+    final csv = await buildCsv(category: category);
     final stamp = DateTime.now().toIso8601String().split('T').first;
+    final slug = category?.dbValue ?? 'all';
     return shareStringAsFile(
       content: csv,
-      fileName: 'ma_collection_$stamp.csv',
+      fileName: 'collectingo_${slug}_$stamp.csv',
       mimeType: 'text/csv',
-      subject: 'Export collection',
-      shareText: 'Export de ma collection (valeurs indicatives).',
+      subject: category == null
+          ? 'Export collection Collectingo'
+          : 'Export ${category.label} Collectingo',
+      shareText: 'Export CSV Collectingo (backup / assurance).',
     );
   }
 
