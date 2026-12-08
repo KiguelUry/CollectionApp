@@ -136,6 +136,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   List<GroupedCollectionItem>? _cachedGrouped;
   List<CollectionItem>? _groupedSourceRef;
 
+  /// Fenêtre UI : évite de monter des milliers de tuiles d’un coup.
+  static const _pageSize = 72;
+  int _visibleCount = _pageSize;
+
   @override
   void initState() {
     super.initState();
@@ -166,6 +170,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     _filterItemsRef = null;
     _cachedGrouped = null;
     _groupedSourceRef = null;
+    _visibleCount = _pageSize;
   }
 
   List<CollectionItem> _filteredItems() {
@@ -579,7 +584,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
       filters: _filters,
       onChanged: (f) {
         _invalidateFilterCache();
-        setState(() => _filters = f);
+        setState(() {
+          _filters = f;
+          _visibleCount = _pageSize;
+        });
         if (widget.category == CollectionCategory.boardgame &&
             f.sort == CollectionSort.bggRatingDesc) {
           widget.onBggRatingSortEnrich?.call();
@@ -733,9 +741,9 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     widget.mediaGroupByArtist)
                   ..._mediaArtistSlivers(filtered)
                 else if (widget.viewMode == CollectionViewMode.grid)
-                  _buildGridSliver(filtered)
+                  ..._buildGridSlivers(filtered)
                 else
-                  _buildListSliver(filtered),
+                  ..._buildListSlivers(filtered),
               ],
             ),
           ),
@@ -848,62 +856,88 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     );
   }
 
-  Widget _buildGridSliver(List<CollectionItem> items) {
+  List<Widget> _buildGridSlivers(List<CollectionItem> items) {
     final grouped = _groupedEntries(items);
+    final shown = grouped.take(_visibleCount).toList();
+    final remaining = grouped.length - shown.length;
     final ownedIndex = widget.ownedQuantityIndex;
     final groupActivity = widget.groupActivityCounts;
     final mobileCols = widget.gridMobileColumns.clamp(2, 3);
 
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-      sliver: SliverGrid(
-        gridDelegate: CollectionGridLayout.collectionDelegate(
-          context,
-          widget.category,
-          mobileColumns: mobileCols,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final entry = grouped[index];
-            return _buildTile(
-              item: entry.item,
-              totalQuantity: entry.totalQuantity,
-              showDuplicateBadge: entry.hasDuplicates,
-              ownedIndex: ownedIndex,
-              groupActivity: groupActivity,
-              isGrid: true,
-            );
-          },
-          childCount: grouped.length,
-          // Ne pas geler le chargement initial des images (Web).
-          addAutomaticKeepAlives: false,
+    return [
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(12, 12, 12, remaining > 0 ? 8 : 88),
+        sliver: SliverGrid(
+          gridDelegate: CollectionGridLayout.collectionDelegate(
+            context,
+            widget.category,
+            mobileColumns: mobileCols,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final entry = shown[index];
+              return _buildTile(
+                item: entry.item,
+                totalQuantity: entry.totalQuantity,
+                showDuplicateBadge: entry.hasDuplicates,
+                ownedIndex: ownedIndex,
+                groupActivity: groupActivity,
+                isGrid: true,
+              );
+            },
+            childCount: shown.length,
+            // Ne pas geler le chargement initial des images (Web).
+            addAutomaticKeepAlives: false,
+          ),
         ),
       ),
-    );
+      if (remaining > 0) _loadMoreSliver(remaining),
+    ];
   }
 
-  Widget _buildListSliver(List<CollectionItem> items) {
+  List<Widget> _buildListSlivers(List<CollectionItem> items) {
     final grouped = _groupedEntries(items);
+    final shown = grouped.take(_visibleCount).toList();
+    final remaining = grouped.length - shown.length;
     final ownedIndex = widget.ownedQuantityIndex;
     final groupActivity = widget.groupActivityCounts;
 
-    return SliverPadding(
-      padding: const EdgeInsets.only(bottom: 88),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final entry = grouped[index];
-            return _buildTile(
-              item: entry.item,
-              totalQuantity: entry.totalQuantity,
-              showDuplicateBadge: entry.hasDuplicates,
-              ownedIndex: ownedIndex,
-              groupActivity: groupActivity,
-              isGrid: false,
-            );
-          },
-          childCount: grouped.length,
-          addAutomaticKeepAlives: false,
+    return [
+      SliverPadding(
+        padding: EdgeInsets.only(bottom: remaining > 0 ? 8 : 88),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final entry = shown[index];
+              return _buildTile(
+                item: entry.item,
+                totalQuantity: entry.totalQuantity,
+                showDuplicateBadge: entry.hasDuplicates,
+                ownedIndex: ownedIndex,
+                groupActivity: groupActivity,
+                isGrid: false,
+              );
+            },
+            childCount: shown.length,
+            addAutomaticKeepAlives: false,
+          ),
+        ),
+      ),
+      if (remaining > 0) _loadMoreSliver(remaining),
+    ];
+  }
+
+  Widget _loadMoreSliver(int remaining) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+        child: OutlinedButton(
+          onPressed: () => setState(() => _visibleCount += _pageSize),
+          child: Text(
+            remaining == 1
+                ? 'Voir 1 de plus'
+                : 'Voir plus ($remaining restants)',
+          ),
         ),
       ),
     );

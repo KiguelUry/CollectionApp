@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/inventory_service.dart';
 import '../utils/videogame_metadata.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/collection_cover_image.dart';
@@ -30,16 +30,14 @@ class _VideogameRankingScreenState extends State<VideogameRankingScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final userId = Supabase.instance.client.auth.currentUser!.id;
-    final rows = await Supabase.instance.client
-        .from('collection_items')
-        .select()
-        .or('added_by.eq.$userId,location_user_id.eq.$userId')
-        .eq('category', CollectionCategory.videogame.dbValue)
-        .eq('is_wishlist', false);
-    final all = (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .where((i) => !i.isSold && (i.rating ?? 0) > 0)
+    final all = (await InventoryService().fetchOwnedItems())
+        .where(
+          (i) =>
+              i.category == CollectionCategory.videogame &&
+              !i.isWishlist &&
+              !i.isSold &&
+              (i.rating ?? 0) > 0,
+        )
         .toList()
       ..sort((a, b) {
         final ra = a.rating ?? 0;

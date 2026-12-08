@@ -4,15 +4,13 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/inventory_service.dart';
 import '../utils/active_categories.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/collection_item_filters.dart';
-import '../utils/supabase_embeds.dart';
-import '../utils/collection_item_scope.dart';
 import '../utils/french_plural.dart';
 import '../utils/holder_filter.dart';
 import '../utils/shake_pick_filters.dart';
@@ -94,57 +92,23 @@ class _ShakePickScreenState extends State<ShakePickScreen>
   Future<void> _loadCandidates() async {
     setState(() => _loading = true);
     try {
-      final userId = CollectionItemScope.currentUserId;
-      if (userId == null) {
-        _allCandidates = [];
-        return;
-      }
-
-      var personalQuery = CollectionItemScope.personal(
-        Supabase.instance.client
-            .from('collection_items')
-            .select(SupabaseEmbeds.collectionItemList)
-            .eq('is_wishlist', false)
-            .eq('is_sold', false)
-            .eq('is_for_sale', false),
-        userId: userId,
-      );
-
       final cat = _categoryFilter;
-      if (cat != null) {
-        personalQuery = personalQuery.eq('category', cat.dbValue);
-      }
-
-      final allRows = <Map<String, dynamic>>[
-        for (final r in await personalQuery as List)
-          Map<String, dynamic>.from(r),
-      ];
-
-      final groupIds = await CollectionItemScope.myGroupIds(userId);
-      if (groupIds.isNotEmpty) {
-        var groupQuery = Supabase.instance.client
-            .from('collection_items')
-            .select(SupabaseEmbeds.collectionItemList)
-            .inFilter('group_id', groupIds)
-            .eq('is_wishlist', false)
-            .eq('is_sold', false)
-            .eq('is_for_sale', false);
-        if (cat != null) {
-          groupQuery = groupQuery.eq('category', cat.dbValue);
-        }
-        for (final r in await groupQuery as List) {
-          allRows.add(Map<String, dynamic>.from(r));
-        }
-      }
-
-      // Une catégorie explicitement ouverte reste tirable même si masquée du hub.
+      final items = await InventoryService().fetchOwnedItems();
+      // Catégorie ouverte reste tirable même si masquée du hub.
       final active = {...await ActiveCategories.load(), ?widget.category};
       _activeCategories = active;
-      final seen = <String>{};
-      _allCandidates = ActiveCategories.filterRows(allRows, active)
-          .where((r) => seen.add(r['id'] as String))
-          .map((r) => CollectionItem.fromJson(r))
-          .where(isShakePickCandidate)
+      _allCandidates = items
+          .where((item) {
+            if (item.isWishlist || item.isSold || item.isForSale) return false;
+            if (cat != null && item.category != cat) return false;
+            if (!ActiveCategories.containsDbValue(
+              active,
+              item.category.dbValue,
+            )) {
+              return false;
+            }
+            return isShakePickCandidate(item);
+          })
           .toList();
     } catch (_) {
       _allCandidates = [];

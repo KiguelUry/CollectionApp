@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
-import '../utils/supabase_embeds.dart';
+import '../services/inventory_service.dart';
 
 /// Exporte une sélection de la collection / wishlist (CSV ou texte web).
 class CollectionShareScreen extends StatefulWidget {
@@ -37,15 +37,10 @@ class _CollectionShareScreenState extends State<CollectionShareScreen> {
     try {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid == null) throw Exception('Non connecté');
-      final rows = await Supabase.instance.client
-          .from('collection_items')
-          .select(SupabaseEmbeds.collectionItemList)
-          .or('added_by.eq.$uid,location_user_id.eq.$uid')
-          .order('title');
-      final items = (rows as List)
-          .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
+      final items = (await InventoryService().fetchOwnedItems())
           .where((i) => !i.isSold)
-          .toList();
+          .toList()
+        ..sort((a, b) => a.title.compareTo(b.title));
       if (!mounted) return;
       setState(() {
         _items = items;

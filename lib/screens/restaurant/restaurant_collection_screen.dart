@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collection_category.dart';
 import '../../models/collection_item.dart';
 import '../../services/collection_refresh.dart';
+import '../../services/inventory_service.dart';
 import '../../widgets/category_type_hub.dart';
 import '../../widgets/collection_item_tile.dart';
 import '../../widgets/discovery_hub_scaffold.dart';
@@ -135,13 +136,9 @@ class _RestaurantListScreenState extends State<_RestaurantListScreen> {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) return;
     try {
-      final rows = await Supabase.instance.client
-          .from('collection_items')
-          .select()
-          .eq('category', CollectionCategory.restaurant.dbValue);
-      final items = (rows as List)
-          .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
+      final items = (await InventoryService().fetchOwnedItems())
           .where((i) {
+            if (i.category != CollectionCategory.restaurant) return false;
             final mine = i.addedBy == userId || i.locationUserId == userId;
             return mine && i.isWishlist == widget.wishlist && !i.isSold;
           })
