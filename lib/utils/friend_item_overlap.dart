@@ -6,21 +6,34 @@ enum FriendOverlapKind { none, inCollection, inWishlist }
 
 String _norm(String s) => s.trim().toLowerCase();
 
-/// Clés d'identité catalogue d'un objet : `bgg:<id>` en priorité (stable même
-/// si le jeu est renommé), puis titre affiché et titre d'origine.
+/// Clés d'identité catalogue : ids externes stables, puis titres.
 Set<String> overlapKeysFor({
   required String categoryDb,
   required String title,
   String? bggId,
   String? originalTitle,
+  Map<String, dynamic>? metadata,
 }) {
   final keys = <String>{};
-  final bgg = bggId?.trim();
-  if (bgg != null && bgg.isNotEmpty && bgg != 'null') {
-    keys.add('bgg:$bgg');
+  void addId(String prefix, String? raw) {
+    final v = raw?.trim();
+    if (v != null && v.isNotEmpty && v != 'null') {
+      keys.add('$prefix:$v');
+    }
   }
+
+  final meta = metadata ?? const <String, dynamic>{};
+  addId('bgg', bggId ?? meta['bgg_id']?.toString());
+  addId('tmdb', meta['tmdb_id']?.toString());
+  addId('steam', meta['steam_appid']?.toString());
+  addId('discogs', meta['discogs_release_id']?.toString());
+  addId('rawg', meta['rawg_id']?.toString());
+  addId('letterboxd', meta['letterboxd_uri']?.toString());
+  addId('anilist', meta['anilist_id']?.toString());
+  addId('rebrickable', meta['rebrickable_id']?.toString());
+
   if (title.trim().isNotEmpty) keys.add('$categoryDb|${_norm(title)}');
-  final orig = originalTitle?.trim();
+  final orig = originalTitle?.trim() ?? meta['original_title']?.toString().trim();
   if (orig != null && orig.isNotEmpty) keys.add('$categoryDb|${_norm(orig)}');
   return keys;
 }
@@ -30,15 +43,20 @@ Set<String> overlapKeysForItem(CollectionItem item) => overlapKeysFor(
       title: item.title,
       bggId: item.metadata?['bgg_id']?.toString(),
       originalTitle: item.metadata?['original_title']?.toString(),
+      metadata: item.metadata,
     );
 
-/// Lignes légères `{title, category, bgg_id, original_title}`.
-Set<String> overlapKeysForRow(Map<String, dynamic> row) => overlapKeysFor(
-      categoryDb: row['category']?.toString() ?? '',
-      title: row['title']?.toString() ?? '',
-      bggId: row['bgg_id']?.toString(),
-      originalTitle: row['original_title']?.toString(),
-    );
+/// Lignes légères (cache / index) — ids optionnels dans les colonnes ou metadata.
+Set<String> overlapKeysForRow(Map<String, dynamic> row) {
+  final meta = row['metadata'];
+  return overlapKeysFor(
+    categoryDb: row['category']?.toString() ?? '',
+    title: row['title']?.toString() ?? '',
+    bggId: row['bgg_id']?.toString(),
+    originalTitle: row['original_title']?.toString(),
+    metadata: meta is Map ? Map<String, dynamic>.from(meta) : null,
+  );
+}
 
 Set<String> overlapKeysForRows(Iterable<Map<String, dynamic>> rows) => {
       for (final r in rows) ...overlapKeysForRow(r),
@@ -108,6 +126,7 @@ Map<String, dynamic> overlapRowOf(CollectionItem item) => {
       'is_wishlist': item.isWishlist,
       'bgg_id': item.metadata?['bgg_id']?.toString(),
       'original_title': item.metadata?['original_title']?.toString(),
+      'metadata': item.metadata,
     };
 
 /// Mes objets (ajoutés par moi ou chez moi), depuis le cache inventaire :

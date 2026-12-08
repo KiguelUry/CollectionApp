@@ -31,8 +31,17 @@ import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/profile_avatar.dart';
 import 'item_detail_screen.dart';
 
-/// Filtre rapide de la collection d'un ami.
-enum FriendQuickFilter { all, common, discover, groups }
+/// Filtre rapide de la collection / wishlist d'un ami.
+enum FriendQuickFilter {
+  all,
+  /// Collection : tu le possèdes aussi. Wishlist : vous l’avez tous les deux en wish.
+  common,
+  /// Il l’a (ou le wish) et toi non.
+  discover,
+  /// Wishlist ami : tu le possèdes déjà (prêt / cadeau possible).
+  youOwn,
+  groups,
+}
 
 /// Profil et collection d'un ami (lecture seule), ou mon propre profil.
 class FriendCollectionScreen extends StatefulWidget {
@@ -44,6 +53,8 @@ class FriendCollectionScreen extends StatefulWidget {
   final bool collectionView;
   /// Ouvre directement l'onglet Wishlist (vue collection).
   final bool initialWishlist;
+  /// Filtre rapide initial (ex. « Il a · toi pas »).
+  final FriendQuickFilter initialQuickFilter;
 
   const FriendCollectionScreen({
     super.key,
@@ -53,6 +64,7 @@ class FriendCollectionScreen extends StatefulWidget {
     this.accentColor,
     this.collectionView = false,
     this.initialWishlist = false,
+    this.initialQuickFilter = FriendQuickFilter.all,
     required this.shareCollections,
   });
 
@@ -76,7 +88,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   /// null = toutes les catégories (vue d’arrivée).
   CollectionCategory? _selectedCategory;
   FriendOverlapIndex _overlap = FriendOverlapIndex.empty;
-  FriendQuickFilter _quick = FriendQuickFilter.all;
+  late FriendQuickFilter _quick = widget.initialQuickFilter;
   late bool _showWishlist = widget.initialWishlist;
   List<String> _pantheonIds = [];
   int _pantheonCap = 10;
@@ -433,14 +445,18 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   }
 
   bool _passesQuick(CollectionItem item, FriendQuickFilter f) {
+    final kind = _overlap.kindFor(item);
     switch (f) {
       case FriendQuickFilter.all:
       case FriendQuickFilter.groups:
         return true;
       case FriendQuickFilter.common:
-        return _overlap.kindFor(item) != FriendOverlapKind.none;
+        if (_showWishlist) return kind == FriendOverlapKind.inWishlist;
+        return kind == FriendOverlapKind.inCollection;
       case FriendQuickFilter.discover:
-        return _overlap.kindFor(item) == FriendOverlapKind.none;
+        return kind == FriendOverlapKind.none;
+      case FriendQuickFilter.youOwn:
+        return kind == FriendOverlapKind.inCollection;
     }
   }
 
@@ -520,6 +536,19 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         hubOwnedItems(_collectionItems, active: _activeCategories),
         FriendOverlapKind.inCollection,
       );
+
+  int get _discoverCount => _overlap.countIn(
+        hubOwnedItems(_collectionItems, active: _activeCategories),
+        FriendOverlapKind.none,
+      );
+
+  int get _sharedWishlistCount {
+    if (_wishlistShared != true) return 0;
+    return _overlap.countIn(
+      _wishlistItems.where((i) => !i.isExpansion).toList(),
+      FriendOverlapKind.inWishlist,
+    );
+  }
 
   List<PantheonCandidate> _pantheonCandidates() {
     return [
@@ -715,7 +744,10 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     _savePantheon(next);
   }
 
-  void _openFriendCollection({bool wishlist = false}) {
+  void _openFriendCollection({
+    bool wishlist = false,
+    FriendQuickFilter quick = FriendQuickFilter.all,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -727,6 +759,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
           shareCollections: widget.shareCollections,
           collectionView: true,
           initialWishlist: wishlist,
+          initialQuickFilter: quick,
         ),
       ),
     );
@@ -923,6 +956,40 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
                 ],
               ],
             ),
+            if (!_mine) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (_commonCount > 0)
+                    _InsightChip(
+                      icon: Icons.people_alt_outlined,
+                      label: '$_commonCount en commun',
+                      onTap: () => _openFriendCollection(
+                        quick: FriendQuickFilter.common,
+                      ),
+                    ),
+                  if (_discoverCount > 0)
+                    _InsightChip(
+                      icon: Icons.travel_explore_rounded,
+                      label: '$_discoverCount qu’il a · toi pas',
+                      onTap: () => _openFriendCollection(
+                        quick: FriendQuickFilter.discover,
+                      ),
+                    ),
+                  if (_wishlistShared == true && _sharedWishlistCount > 0)
+                    _InsightChip(
+                      icon: Icons.favorite_rounded,
+                      label: '$_sharedWishlistCount wishlist commune',
+                      onTap: () => _openFriendCollection(
+                        wishlist: true,
+                        quick: FriendQuickFilter.common,
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 18),
             Theme(
               data: ThemeData.dark(useMaterial3: true),
@@ -1097,11 +1164,29 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     }
     final quickFilters = <(FriendQuickFilter, String)>[
       (FriendQuickFilter.all, 'Tous'),
-      if (!_mine) (FriendQuickFilter.common, 'En commun'),
-      if (!_mine) (FriendQuickFilter.discover, 'À découvrir'),
+      if (!_mine && !_showWishlist) ...[
+        (FriendQuickFilter.common, 'En commun'),
+        (FriendQuickFilter.discover, 'Il a · toi pas'),
+      ],
+      if (!_mine && _showWishlist) ...[
+        (FriendQuickFilter.common, 'Wishlist commune'),
+        (FriendQuickFilter.youOwn, 'Tu l’as déjà'),
+        (FriendQuickFilter.discover, 'Ni l’un ni l’autre'),
+      ],
       if (hasGroups && !_showWishlist)
         (FriendQuickFilter.groups, 'Groupes communs'),
     ];
+    if (!_mine &&
+        _showWishlist &&
+        (_quick == FriendQuickFilter.groups ||
+            !quickFilters.any((e) => e.$1 == _quick))) {
+      _quick = FriendQuickFilter.all;
+    }
+    if (!_mine &&
+        !_showWishlist &&
+        _quick == FriendQuickFilter.youOwn) {
+      _quick = FriendQuickFilter.all;
+    }
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -1311,8 +1396,14 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     if (items.isEmpty) {
       final msg = switch (_quick) {
         _ when _search.text.trim().isNotEmpty => 'Aucun résultat.',
+        FriendQuickFilter.common when _showWishlist =>
+          'Pas de wishlist en commun ici.',
         FriendQuickFilter.common => 'Aucun objet en commun ici.',
-        FriendQuickFilter.discover => 'Tu as déjà tout ce qu\'il a ici !',
+        FriendQuickFilter.youOwn =>
+          'Rien de sa wishlist que tu possèdes déjà.',
+        FriendQuickFilter.discover when _showWishlist =>
+          'Tout ce qu’il wish, tu l’as déjà ou tu le wish aussi.',
+        FriendQuickFilter.discover => 'Tu as déjà tout ce qu’il a ici !',
         _ => 'Rien dans cette catégorie.',
       };
       return SliverToBoxAdapter(
@@ -1589,6 +1680,48 @@ class _DarkActionButton extends StatelessWidget {
               Icon(
                 Icons.chevron_right_rounded,
                 color: Colors.white.withValues(alpha: 0.5),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InsightChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _InsightChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: Colors.white.withValues(alpha: 0.85)),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                ),
               ),
             ],
           ),
