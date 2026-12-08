@@ -346,7 +346,7 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
           FilledButton.tonalIcon(
             onPressed: _addSighting,
             icon: const Icon(Icons.add, size: 18),
-            label: const Text('+ Vu à … €'),
+            label: const Text('Vu à … €'),
           ),
         ],
       ],
