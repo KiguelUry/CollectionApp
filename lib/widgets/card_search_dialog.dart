@@ -7,11 +7,15 @@ import 'card_quick_search_sheet.dart';
 Future<Map<String, String>?> showCardSearch(
   BuildContext context, {
   required CardSubcategory subcategory,
+  String? pokemonLang,
+  bool lockUniverse = false,
   VoidCallback? onManualEntry,
 }) {
   return showCardQuickSearchSheet(
     context,
     initialSub: subcategory,
+    initialPokemonLang: pokemonLang,
+    lockUniverse: lockUniverse,
     onManualEntry: onManualEntry,
   );
 }

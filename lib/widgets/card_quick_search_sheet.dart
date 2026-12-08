@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import '../utils/platform_input.dart';
 
 import '../models/card_subcategory.dart';
+import '../models/pokemon_card_lang.dart';
 import '../services/card_catalog_service.dart';
+import '../services/card_hub_preferences.dart';
+import '../services/card_search_history.dart';
 import 'bgg_network_image.dart';
 import 'ui/empty_state.dart';
 
@@ -10,6 +13,9 @@ import 'ui/empty_state.dart';
 Future<Map<String, String>?> showCardQuickSearchSheet(
   BuildContext context, {
   CardSubcategory initialSub = CardSubcategory.pokemon,
+  String? initialPokemonLang,
+  /// Si false, restaure le dernier univers / langue du hub.
+  bool lockUniverse = false,
   VoidCallback? onManualEntry,
 }) {
   return showModalBottomSheet<Map<String, String>>(
@@ -19,6 +25,8 @@ Future<Map<String, String>?> showCardQuickSearchSheet(
     useSafeArea: true,
     builder: (ctx) => _CardQuickSearchSheet(
       initialSub: initialSub,
+      initialPokemonLang: initialPokemonLang,
+      lockUniverse: lockUniverse,
       onManualEntry: onManualEntry,
     ),
   );
@@ -26,10 +34,14 @@ Future<Map<String, String>?> showCardQuickSearchSheet(
 
 class _CardQuickSearchSheet extends StatefulWidget {
   final CardSubcategory initialSub;
+  final String? initialPokemonLang;
+  final bool lockUniverse;
   final VoidCallback? onManualEntry;
 
   const _CardQuickSearchSheet({
     required this.initialSub,
+    this.initialPokemonLang,
+    this.lockUniverse = false,
     this.onManualEntry,
   });
 
@@ -38,11 +50,40 @@ class _CardQuickSearchSheet extends StatefulWidget {
 }
 
 class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
-  late CardSubcategory _sub = widget.initialSub;
+  late CardSubcategory _sub = widget.initialSub.supportsCatalogSearch
+      ? widget.initialSub
+      : CardSubcategory.pokemon;
+  late String _pokemonLang =
+      widget.initialPokemonLang ?? PokemonCardLang.fr;
   final _controller = TextEditingController();
   List<Map<String, String>> _results = [];
+  List<String> _history = [];
   bool _loading = false;
   bool _searched = false;
+  bool _prefsReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    final sub = await CardHubPreferences.loadSubcategory();
+    final lang = await CardHubPreferences.loadPokemonLang();
+    final history = await CardSearchHistory.load();
+    if (!mounted) return;
+    setState(() {
+      if (!widget.lockUniverse) {
+        _sub = sub;
+        _pokemonLang = widget.initialPokemonLang ?? lang;
+      } else if (widget.initialPokemonLang == null) {
+        _pokemonLang = lang;
+      }
+      _history = history;
+      _prefsReady = true;
+    });
+  }
 
   @override
   void dispose() {
@@ -50,21 +91,43 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
     super.dispose();
   }
 
-  Future<void> _search() async {
-    final q = _controller.text.trim();
+  Future<void> _persistHubChoice() {
+    return CardHubPreferences.save(
+      subcategory: _sub,
+      pokemonLang: _pokemonLang,
+    );
+  }
+
+  Future<void> _search([String? raw]) async {
+    final q = (raw ?? _controller.text).trim();
     if (q.length < 2) return;
+    if (raw != null) _controller.text = q;
 
     setState(() {
       _loading = true;
       _searched = true;
     });
 
-    final res = await CardCatalogService.search(q, subcategory: _sub);
+    await _persistHubChoice();
+    final res = await CardCatalogService.search(
+      q,
+      subcategory: _sub,
+      pokemonLang: _pokemonLang,
+    );
+    final history = await CardSearchHistory.add(q);
 
     if (!mounted) return;
     setState(() {
       _results = res;
+      _history = history;
       _loading = false;
+    });
+  }
+
+  void _pickResult(Map<String, String> card) {
+    Navigator.pop(context, {
+      ...card,
+      'subcategory': _sub.dbValue,
     });
   }
 
@@ -103,6 +166,7 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
                       selected: _sub == s,
                       onSelected: (_) {
                         setState(() => _sub = s);
+                        _persistHubChoice();
                         if (_controller.text.trim().length >= 2) _search();
                       },
                       avatar: Icon(s.icon, size: 16, color: s.color),
@@ -112,6 +176,33 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
               ],
             ),
           ),
+          if (_sub == CardSubcategory.pokemon)
+            SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                children: [
+                  for (final lang in PokemonCardLang.all)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(
+                          PokemonCardLang.shortLabel(lang),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        selected: _pokemonLang == lang,
+                        onSelected: (_) {
+                          setState(() => _pokemonLang = lang);
+                          _persistHubChoice();
+                          if (_controller.text.trim().length >= 2) _search();
+                        },
+                        showCheckmark: false,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
@@ -184,6 +275,32 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
 
   Widget _buildBody() {
     if (!_searched) {
+      if (_prefsReady && _history.isNotEmpty) {
+        return ListView(
+          key: const ValueKey('history'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            Text(
+              'Récentes',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final q in _history)
+                  ActionChip(
+                    label: Text(q),
+                    onPressed: () => _search(q),
+                  ),
+              ],
+            ),
+          ],
+        );
+      }
       return EmptyState(
         key: const ValueKey('hint'),
         icon: Icons.style_outlined,
@@ -220,7 +337,7 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => Navigator.pop(context, c),
+            onTap: () => _pickResult(c),
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Row(
@@ -258,7 +375,9 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
                           ].whereType<String>().join(' · '),
                           style: TextStyle(
                             fontSize: 12,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ],

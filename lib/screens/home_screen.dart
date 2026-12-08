@@ -84,6 +84,7 @@ import 'lego_collection_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
 import 'tech_collection_screen.dart';
+import 'tcg/tcg_completion_screen.dart';
 import 'videogame_collection_screen.dart';
 import 'videogame_ranking_screen.dart';
 import 'watch_collection_screen.dart';
@@ -639,73 +640,41 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _showCardAddChooser() {
-    final sub = widget.fixedCardSubcategory ?? CardSubcategory.other;
-    final canSearch = CardCatalogService.supportsSearch(sub);
-
-    if (!canSearch) {
-      _showManualAddFlow(cardSubcategory: sub);
+    final fixed = widget.fixedCardSubcategory;
+    // « Toutes les cartes » : recherche multi-univers (prefs hub).
+    if (fixed == null || !CardCatalogService.supportsSearch(fixed)) {
+      _showCardSearchDialog(
+        CardSubcategory.pokemon,
+        lockUniverse: false,
+      );
       return;
     }
-
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Ajouter — ${sub.label}',
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              AddOptionTile(
-                icon: Icons.search_rounded,
-                color: sub.color,
-                title: 'Chercher dans le catalogue',
-                subtitle: CardCatalogService.catalogLabel(sub),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showCardSearchDialog(sub);
-                },
-              ),
-              const SizedBox(height: 8),
-              AddOptionTile(
-                icon: Icons.edit_outlined,
-                color: sub.color,
-                title: 'Saisir à la main',
-                subtitle: 'Titre, état, photo…',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showManualAddFlow(cardSubcategory: sub);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    _showCardSearchDialog(fixed, lockUniverse: true);
   }
 
-  void _showCardSearchDialog(CardSubcategory sub) {
+  void _showCardSearchDialog(
+    CardSubcategory sub, {
+    bool lockUniverse = true,
+  }) {
     showCardSearch(
       context,
       subcategory: sub,
+      lockUniverse: lockUniverse,
       onManualEntry: () => _showManualAddFlow(cardSubcategory: sub),
     ).then((card) {
       if (card == null || !mounted) return;
+      final rawSub = card['subcategory'] ?? sub.dbValue;
+      final used = CardSubcategory.values.firstWhere(
+        (s) => s.dbValue == rawSub,
+        orElse: () => sub,
+      );
       _showOptionsDialog(
         title: card['title']!,
         imageUrl: card['image_url']?.isNotEmpty == true
             ? card['image_url']
             : null,
-        subcategory: sub.dbValue,
-        metadata: CardCatalogService.metadataFromResult(card, sub),
+        subcategory: used.dbValue,
+        metadata: CardCatalogService.metadataFromResult(card, used),
       );
     });
   }
@@ -1646,6 +1615,14 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher une carte',
           icon: Icons.search_rounded,
           onTap: _showCardAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'Complétion',
+          icon: Icons.pie_chart_outline_rounded,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
+          ),
         ),
       ],
       CollectionCategory.media => [

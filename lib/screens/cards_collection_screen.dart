@@ -4,16 +4,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/card_subcategory.dart';
 import '../models/pokemon_card_lang.dart';
 import '../models/collection_category.dart';
+import '../services/card_catalog_service.dart';
+import '../services/card_hub_preferences.dart';
 import '../services/lorcast_service.dart';
 import '../services/onepiece_tcg_service.dart';
 import '../services/riftscribe_service.dart';
 import '../services/scryfall_service.dart';
 import '../services/ygoprodeck_service.dart';
+import '../utils/card_quick_add.dart';
+import '../widgets/card_search_dialog.dart';
 import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'tcg/pokemon_series_blocks_screen.dart';
+import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_global_search_screen.dart';
 import 'tcg/tcg_series_blocks_screen.dart';
 
@@ -36,6 +41,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
   @override
   void initState() {
     super.initState();
+    _loadHubPrefs();
     _maybeShowTip();
   }
 
@@ -45,16 +51,30 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     super.dispose();
   }
 
+  Future<void> _loadHubPrefs() async {
+    final sub = await CardHubPreferences.loadSubcategory();
+    final lang = await CardHubPreferences.loadPokemonLang();
+    if (!mounted) return;
+    setState(() {
+      _searchSub = sub;
+      _searchLang = lang;
+    });
+  }
+
+  Future<void> _persistHubPrefs() {
+    return CardHubPreferences.save(
+      subcategory: _searchSub,
+      pokemonLang: _searchLang,
+    );
+  }
+
   void _openGlobalSearch(BuildContext context) {
     final q = _searchController.text.trim();
     if (q.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tape au moins 2 lettres pour lancer la recherche.'),
-        ),
-      );
+      _openQuickSearch(context);
       return;
     }
+    _persistHubPrefs();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -65,6 +85,37 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
               _searchSub == CardSubcategory.pokemon ? _searchLang : null,
         ),
       ),
+    );
+  }
+
+  Future<void> _openQuickSearch(BuildContext context) async {
+    final card = await showCardSearch(
+      context,
+      subcategory: _searchSub,
+      pokemonLang: _searchLang,
+      lockUniverse: false,
+    );
+    if (!mounted) return;
+    final sub = await CardHubPreferences.loadSubcategory();
+    final lang = await CardHubPreferences.loadPokemonLang();
+    if (!mounted) return;
+    setState(() {
+      _searchSub = sub;
+      _searchLang = lang;
+    });
+    if (card == null) return;
+    final rawSub = card['subcategory'] ?? _searchSub.dbValue;
+    final used = CardSubcategory.values.firstWhere(
+      (s) => s.dbValue == rawSub,
+      orElse: () => _searchSub,
+    );
+    if (!context.mounted) return;
+    await quickAddCardFromCatalog(
+      context,
+      subcategory: used,
+      title: card['title'] ?? '',
+      imageUrl: card['image_url'],
+      metadata: CardCatalogService.metadataFromResult(card, used),
     );
   }
 
@@ -164,7 +215,10 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     selected: _searchSub == sub,
-                    onSelected: (_) => setState(() => _searchSub = sub),
+                    onSelected: (_) {
+                      setState(() => _searchSub = sub);
+                      _persistHubPrefs();
+                    },
                     avatar: Icon(sub.icon, size: 16, color: sub.color),
                     showCheckmark: false,
                   ),
@@ -188,7 +242,10 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                         style: const TextStyle(fontSize: 11),
                       ),
                       selected: _searchLang == lang,
-                      onSelected: (_) => setState(() => _searchLang = lang),
+                      onSelected: (_) {
+                        setState(() => _searchLang = lang);
+                        _persistHubPrefs();
+                      },
                       showCheckmark: false,
                     ),
                   ),
@@ -249,6 +306,13 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       ),
       items: [
         CategoryTypeHubItem(
+          label: 'Rechercher',
+          description: 'Catalogue multi-univers',
+          icon: Icons.search_rounded,
+          color: _accent,
+          onTap: () => _openQuickSearch(context),
+        ),
+        CategoryTypeHubItem(
           label: 'Wishlist',
           description: 'Cartes à choper',
           icon: Icons.favorite_outline_rounded,
@@ -266,6 +330,16 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
               ),
             );
           },
+        ),
+        CategoryTypeHubItem(
+          label: 'Complétion',
+          description: 'Progression par séries',
+          icon: Icons.pie_chart_outline_rounded,
+          color: Colors.deepOrange.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
+          ),
         ),
         for (final sub in CardSubcategory.hubOrder)
           CategoryTypeHubItem(

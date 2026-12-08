@@ -174,7 +174,16 @@ class CollectionItemTile extends StatelessWidget {
                       fontSize: 9,
                     ),
                   ),
-                if (_metaIconsRow(context) != null) _metaIconsRow(context)!,
+                if (item.isWishlist)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: WishlistTileMetaIcons(
+                      item: item,
+                      readOnly: boardgameQuickEditGroups == null,
+                    ),
+                  )
+                else if (_metaIconsRow(context) != null)
+                  _metaIconsRow(context)!,
               ],
             ),
           )
@@ -341,7 +350,7 @@ class CollectionItemTile extends StatelessWidget {
   }
 
   Widget _buildCardTile() {
-    final child = DecoratedBox(
+    final cardBody = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: Colors.grey.shade300, width: 0.8),
@@ -424,7 +433,7 @@ class CollectionItemTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     _cardSubtitle!,
-                    maxLines: 2,
+                    maxLines: item.isWishlist ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -441,12 +450,30 @@ class CollectionItemTile extends StatelessWidget {
       ),
     );
 
-    if (onTap == null && onLongPress == null) return child;
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: BorderRadius.circular(6),
-      child: child,
+    final tappable = (onTap == null && onLongPress == null)
+        ? cardBody
+        : InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            borderRadius: BorderRadius.circular(6),
+            child: cardBody,
+          );
+
+    if (!item.isWishlist) return tappable;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: tappable),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: WishlistTileMetaIcons(
+            item: item,
+            readOnly: boardgameQuickEditGroups == null,
+            compact: true,
+          ),
+        ),
+      ],
     );
   }
 

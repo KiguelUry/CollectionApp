@@ -101,17 +101,19 @@ class CollectionItemListTile extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (_isBoardgame && boardgameQuickEditGroups != null) ...[
+                    if (item.isWishlist) ...[
                       const SizedBox(height: 8),
-                      item.isWishlist
-                          ? WishlistTileMetaIcons(item: item)
-                          : BoardgameTileMetaIcons(
-                              item: item,
-                              ownedQuantity: _ownedQty,
-                              groups: boardgameQuickEditGroups!,
-                              groupActivityCounts: groupActivityCounts,
-                              onExpansionBaseFocus: onExpansionBaseFocus,
-                            ),
+                      WishlistTileMetaIcons(item: item),
+                    ] else if (_isBoardgame &&
+                        boardgameQuickEditGroups != null) ...[
+                      const SizedBox(height: 8),
+                      BoardgameTileMetaIcons(
+                        item: item,
+                        ownedQuantity: _ownedQty,
+                        groups: boardgameQuickEditGroups!,
+                        groupActivityCounts: groupActivityCounts,
+                        onExpansionBaseFocus: onExpansionBaseFocus,
+                      ),
                     ] else ...[
                       if (_whereLine != null) ...[
                         const SizedBox(height: 2),

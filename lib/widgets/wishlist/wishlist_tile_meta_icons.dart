@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/collection_category.dart';
 import '../../models/collection_item.dart';
 import '../../services/owned_catalog_index.dart';
 import '../../utils/boardgame_display.dart';
@@ -8,15 +9,18 @@ import '../boardgame_tile_inventory_sheets.dart';
 import '../boardgame_tile_sheets.dart';
 import 'wishlist_sightings_panel.dart';
 
-/// Badges wishlist — grille 2×2 (Extensions, Prix, Note, Possédé/Année).
+/// Badges wishlist — JdS : grille 2×2 ; autres catégories : ligne « Vu à ».
 class WishlistTileMetaIcons extends StatefulWidget {
   final CollectionItem item;
   final bool readOnly;
+  /// Mode compact (cartes) : une seule puce « Vu à ».
+  final bool compact;
 
   const WishlistTileMetaIcons({
     super.key,
     required this.item,
     this.readOnly = false,
+    this.compact = false,
   });
 
   @override
@@ -26,12 +30,18 @@ class WishlistTileMetaIcons extends StatefulWidget {
 class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
   static const _rowHeight = 20.0;
 
+  bool get _isBoardgame =>
+      widget.item.category == CollectionCategory.boardgame;
+
   /// Budget = « Prix cible » saisi sur la fiche wishlist.
   bool get _inBudget =>
       isWithinBudget(widget.item.metadata, widget.item.purchasePrice);
 
+  List<PriceSighting> get _sightings =>
+      priceSightingsFromMetadata(widget.item.metadata);
+
   String get _valueChipLabel {
-    final sightings = priceSightingsFromMetadata(widget.item.metadata);
+    final sightings = _sightings;
     final lowest = lowestPriceSighting(sightings);
     if (lowest != null) {
       final n = sightings.length;
@@ -48,6 +58,17 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
     final neu = marketNewPriceMinFromMetadata(widget.item.metadata);
     if (neu != null) return '~${formatEuroChip(neu, compact: false)}';
     return 'Vu à…';
+  }
+
+  String get _vuAChipLabel {
+    final sightings = _sightings;
+    if (sightings.isEmpty) return 'Vu à…';
+    final lowest = lowestPriceSighting(sightings)!;
+    final n = sightings.length;
+    if (n == 1) {
+      return formatEuroChip(lowest.priceEur, compact: false);
+    }
+    return 'dès ${formatEuroChip(lowest.priceEur, compact: false)} · $n';
   }
 
   String get _fourthChipLabel {
@@ -71,8 +92,32 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
     return Colors.blueGrey.shade500;
   }
 
+  void _openSightings() {
+    showWishlistSightingsSheet(
+      context,
+      item: widget.item,
+      readOnly: widget.readOnly,
+      onItemUpdated: (_) {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.compact || !_isBoardgame) {
+      return SizedBox(
+        height: _rowHeight,
+        width: double.infinity,
+        child: _chip(
+          icon: Icons.storefront_outlined,
+          suffix: _inBudget ? '$_vuAChipLabel 👌' : _vuAChipLabel,
+          color: _inBudget ? Colors.green.shade700 : Colors.teal.shade500,
+          onTap: _openSightings,
+        ),
+      );
+    }
+
     final extCount = bggExpansionCountFromMetadata(widget.item.metadata) ?? 0;
     final rating =
         formatBggRatingChipLabel(widget.item.metadata?['bgg_avg_rating']);
@@ -106,14 +151,7 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
                       ? Colors.green.shade700
                       : Colors.teal.shade500,
                   textOnly: true,
-                  onTap: () => showWishlistSightingsSheet(
-                    context,
-                    item: widget.item,
-                    readOnly: widget.readOnly,
-                    onItemUpdated: (_) {
-                      if (mounted) setState(() {});
-                    },
-                  ),
+                  onTap: _openSightings,
                 ),
               ),
             ],
