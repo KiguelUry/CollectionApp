@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
-import '../models/collection_item.dart';
+import '../services/inventory_service.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/collection_item_filters.dart';
 import '../utils/group_game_night.dart';
-import '../utils/supabase_embeds.dart';
 import 'bgg_network_image.dart';
 
 Future<void> showGroupGameNightSheet(
@@ -49,16 +47,15 @@ class _GroupGameNightSheetState extends State<_GroupGameNightSheet> {
   }
 
   Future<void> _load() async {
-    final rows = await Supabase.instance.client
-        .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
-        .eq('group_id', widget.group.id)
-        .eq('category', CollectionCategory.boardgame.dbValue)
-        .eq('is_wishlist', false);
-    final items = (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .where(isActiveCollectionItem)
-        .where((i) => !i.isExpansion)
+    final items = (await InventoryService().fetchOwnedItems())
+        .where(
+          (i) =>
+              i.groupId == widget.group.id &&
+              i.category == CollectionCategory.boardgame &&
+              !i.isWishlist &&
+              isActiveCollectionItem(i) &&
+              !i.isExpansion,
+        )
         .toList();
     if (!mounted) return;
     setState(() {

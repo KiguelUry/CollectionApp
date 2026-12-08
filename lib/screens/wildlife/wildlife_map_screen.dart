@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/collection_category.dart';
-import '../../models/collection_item.dart';
 import '../../models/wildlife_taxonomy.dart';
+import '../../services/inventory_service.dart';
 import '../../services/wildlife_service.dart';
 import '../../theme/wildlife_pokedex_theme.dart';
 
@@ -32,19 +31,12 @@ class _WildlifeMapScreenState extends State<WildlifeMapScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final points = await _service.fetchMapPoints();
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    var items = <CollectionItem>[];
-    if (userId != null) {
-      final rows = await Supabase.instance.client
-          .from('collection_items')
-          .select()
-          .or('added_by.eq.$userId,location_user_id.eq.$userId')
-          .eq('category', CollectionCategory.wildlife.dbValue)
-          .eq('is_wishlist', false);
-      items = (rows as List)
-          .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-          .toList();
-    }
+    final items = (await InventoryService().fetchOwnedItems())
+        .where(
+          (i) =>
+              i.category == CollectionCategory.wildlife && !i.isWishlist,
+        )
+        .toList();
     if (!mounted) return;
     setState(() {
       _points = points;

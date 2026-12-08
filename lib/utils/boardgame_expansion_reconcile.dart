@@ -33,19 +33,11 @@ class BoardgameExpansionReconcileResult {
 }
 
 Future<List<CollectionItem>> _loadUserBoardgames() async {
-  final client = Supabase.instance.client;
-  final userId = client.auth.currentUser?.id;
-  if (userId == null) return [];
-
-  final rows = await client
-      .from('collection_items')
-      .select()
-      .eq('category', CollectionCategory.boardgame.dbValue)
-      .eq('is_wishlist', false)
-      .or('added_by.eq.$userId,location_user_id.eq.$userId');
-
-  return (rows as List)
-      .map((r) => CollectionItem.fromJson(r as Map<String, dynamic>))
+  return (await InventoryService().fetchOwnedItems())
+      .where(
+        (i) =>
+            i.category == CollectionCategory.boardgame && !i.isWishlist,
+      )
       .toList();
 }
 

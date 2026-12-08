@@ -7,6 +7,7 @@ import '../../models/collection_item.dart';
 import '../../models/wildlife_catalog.dart';
 import '../../models/wildlife_taxonomy.dart';
 import '../../services/inaturalist_service.dart';
+import '../../services/inventory_service.dart';
 import '../../services/profile_service.dart';
 import '../../theme/wildlife_pokedex_theme.dart';
 import '../../widgets/collection_cover_image.dart';
@@ -59,16 +60,10 @@ class _WildlifeCollectionScreenState extends State<WildlifeCollectionScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final userId = Supabase.instance.client.auth.currentUser!.id;
-    final rows = await Supabase.instance.client
-        .from('collection_items')
-        .select()
-        .or('added_by.eq.$userId,location_user_id.eq.$userId')
-        .eq('category', CollectionCategory.wildlife.dbValue)
-        .order('title');
-    final all = (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .toList();
+    final all = (await InventoryService().fetchOwnedItems())
+        .where((i) => i.category == CollectionCategory.wildlife)
+        .toList()
+      ..sort((a, b) => a.title.compareTo(b.title));
     if (mounted) {
       setState(() {
         _items = all.where((i) => !i.isWishlist).toList();

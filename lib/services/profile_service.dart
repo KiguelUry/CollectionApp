@@ -13,8 +13,8 @@ import '../models/user_profile.dart';
 import '../utils/preset_avatars.dart';
 import '../utils/picked_image_bytes.dart';
 import '../utils/collection_item_filters.dart';
-import '../utils/supabase_embeds.dart';
 import 'activity_service.dart';
+import 'inventory_service.dart';
 import 'profile_cache_service.dart';
 import 'supabase_read_cache.dart';
 
@@ -381,15 +381,23 @@ class ProfileService {
   Future<List<CollectionItem>> fetchFavoriteItems(List<String> itemIds) async {
     if (itemIds.isEmpty) return [];
 
-    final rows = await _client
-        .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
-        .inFilter('id', itemIds);
-
+    final wanted = itemIds.toSet();
     final byId = <String, CollectionItem>{};
-    for (final row in rows as List) {
-      final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
+    for (final item in await InventoryService().fetchOwnedItems()) {
+      if (!wanted.contains(item.id)) continue;
       if (isActiveCollectionItem(item)) byId[item.id] = item;
+    }
+    // Complète via hubSelect si certains IDs manquent (cache froid / hors scope).
+    final missing = wanted.difference(byId.keys.toSet()).toList();
+    if (missing.isNotEmpty) {
+      final rows = await _client
+          .from('collection_items')
+          .select(InventoryService.hubSelect)
+          .inFilter('id', missing);
+      for (final row in rows as List) {
+        final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
+        if (isActiveCollectionItem(item)) byId[item.id] = item;
+      }
     }
 
     return [
@@ -399,21 +407,14 @@ class ProfileService {
   }
 
   Future<List<CollectionItem>> fetchPickableTrophyCandidates() async {
-    final id = _userId;
-    if (id == null) return [];
+    if (_userId == null) return [];
 
-    final rows = await _client
-        .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
-        .or('added_by.eq.$id,location_user_id.eq.$id')
-        .eq('is_wishlist', false)
-        .order('title')
-        .limit(120);
-
-    return (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .where(isActiveCollectionItem)
-        .toList();
+    final items = (await InventoryService().fetchOwnedItems())
+        .where((i) => !i.isWishlist && isActiveCollectionItem(i))
+        .toList()
+      ..sort((a, b) => a.title.compareTo(b.title));
+    if (items.length <= 120) return items;
+    return items.take(120).toList();
   }
 
   Future<UserProfile> updateFavoriteItemIds(List<String> ids) async {

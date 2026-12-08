@@ -4,6 +4,7 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/bgg_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import '../utils/boardgame_cover.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/whereabouts_apply.dart';
@@ -32,19 +33,11 @@ class BoardgameExpansionService {
 
   Future<CollectionItem?> findBaseByBggId(String bggId) async {
     if (bggId.isEmpty) return null;
-    final userId = _userId;
-    if (userId == null) return null;
+    if (_userId == null) return null;
 
-    final rows = await _client
-        .from('collection_items')
-        .select()
-        .eq('category', CollectionCategory.boardgame.dbValue)
-        .eq('is_wishlist', false)
-        .eq('is_expansion', false)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
-
-    for (final row in rows as List) {
-      final item = CollectionItem.fromJson(row as Map<String, dynamic>);
+    for (final item in await InventoryService().fetchOwnedItems()) {
+      if (item.category != CollectionCategory.boardgame) continue;
+      if (item.isWishlist || item.isExpansion) continue;
       if (item.metadata?['bgg_id']?.toString() == bggId) return item;
     }
     return null;
@@ -52,19 +45,12 @@ class BoardgameExpansionService {
 
   Future<CollectionItem?> findExpansionByBggId(String expansionBggId) async {
     if (expansionBggId.isEmpty) return null;
-    final userId = _userId;
-    if (userId == null) return null;
-
-    final rows = await _client
-        .from('collection_items')
-        .select()
-        .eq('category', CollectionCategory.boardgame.dbValue)
-        .eq('is_wishlist', false)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
+    if (_userId == null) return null;
 
     CollectionItem? fallback;
-    for (final row in rows as List) {
-      final item = CollectionItem.fromJson(row as Map<String, dynamic>);
+    for (final item in await InventoryService().fetchOwnedItems()) {
+      if (item.category != CollectionCategory.boardgame) continue;
+      if (item.isWishlist) continue;
       if (item.metadata?['bgg_id']?.toString() != expansionBggId) continue;
       if (item.isExpansion) return item;
       fallback ??= item;
