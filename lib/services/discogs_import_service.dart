@@ -13,7 +13,7 @@ abstract final class DiscogsImportService {
   }) async {
     if (!DiscogsService.isConfigured) {
       throw Exception(
-        'DISCOGS_TOKEN manquant — configure le token dans .env / secrets.',
+        'Import Discogs indisponible (service non configuré).',
       );
     }
     final userId = Supabase.instance.client.auth.currentUser?.id;
@@ -49,18 +49,26 @@ abstract final class DiscogsImportService {
     var imported = 0;
     var skipped = 0;
     var failed = 0;
+    var remaining = 0;
+    var attemptedNew = 0;
     final errors = <String>[];
 
-    for (final row in rows.take(limit)) {
+    for (final row in rows) {
       final rid = row['discogs_release_id'] ?? '';
       final title = row['title'] ?? '';
       final artist = row['artist'] ?? '';
       final keyTitle = '${artist.toLowerCase()}|${title.toLowerCase()}';
-      if ((rid.isNotEmpty && keys.contains('id:$rid')) ||
-          keys.contains(keyTitle)) {
+      final already = (rid.isNotEmpty && keys.contains('id:$rid')) ||
+          keys.contains(keyTitle);
+      if (already) {
         skipped++;
         continue;
       }
+      if (attemptedNew >= limit) {
+        remaining++;
+        continue;
+      }
+      attemptedNew++;
       try {
         final display = artist.isEmpty ? title : '$artist — $title';
         final meta = Map<String, dynamic>.from(row)
@@ -95,6 +103,7 @@ abstract final class DiscogsImportService {
       errors: errors,
       sourceTotal: rows.length,
       batchLimit: limit,
+      remaining: remaining,
     );
   }
 }

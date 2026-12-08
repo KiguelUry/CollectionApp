@@ -72,6 +72,7 @@ import '../utils/catalog_hit_metadata.dart';
 import '../widgets/catalog_search_sheet.dart';
 import '../widgets/bgg_category_import_prompt.dart';
 import '../widgets/collection_import_sheets.dart';
+import '../widgets/external_import_prompt.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
@@ -318,6 +319,31 @@ class _HomeScreenState extends State<HomeScreen>
       _itemsLoading = false;
     });
     _scheduleEnrich();
+    _maybePromptExternalImport();
+  }
+
+  void _maybePromptExternalImport() {
+    final cat = widget.category;
+    if (cat != CollectionCategory.movie &&
+        cat != CollectionCategory.media &&
+        cat != CollectionCategory.videogame &&
+        cat != CollectionCategory.book) {
+      return;
+    }
+    final scoped = _filterHubScope(_parseItems(_itemRows));
+    final hasOwned = scoped.any(
+      (item) => !item.isWishlist && isActiveCollectionItem(item),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ExternalImportPrompt.maybeShow(
+          context,
+          category: cat,
+          collectionIsEmpty: !hasOwned,
+        ),
+      );
+    });
   }
 
   String get _cacheScope => 'category:${widget.category.dbValue}';

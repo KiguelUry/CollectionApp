@@ -34,8 +34,8 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
     final file = await openFile(
       acceptedTypeGroups: [
         const XTypeGroup(
-          label: 'CSV Letterboxd',
-          extensions: ['csv'],
+          label: 'Export Letterboxd',
+          extensions: ['csv', 'zip'],
         ),
       ],
     );
@@ -46,7 +46,29 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
       _result = null;
     });
     try {
-      final raw = await file.readAsString();
+      final name = file.name.toLowerCase();
+      late final String raw;
+      if (name.endsWith('.zip')) {
+        final bytes = await file.readAsBytes();
+        final csv = LetterboxdImportService.extractCsvFromZip(
+          bytes,
+          wishlist: wishlist,
+        );
+        if (csv == null) {
+          setState(() {
+            _busy = false;
+            _status = wishlist
+                ? 'ZIP sans watchlist.csv. Vérifie l’export Letterboxd.'
+                : 'ZIP sans watched.csv / diary.csv. Vérifie l’export Letterboxd.';
+          });
+          return;
+        }
+        raw = csv;
+        setState(() => _status = 'ZIP OK — parsing CSV…');
+      } else {
+        raw = await file.readAsString();
+      }
+
       final rows = LetterboxdImportService.parseCsv(
         raw,
         asWishlist: wishlist,
@@ -55,8 +77,7 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
         setState(() {
           _busy = false;
           _status =
-              'Aucune ligne valide. Utilise diary.csv, watched.csv ou watchlist.csv '
-              '(extraits du ZIP d’export).';
+              'Aucune ligne valide. Attendu : watched.csv, diary.csv ou watchlist.csv.';
         });
         return;
       }
@@ -80,6 +101,7 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final canContinue = (_result?.remaining ?? 0) > 0;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -101,10 +123,10 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
             const SizedBox(height: 8),
             Text(
               'L’export n’existe pas dans l’app Letterboxd : ouvre letterboxd.com '
-              'sur un ordinateur (navigateur desktop), Settings → Data → '
-              'Export your data. Dézippe le fichier, puis choisis diary.csv / '
-              'watched.csv (collection) ou watchlist.csv (wishlist). '
-              'Matching via TMDB (max 80 films / passe — relance pour la suite).',
+              'sur un ordinateur, Settings → Data → Export your data. '
+              'Tu peux déposer le ZIP tel quel (ou un CSV). '
+              'Matching via TMDB — 80 nouveaux films max par passe ; '
+              'les déjà importés sont ignorés, donc relancer continue vraiment.',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.35,
@@ -124,13 +146,17 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
             FilledButton.icon(
               onPressed: _busy ? null : () => _pickAndImport(wishlist: false),
               icon: const Icon(Icons.movie_filter_rounded),
-              label: const Text('Importer watched / diary (collection)'),
+              label: Text(
+                canContinue && !(_result?.errors.isNotEmpty == true)
+                    ? 'Continuer / recharger ZIP (collection)'
+                    : 'Importer ZIP / CSV (collection)',
+              ),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy ? null : () => _pickAndImport(wishlist: true),
               icon: const Icon(Icons.favorite_outline_rounded),
-              label: const Text('Importer watchlist (wishlist)'),
+              label: const Text('Importer ZIP / CSV (wishlist)'),
             ),
             if (_busy) ...[
               const SizedBox(height: 16),

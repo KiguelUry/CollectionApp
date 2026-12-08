@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
@@ -27,6 +30,7 @@ class LetterboxdImportResult {
   final List<String> errors;
   final int? sourceTotal;
   final int? batchLimit;
+  final int? remaining;
 
   const LetterboxdImportResult({
     required this.imported,
@@ -35,24 +39,56 @@ class LetterboxdImportResult {
     this.errors = const [],
     this.sourceTotal,
     this.batchLimit,
+    this.remaining,
   });
 
   String get summary {
     var s =
         '$imported importés, $skipped déjà présents'
         '${failed > 0 ? ', $failed échecs' : ''}';
-    final total = sourceTotal;
-    final limit = batchLimit;
-    if (total != null && limit != null && total > limit) {
-      final left = total - limit;
-      s += ' (batch $limit / $total — relance pour ~$left restants)';
+    final left = remaining;
+    if (left != null && left > 0) {
+      s += ' — encore ~$left à importer, relance pour continuer';
+    } else if (sourceTotal != null && imported + skipped > 0) {
+      s += ' — fichier couvert';
     }
     return s;
   }
 }
 
-/// Import one-shot depuis un export Letterboxd (CSV diary / watched / watchlist).
+/// Import one-shot depuis un export Letterboxd (CSV ou ZIP).
 abstract final class LetterboxdImportService {
+  /// Extrait le CSV pertinent d’un ZIP Letterboxd (export Settings → Data).
+  static String? extractCsvFromZip(
+    List<int> bytes, {
+    required bool wishlist,
+  }) {
+    final archive = ZipDecoder().decodeBytes(bytes, verify: false);
+    final wanted = wishlist
+        ? const ['watchlist.csv']
+        : const ['watched.csv', 'diary.csv', 'ratings.csv'];
+
+    String? pick(String name) {
+      final lower = name.toLowerCase();
+      for (final f in archive.files) {
+        if (!f.isFile) continue;
+        final path = f.name.replaceAll('\\', '/');
+        final base = path.split('/').last.toLowerCase();
+        if (base == lower) {
+          final data = f.content as List<int>;
+          return utf8.decode(data, allowMalformed: true);
+        }
+      }
+      return null;
+    }
+
+    for (final name in wanted) {
+      final csv = pick(name);
+      if (csv != null && csv.trim().isNotEmpty) return csv;
+    }
+    return null;
+  }
+
   static List<LetterboxdImportRow> parseCsv(
     String raw, {
     bool asWishlist = false,
@@ -96,7 +132,7 @@ abstract final class LetterboxdImportService {
     return out;
   }
 
-  /// Importe jusqu’à [limit] lignes (TMDB match + insert).
+  /// Importe jusqu’à [limit] **nouveaux** films (les déjà présents ne consomment pas le quota).
   static Future<LetterboxdImportResult> importRows(
     List<LetterboxdImportRow> rows, {
     int limit = 80,
@@ -131,15 +167,22 @@ abstract final class LetterboxdImportService {
       if (lb != null && lb.isNotEmpty) existingKeys.add('uri:$lb');
     }
 
-    final batch = rows.take(limit);
-    for (final row in batch) {
+    var remaining = 0;
+    var attemptedNew = 0;
+    for (final row in rows) {
       final key = '${row.title.toLowerCase()}|${row.year ?? ''}';
-      if (existingKeys.contains(key) ||
+      final already = existingKeys.contains(key) ||
           (row.letterboxdUri != null &&
-              existingKeys.contains('uri:${row.letterboxdUri}'))) {
+              existingKeys.contains('uri:${row.letterboxdUri}'));
+      if (already) {
         skipped++;
         continue;
       }
+      if (attemptedNew >= limit) {
+        remaining++;
+        continue;
+      }
+      attemptedNew++;
       try {
         final hits = await MovieCatalogService.search(row.title);
         Map<String, String>? hit;
@@ -203,6 +246,7 @@ abstract final class LetterboxdImportService {
       errors: errors,
       sourceTotal: rows.length,
       batchLimit: limit,
+      remaining: remaining,
     );
   }
 

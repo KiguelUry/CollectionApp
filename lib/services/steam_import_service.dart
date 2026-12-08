@@ -134,17 +134,25 @@ abstract final class SteamImportService {
     var imported = 0;
     var skipped = 0;
     var failed = 0;
+    var remaining = 0;
+    var attemptedNew = 0;
     final errors = <String>[];
 
-    for (final g in games.take(limit)) {
+    for (final g in games) {
       final steamKey =
           g.appId != null && g.appId!.isNotEmpty ? 'steam:${g.appId}' : null;
       final titleKey = 't:${g.name.toLowerCase()}';
-      if ((steamKey != null && keys.contains(steamKey)) ||
-          keys.contains(titleKey)) {
+      final already = (steamKey != null && keys.contains(steamKey)) ||
+          keys.contains(titleKey);
+      if (already) {
         skipped++;
         continue;
       }
+      if (attemptedNew >= limit) {
+        remaining++;
+        continue;
+      }
+      attemptedNew++;
       try {
         var image = g.imageUrl;
         var title = g.name;
@@ -175,6 +183,7 @@ abstract final class SteamImportService {
           'metadata': meta,
         });
         if (steamKey != null) keys.add(steamKey);
+        if (appId != null && appId.isNotEmpty) keys.add('steam:$appId');
         keys.add(titleKey);
         imported++;
         await Future<void>.delayed(const Duration(milliseconds: 90));
@@ -192,6 +201,7 @@ abstract final class SteamImportService {
       errors: errors,
       sourceTotal: games.length,
       batchLimit: limit,
+      remaining: remaining,
     );
   }
 }

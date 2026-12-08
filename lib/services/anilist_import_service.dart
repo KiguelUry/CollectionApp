@@ -159,10 +159,17 @@ query ($userName: String) {
     var imported = 0;
     var skipped = 0;
     var failed = 0;
+    var remaining = 0;
+    var attemptedNew = 0;
     final errors = <String>[];
 
-    for (final e in entries.take(limit)) {
+    for (final e in entries) {
       try {
+        if (attemptedNew >= limit) {
+          // Ne pas spammer le réseau : on compte seulement le reste.
+          remaining++;
+          continue;
+        }
         final existing = await service.findSeriesByName(
           e.title,
           BookSubcategory.manga,
@@ -171,6 +178,7 @@ query ($userName: String) {
           skipped++;
           continue;
         }
+        attemptedNew++;
         final series = await service.findOrCreateSeries(
           name: e.title,
           subcategory: BookSubcategory.manga,
@@ -204,6 +212,7 @@ query ($userName: String) {
       errors: errors,
       sourceTotal: entries.length,
       batchLimit: limit,
+      remaining: remaining,
     );
   }
 }
