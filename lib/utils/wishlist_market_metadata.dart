@@ -269,6 +269,17 @@ String? priceSightingsSummary(Map<String, dynamic>? metadata) {
       '${formatEuroChip(cheapest.priceEur, compact: false)}';
 }
 
+/// Label court pour puce grille (collection ou wishlist).
+String? priceSightingsChipLabel(Map<String, dynamic>? metadata) {
+  final list = priceSightingsFromMetadata(metadata);
+  if (list.isEmpty) return null;
+  final lowest = lowestPriceSighting(list)!;
+  if (list.length == 1) {
+    return formatEuroChip(lowest.priceEur, compact: false);
+  }
+  return 'dès ${formatEuroChip(lowest.priceEur, compact: false)}';
+}
+
 List<PriceSighting> priceSightingsFromMetadata(Map<String, dynamic>? metadata) {
   final raw = metadata?[kPriceSightings];
   if (raw is! List) return const [];

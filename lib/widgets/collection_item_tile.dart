@@ -571,6 +571,8 @@ class CollectionItemTile extends StatelessWidget {
   }
 
   String get _valueChipLabel {
+    final seen = priceSightingsChipLabel(item.metadata);
+    if (seen != null) return seen;
     final avg = marketPriceAvgFromMetadata(item.metadata);
     if (avg != null && avg > 0) {
       return '~${formatEuroChip(avg, compact: false)}';

@@ -23,10 +23,12 @@ import 'friend_ratings_panel.dart';
 import 'item_condition_pill.dart';
 import 'item_copy_units_panel.dart';
 import 'households_sheet.dart';
+import 'detail_bento_tile.dart';
 import 'item_market_value_panel.dart';
 import 'favorite_heart_button.dart';
 import 'precision_star_rating_bar.dart';
 import 'temporary_loan_toggle.dart';
+import 'wishlist/wishlist_sightings_panel.dart';
 
 Future<void> showBoardgameTileRatingSheet(
   BuildContext context, {
@@ -863,6 +865,7 @@ class _BoardgameTileValueSheetState extends State<_BoardgameTileValueSheet> {
   late List<TextEditingController> _sourceCtrls;
   late List<bool> _expanded;
   Timer? _saveDebounce;
+  bool _sightingsOpen = true;
 
   bool get _multi => itemUsesCopyUnits(_item);
 
@@ -1046,11 +1049,31 @@ class _BoardgameTileValueSheetState extends State<_BoardgameTileValueSheet> {
                   for (var i = 0; i < _units.length; i++)
                     _copyValueRow(context, i),
                 const SizedBox(height: 10),
+                DetailBentoSubTile(
+                  icon: Icons.storefront_outlined,
+                  title: 'Vu à…',
+                  subtitle: priceSightingsSummary(_item.metadata) ??
+                      'Prix vu pour revente · + ajouter',
+                  accent: Colors.teal.shade600,
+                  selected: _sightingsOpen,
+                  onTap: () =>
+                      setState(() => _sightingsOpen = !_sightingsOpen),
+                ),
+                if (_sightingsOpen) ...[
+                  const SizedBox(height: 10),
+                  WishlistSightingsPanel(
+                    item: _item,
+                    readOnly: widget.readOnly,
+                    onItemUpdated: (next) => setState(() => _item = next),
+                  ),
+                ],
+                const SizedBox(height: 10),
                 ItemMarketValuePanel(
                   item: _item,
                   readOnly: widget.readOnly,
-                  onItemUpdated: (next) =>
-                      _item = _item.copyWith(metadata: next.metadata),
+                  onItemUpdated: (next) => setState(
+                    () => _item = _item.copyWith(metadata: next.metadata),
+                  ),
                 ),
               ],
             ),

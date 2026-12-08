@@ -1807,6 +1807,30 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                       _scheduleSave();
                                     },
                             ),
+                            if (!isWishlist) ...[
+                              const SizedBox(height: 12),
+                              DetailBentoSubTile(
+                                icon: Icons.storefront_outlined,
+                                title: 'Vu à…',
+                                subtitle: priceSightingsSummary(_item.metadata) ??
+                                    'Noter un prix vu pour revente · + ajouter',
+                                accent: Colors.teal.shade600,
+                                selected: _sightingsPanelOpen,
+                                onTap: () => setState(
+                                  () => _sightingsPanelOpen =
+                                      !_sightingsPanelOpen,
+                                ),
+                              ),
+                              if (_sightingsPanelOpen) ...[
+                                const SizedBox(height: 10),
+                                WishlistSightingsPanel(
+                                  item: _item,
+                                  readOnly: ro,
+                                  onItemUpdated: (next) =>
+                                      setState(() => _item = next),
+                                ),
+                              ],
+                            ],
                           ],
                         ),
                       ),
@@ -1894,6 +1918,26 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             estimatedValue: second ?? newMin,
             plays: parseBoardgamePlays(_item.metadata).length,
           ),
+        const SizedBox(height: 12),
+        DetailBentoSubTile(
+          icon: Icons.storefront_outlined,
+          title: 'Vu à…',
+          subtitle: priceSightingsSummary(_item.metadata) ??
+              'Noter un prix vu pour revente · + ajouter',
+          accent: Colors.teal.shade600,
+          selected: _sightingsPanelOpen,
+          onTap: () => setState(
+            () => _sightingsPanelOpen = !_sightingsPanelOpen,
+          ),
+        ),
+        if (_sightingsPanelOpen) ...[
+          const SizedBox(height: 10),
+          WishlistSightingsPanel(
+            item: _item,
+            readOnly: ro,
+            onItemUpdated: (next) => setState(() => _item = next),
+          ),
+        ],
         const SizedBox(height: 12),
         DetailBentoSubTile(
           icon: Icons.query_stats_rounded,
@@ -3050,8 +3094,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   String _valueConditionSubtitle({required bool isTech}) {
     final parts = <String>[];
+    final seen = priceSightingsSummary(_item.metadata);
+    if (seen != null) parts.add(seen);
     final price = _priceController.text.trim();
-    if (price.isNotEmpty) parts.add('$price €');
+    if (price.isNotEmpty) parts.add('Payé $price €');
     final cond = _condition?.label;
     if (cond != null && cond.isNotEmpty) parts.add(cond);
     if (isTech && _warrantyEnd != null) parts.add('Garantie');
