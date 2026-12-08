@@ -30,6 +30,18 @@ import 'cover_preview_sheet.dart';
 import 'wishlist_suggestions_banner.dart';
 import 'bulk_selection_actions_sheet.dart';
 
+class CategoryEmptyAction {
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const CategoryEmptyAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+}
+
 /// Onglet Collection ou Wishlist isolé (filtres locaux → moins de rebuilds).
 class CategoryCollectionTabPane extends StatefulWidget {
   final CollectionCategory category;
@@ -46,6 +58,8 @@ class CategoryCollectionTabPane extends StatefulWidget {
   final bool mediaGroupByArtist;
   final ValueChanged<bool> onMediaGroupByArtistChanged;
   final String emptyHint;
+  /// Actions optionnelles sous l’état vide (ex. import Letterboxd).
+  final List<CategoryEmptyAction> emptyActions;
   final bool showFocusFilter;
   final bool showLocationFilter;
   final bool showTagFilter;
@@ -81,6 +95,7 @@ class CategoryCollectionTabPane extends StatefulWidget {
     required this.mediaGroupByArtist,
     required this.onMediaGroupByArtistChanged,
     required this.emptyHint,
+    this.emptyActions = const [],
     required this.onReload,
     required this.onDeleteItem,
     this.showFocusFilter = true,
@@ -790,6 +805,23 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade600),
             ),
+            if (widget.emptyActions.isNotEmpty &&
+                !_filters.hasActiveFilters) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final action in widget.emptyActions)
+                    OutlinedButton.icon(
+                      onPressed: action.onPressed,
+                      icon: Icon(action.icon, size: 18),
+                      label: Text(action.label),
+                    ),
+                ],
+              ),
+            ],
             if (_filters.hasActiveFilters) ...[
               const SizedBox(height: 12),
               TextButton(

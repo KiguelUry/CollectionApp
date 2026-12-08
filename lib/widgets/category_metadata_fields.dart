@@ -409,20 +409,9 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
         TextField(
           controller: _barcodeController,
           decoration: const InputDecoration(
-            labelText: 'Code-barres / QR (manuel)',
-            hintText: 'Scan QR : bientôt disponible',
+            labelText: 'Code-barres (manuel)',
+            hintText: 'Saisie manuelle du code',
           ),
-        ),
-        TextButton.icon(
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Scan QR : prévu dans une prochaine version'),
-              ),
-            );
-          },
-          icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scanner un QR code'),
         ),
       ];
 

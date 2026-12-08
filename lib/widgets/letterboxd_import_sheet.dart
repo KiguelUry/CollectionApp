@@ -1,5 +1,6 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/letterboxd_import_service.dart';
 
@@ -23,6 +24,11 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
   bool _busy = false;
   String? _status;
   LetterboxdImportResult? _result;
+
+  Future<void> _openExportPage() async {
+    final uri = Uri.parse('https://letterboxd.com/settings/data/');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   Future<void> _pickAndImport({required bool wishlist}) async {
     final file = await openFile(
@@ -49,7 +55,8 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
         setState(() {
           _busy = false;
           _status =
-              'Aucune ligne valide. Utilise diary.csv, watched.csv ou watchlist.csv.';
+              'Aucune ligne valide. Utilise diary.csv, watched.csv ou watchlist.csv '
+              '(extraits du ZIP d’export).';
         });
         return;
       }
@@ -59,9 +66,7 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
       setState(() {
         _busy = false;
         _result = result;
-        _status =
-            'Terminé : ${result.imported} importés, ${result.skipped} déjà présents'
-            '${result.failed > 0 ? ', ${result.failed} échecs' : ''}.';
+        _status = 'Terminé : ${result.summary}.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -95,16 +100,27 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Sur Letterboxd : Settings → Import & Export → Export your data. '
-              'Ouvre le ZIP et choisis diary.csv / watched.csv (collection) '
-              'ou watchlist.csv (wishlist). Matching via TMDB (max 80 / passe).',
+              'L’export n’existe pas dans l’app Letterboxd : ouvre letterboxd.com '
+              'sur un ordinateur (navigateur desktop), Settings → Data → '
+              'Export your data. Dézippe le fichier, puis choisis diary.csv / '
+              'watched.csv (collection) ou watchlist.csv (wishlist). '
+              'Matching via TMDB (max 80 films / passe — relance pour la suite).',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.35,
                 color: scheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _busy ? null : _openExportPage,
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Ouvrir la page d’export Letterboxd'),
+              ),
+            ),
+            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _busy ? null : () => _pickAndImport(wishlist: false),
               icon: const Icon(Icons.movie_filter_rounded),

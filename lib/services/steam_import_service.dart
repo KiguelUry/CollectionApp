@@ -190,6 +190,8 @@ abstract final class SteamImportService {
       skipped: skipped,
       failed: failed,
       errors: errors,
+      sourceTotal: games.length,
+      batchLimit: limit,
     );
   }
 }

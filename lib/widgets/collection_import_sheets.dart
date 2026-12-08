@@ -16,12 +16,13 @@ Future<void> showDiscogsImportSheet(BuildContext context) {
       title: 'Import Discogs',
       hint: 'Pseudo Discogs',
       help:
-          'Importe ta collection Discogs (dossier All). Le token app doit être configuré ; la collection doit être publique ou être la tienne.',
+          'Importe ta collection Discogs (dossier All, max 120 / passe). '
+          'La collection doit être publique, ou être la tienne avec le compte lié à l’app.',
       actionLabel: 'Importer la collection',
       onImport: DiscogsImportService.importUsername,
       configured: DiscogsService.isConfigured,
       missingConfig:
-          'DISCOGS_TOKEN manquant dans .env / secrets GitHub.',
+          'Import Discogs indisponible pour le moment (service non configuré).',
     ),
   );
 }
@@ -44,7 +45,8 @@ Future<void> showAnilistImportSheet(BuildContext context) {
       title: 'Import AniList (manga)',
       hint: 'Pseudo AniList',
       help:
-          'Importe tes listes manga AniList (hors listes custom). Crée les séries Collectingo (max 60 / passe).',
+          'Importe tes listes manga AniList (hors listes custom). '
+          'Crée les séries Collectingo (max 60 / passe — relance pour la suite).',
       actionLabel: 'Importer les mangas',
       onImport: (user) async {
         final entries = await AnilistImportService.fetchUserMangaList(user);
@@ -258,6 +260,14 @@ class _SteamImportSheetState extends State<_SteamImportSheet> {
     try {
       final raw = await file.readAsString();
       final games = SteamImportService.parseCsv(raw);
+      if (games.isEmpty) {
+        setState(() {
+          _busy = false;
+          _status =
+              'CSV vide. Attendu : colonnes Name (ou Title) et éventuellement AppID.';
+        });
+        return;
+      }
       final result = await SteamImportService.importGames(games);
       if (!mounted) return;
       setState(() {
@@ -297,8 +307,9 @@ class _SteamImportSheetState extends State<_SteamImportSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Profil Steam public (pseudo vanity ou SteamID64), '
-              'ou CSV avec colonnes Name / AppID.',
+              'Profil Steam public (Privacy → Game details = Public). '
+              'Pseudo vanity ou SteamID64. Sinon CSV avec colonnes Name / AppID '
+              '(max 100 / passe — relance pour la suite).',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.35,

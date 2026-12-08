@@ -202,6 +202,8 @@ query ($userName: String) {
       skipped: skipped,
       failed: failed,
       errors: errors,
+      sourceTotal: entries.length,
+      batchLimit: limit,
     );
   }
 }

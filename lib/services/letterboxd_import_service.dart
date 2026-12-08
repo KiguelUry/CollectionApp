@@ -25,13 +25,30 @@ class LetterboxdImportResult {
   final int skipped;
   final int failed;
   final List<String> errors;
+  final int? sourceTotal;
+  final int? batchLimit;
 
   const LetterboxdImportResult({
     required this.imported,
     required this.skipped,
     required this.failed,
     this.errors = const [],
+    this.sourceTotal,
+    this.batchLimit,
   });
+
+  String get summary {
+    var s =
+        '$imported importés, $skipped déjà présents'
+        '${failed > 0 ? ', $failed échecs' : ''}';
+    final total = sourceTotal;
+    final limit = batchLimit;
+    if (total != null && limit != null && total > limit) {
+      final left = total - limit;
+      s += ' (batch $limit / $total — relance pour ~$left restants)';
+    }
+    return s;
+  }
 }
 
 /// Import one-shot depuis un export Letterboxd (CSV diary / watched / watchlist).
@@ -184,6 +201,8 @@ abstract final class LetterboxdImportService {
       skipped: skipped,
       failed: failed,
       errors: errors,
+      sourceTotal: rows.length,
+      batchLimit: limit,
     );
   }
 

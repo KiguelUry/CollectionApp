@@ -81,7 +81,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           content: const Text(
-            'Astuce : « Toutes mes cartes » pour ta collection, ou parcours les séries par univers.',
+            'Astuce : tu arrives déjà dans ta collection. « Découvrir » pour le hub et les séries par univers.',
           ),
           duration: const Duration(seconds: 5),
         ),

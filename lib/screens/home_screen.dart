@@ -1719,6 +1719,11 @@ class _HomeScreenState extends State<HomeScreen>
             MaterialPageRoute(builder: (_) => const WatchCollectionScreen()),
           ),
         ),
+        CategoryQuickAction(
+          label: 'Chercher',
+          icon: Icons.search_rounded,
+          onTap: _showWatchAddChooser,
+        ),
       ],
       CollectionCategory.tech => [
         CategoryQuickAction(
@@ -1729,8 +1734,67 @@ class _HomeScreenState extends State<HomeScreen>
             MaterialPageRoute(builder: (_) => const TechCollectionScreen()),
           ),
         ),
+        CategoryQuickAction(
+          label: 'Ajouter',
+          icon: Icons.add_rounded,
+          onTap: _showManualAddFlow,
+        ),
       ],
       _ => const <CategoryQuickAction>[],
+    };
+  }
+
+  List<CategoryEmptyAction> _emptyImportActions() {
+    return switch (widget.category) {
+      CollectionCategory.movie => [
+        CategoryEmptyAction(
+          label: 'Import Letterboxd',
+          icon: Icons.upload_file_rounded,
+          onPressed: () => showLetterboxdImportSheet(context),
+        ),
+        CategoryEmptyAction(
+          label: 'Chercher un film',
+          icon: Icons.search_rounded,
+          onPressed: _showMovieAddChooser,
+        ),
+      ],
+      CollectionCategory.media => [
+        CategoryEmptyAction(
+          label: 'Import Discogs',
+          icon: Icons.download_rounded,
+          onPressed: () => showDiscogsImportSheet(context),
+        ),
+        CategoryEmptyAction(
+          label: 'Chercher / scanner',
+          icon: Icons.album_rounded,
+          onPressed: _showMediaAddChooser,
+        ),
+      ],
+      CollectionCategory.videogame => [
+        CategoryEmptyAction(
+          label: 'Import Steam',
+          icon: Icons.download_rounded,
+          onPressed: () => showSteamImportSheet(context),
+        ),
+        CategoryEmptyAction(
+          label: 'Chercher un jeu',
+          icon: Icons.search_rounded,
+          onPressed: _showVideogameAddChooser,
+        ),
+      ],
+      CollectionCategory.book => [
+        CategoryEmptyAction(
+          label: 'Import AniList',
+          icon: Icons.download_rounded,
+          onPressed: () => showAnilistImportSheet(context),
+        ),
+        CategoryEmptyAction(
+          label: 'Rechercher',
+          icon: Icons.menu_book_rounded,
+          onPressed: _showBookSearchDialog,
+        ),
+      ],
+      _ => const <CategoryEmptyAction>[],
     };
   }
 
@@ -1805,6 +1869,7 @@ class _HomeScreenState extends State<HomeScreen>
           onMediaGroupByArtistChanged: (v) =>
               setState(() => _mediaGroupByArtist = v),
           emptyHint: 'Ta collection est vide ici.',
+          emptyActions: _emptyImportActions(),
           showFocusFilter: true,
           showLocationFilter: widget.category != CollectionCategory.boardgame,
           showTagFilter: widget.category != CollectionCategory.boardgame,
@@ -1845,6 +1910,7 @@ class _HomeScreenState extends State<HomeScreen>
           onMediaGroupByArtistChanged: (v) =>
               setState(() => _mediaGroupByArtist = v),
           emptyHint: 'Rien en wishlist pour cette catégorie.',
+          emptyActions: _emptyImportActions(),
           showFocusFilter: true,
           showLocationFilter: widget.category != CollectionCategory.boardgame,
           showTagFilter: widget.category != CollectionCategory.boardgame,

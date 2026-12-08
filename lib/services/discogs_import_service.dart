@@ -93,6 +93,8 @@ abstract final class DiscogsImportService {
       skipped: skipped,
       failed: failed,
       errors: errors,
+      sourceTotal: rows.length,
+      batchLimit: limit,
     );
   }
 }
