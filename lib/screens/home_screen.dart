@@ -62,6 +62,7 @@ import '../services/lego_catalog_service.dart';
 import '../services/movie_catalog_service.dart';
 import '../services/tmdb_service.dart';
 import '../services/videogame_catalog_service.dart';
+import '../services/wishlist_suggestion_service.dart';
 import 'boardgame/boardgame_discover_screen.dart';
 import '../widgets/watch_quick_search_sheet.dart';
 import '../services/collection_local_cache.dart';
@@ -1937,13 +1938,16 @@ class _HomeScreenState extends State<HomeScreen>
           mediaGroupByArtist: _mediaGroupByArtist,
           onMediaGroupByArtistChanged: (v) =>
               setState(() => _mediaGroupByArtist = v),
-          emptyHint: 'Rien en wishlist pour cette catégorie.',
+          emptyHint:
+              'Rien en wishlist pour cette catégorie. '
+              'Ajoute une idée ci-dessous, ou cherche un titre.',
           emptyActions: _emptyImportActions(),
           showFocusFilter: true,
           showLocationFilter: widget.category != CollectionCategory.boardgame,
           showTagFilter: widget.category != CollectionCategory.boardgame,
-          showWishlistSuggestions:
-              widget.category == CollectionCategory.boardgame,
+          showWishlistSuggestions: WishlistSuggestionService.supports(
+            widget.category,
+          ),
           enableBulkSelection: true,
           defaultWishlistMineFilter: true,
           currentUserId: _userId,

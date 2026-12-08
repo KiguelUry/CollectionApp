@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
+import '../models/collection_item.dart';
+import '../services/collection_refresh.dart';
 import '../services/wishlist_suggestion_service.dart';
+import '../utils/whereabouts_persistence.dart';
 import 'bgg_network_image.dart';
 
-/// Bandeau « Tu pourrais ajouter… » (jeux de société, wishlist).
+/// Bandeau « Tu pourrais ajouter… » sur l’onglet wishlist.
 class WishlistSuggestionsBanner extends StatefulWidget {
   final CollectionCategory category;
 
@@ -20,6 +24,7 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
   List<WishlistSuggestion> _suggestions = [];
   bool _loading = true;
   bool _expanded = true;
+  final Set<String> _adding = {};
 
   @override
   void initState() {
@@ -27,13 +32,23 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant WishlistSuggestionsBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.category != widget.category) {
+      _loading = true;
+      _suggestions = [];
+      _load();
+    }
+  }
+
   Future<void> _load() async {
-    if (widget.category != CollectionCategory.boardgame) {
+    if (!WishlistSuggestionService.supports(widget.category)) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final list = await _service.fetchBoardgameSuggestions();
+      final list = await _service.fetchSuggestions(widget.category);
       if (mounted) setState(() => _suggestions = list);
     } catch (_) {
     } finally {
@@ -41,9 +56,76 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
     }
   }
 
+  String get _subtitle {
+    return switch (widget.category) {
+      CollectionCategory.boardgame =>
+        'D’après les jeux bien notés de tes amis (genres BGG)',
+      CollectionCategory.movie =>
+        'Films bien notés chez tes amis, ou tendances TMDB',
+      CollectionCategory.media =>
+        'Albums appréciés par tes amis, ou populaires Discogs',
+      CollectionCategory.videogame =>
+        'Jeux bien notés chez tes amis, ou populaires RAWG',
+      CollectionCategory.book =>
+        'Lectures bien notées chez tes amis, ou mangas tendance',
+      _ => 'Idées à choper',
+    };
+  }
+
+  Future<void> _addToWishlist(WishlistSuggestion s) async {
+    final key = s.title.toLowerCase();
+    if (_adding.contains(key)) return;
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+
+    setState(() => _adding.add(key));
+    try {
+      final meta = Map<String, dynamic>.from(s.metadata);
+      if (s.bggId != null && s.bggId!.isNotEmpty) {
+        meta['bgg_id'] = s.bggId;
+      }
+      meta['wishlist_suggestion'] = true;
+
+      final draft = CollectionItem(
+        id: '',
+        title: s.title,
+        category: s.category,
+        imageUrl: s.imageUrl,
+        isWishlist: true,
+        quantity: 0,
+        metadata: meta,
+        locationUserId: userId,
+        addedBy: userId,
+      );
+      await Supabase.instance.client.from('collection_items').insert(
+            buildCollectionItemInsertPayload(
+              item: draft,
+              addedBy: userId,
+              isWishlist: true,
+              defaultUserId: userId,
+            ),
+          );
+      CollectionRefresh.instance.bump();
+      if (!mounted) return;
+      setState(() {
+        _suggestions = _suggestions.where((x) => x.title != s.title).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('« ${s.title} » ajouté à la wishlist')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Impossible d’ajouter : $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _adding.remove(key));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (widget.category != CollectionCategory.boardgame) {
+    if (!WishlistSuggestionService.supports(widget.category)) {
       return const SizedBox.shrink();
     }
     if (_loading) return const SizedBox.shrink();
@@ -65,9 +147,9 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
                 'Tu pourrais ajouter…',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: const Text(
-                'D\'après les jeux bien notés de tes amis (genres BGG)',
-                style: TextStyle(fontSize: 12),
+              subtitle: Text(
+                _subtitle,
+                style: const TextStyle(fontSize: 12),
               ),
               trailing: IconButton(
                 icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
@@ -76,26 +158,45 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
             ),
             if (_expanded)
               ..._suggestions.map(
-                (s) => ListTile(
-                  dense: true,
-                  leading: s.imageUrl != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: BggNetworkImage(url: s.imageUrl!),
+                (s) {
+                  final busy = _adding.contains(s.title.toLowerCase());
+                  return ListTile(
+                    dense: true,
+                    leading: s.imageUrl != null
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: BggNetworkImage(url: s.imageUrl!),
+                            ),
+                          )
+                        : Icon(widget.category.icon),
+                    title: Text(
+                      s.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      s.reason,
+                      style: const TextStyle(fontSize: 11),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: busy
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : IconButton(
+                            tooltip: 'Ajouter à la wishlist',
+                            icon: const Icon(Icons.favorite_border),
+                            onPressed: () => _addToWishlist(s),
                           ),
-                        )
-                      : const Icon(Icons.extension),
-                  title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    s.reason,
-                    style: const TextStyle(fontSize: 11),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                    onTap: busy ? null : () => _addToWishlist(s),
+                  );
+                },
               ),
           ],
         ),
