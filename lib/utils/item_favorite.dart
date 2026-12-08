@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_item.dart';
 import '../services/collection_refresh.dart';
 import '../services/favorite_service.dart';
+import '../services/inventory_service.dart';
 
 /// Bascule le favori / priorité **personnel** (`user_item_favorites`).
 ///
@@ -34,10 +35,17 @@ Future<CollectionItem> toggleItemFavorite(CollectionItem item) async {
     if (res == null) {
       throw StateError('Impossible de mettre à jour le favori');
     }
-    CollectionRefresh.instance.bump();
+    InventoryService.patchRow(item.id, (row) {
+      row['metadata'] = updated.metadata;
+    });
+    CollectionRefresh.instance.touch();
     return updated;
   }
 
-  CollectionRefresh.instance.bump();
-  return item.withFavorite(next);
+  final updated = item.withFavorite(next);
+  InventoryService.patchRow(item.id, (row) {
+    row['metadata'] = updated.metadata;
+  });
+  CollectionRefresh.instance.touch();
+  return updated;
 }

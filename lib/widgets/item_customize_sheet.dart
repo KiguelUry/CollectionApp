@@ -249,7 +249,7 @@ class _ItemCustomizeSheetState extends State<_ItemCustomizeSheet> {
         row['image_url'] = next.imageUrl;
         row['metadata'] = next.metadata;
       });
-      CollectionRefresh.instance.bump();
+      CollectionRefresh.instance.touch();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

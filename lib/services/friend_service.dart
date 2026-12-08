@@ -4,8 +4,8 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_filters.dart';
 import '../utils/friend_item_overlap.dart';
-import '../utils/supabase_embeds.dart';
 import '../utils/search_relevance.dart';
+import 'inventory_service.dart';
 import 'supabase_read_cache.dart';
 
 class FriendService {
@@ -360,7 +360,7 @@ class FriendService {
 
     final row = await _client
         .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
+        .select(InventoryService.hubSelect)
         .eq('id', itemId)
         .maybeSingle();
     if (row == null) return null;
@@ -391,7 +391,7 @@ class FriendService {
 
     final rows = await _client
         .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
+        .select(InventoryService.hubSelect)
         .eq('added_by', friendProfileId)
         .eq('category', category.dbValue)
         .eq('is_wishlist', false)
@@ -460,7 +460,7 @@ class FriendService {
 
     final rows = await _client
         .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
+        .select(InventoryService.hubSelect)
         .eq('added_by', friendProfileId)
         .eq('is_wishlist', false)
         .order('title');
@@ -482,7 +482,7 @@ class FriendService {
 
     final rows = await _client
         .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
+        .select(InventoryService.hubSelect)
         .inFilter('group_id', ids)
         .eq('added_by', friendProfileId)
         .eq('is_wishlist', false);
@@ -610,7 +610,7 @@ class FriendService {
     final common = await commonGroupIds(friendProfileId);
     final rows = await _client
         .from('collection_items')
-        .select(SupabaseEmbeds.collectionItem)
+        .select(InventoryService.hubSelect)
         .eq('added_by', friendProfileId)
         .eq('is_wishlist', true)
         .order('title');

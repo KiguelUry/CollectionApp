@@ -10,21 +10,37 @@ class FavoriteService {
   SupabaseClient get _client => Supabase.instance.client;
   String? get _uid => _client.auth.currentUser?.id;
 
+  Set<String>? _cachedIds;
+  String? _cachedForUser;
+
+  void invalidateCache() {
+    _cachedIds = null;
+    _cachedForUser = null;
+  }
+
   /// IDs favoris de l'utilisateur connecté.
-  Future<Set<String>> fetchFavoriteIds() async {
+  Future<Set<String>> fetchFavoriteIds({bool force = false}) async {
     final uid = _uid;
     if (uid == null) return {};
+    if (!force && _cachedIds != null && _cachedForUser == uid) {
+      return _cachedIds!;
+    }
     try {
       final rows = await _client
           .from('user_item_favorites')
           .select('item_id')
           .eq('user_id', uid);
-      return {
+      final ids = {
         for (final r in rows as List)
           if ((r as Map)['item_id'] != null) r['item_id'].toString(),
       };
+      _cachedIds = ids;
+      _cachedForUser = uid;
+      return ids;
     } catch (_) {
       // Table absente tant que le SQL n'est pas joué.
+      _cachedIds = {};
+      _cachedForUser = uid;
       return {};
     }
   }
@@ -55,12 +71,18 @@ class FavoriteService {
         'user_id': uid,
         'item_id': itemId,
       });
+      final ids = _cachedIds ?? <String>{};
+      ids.add(itemId);
+      _cachedIds = ids;
+      _cachedForUser = uid;
     } else {
       await _client
           .from('user_item_favorites')
           .delete()
           .eq('user_id', uid)
           .eq('item_id', itemId);
+      _cachedIds?.remove(itemId);
+      _cachedForUser = uid;
     }
   }
 }

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/collection_item.dart';
 import '../../services/boardgame_market_service.dart';
 import '../../services/collection_refresh.dart';
+import '../../services/inventory_service.dart';
 import '../../utils/picked_image_bytes.dart';
 import '../../utils/wishlist_market_metadata.dart';
 
@@ -81,7 +82,8 @@ class _WishlistPriceSheetState extends State<_WishlistPriceSheet> {
     await Supabase.instance.client.from('collection_items').update({
       'metadata': meta,
     }).eq('id', _item.id);
-    CollectionRefresh.instance.bump();
+    InventoryService.patchRow(_item.id, (row) => row['metadata'] = meta);
+    CollectionRefresh.instance.touch();
   }
 
   Future<void> _addSighting() async {

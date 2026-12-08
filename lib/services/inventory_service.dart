@@ -54,6 +54,10 @@ class InventoryService {
   static void patchRow(String id, void Function(Map<String, dynamic> row) edit) {
     final rows = _rawCache;
     if (rows == null) return;
+    final favoriteIds = {
+      for (final item in _cache ?? const <CollectionItem>[])
+        if (item.isFavorite) item.id,
+    };
     for (final row in rows) {
       if (row['id']?.toString() == id) {
         edit(row);
@@ -62,7 +66,10 @@ class InventoryService {
     }
     _cache = [
       for (final row in rows)
-        CollectionItem.fromJson(Map<String, dynamic>.from(row)),
+        () {
+          final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
+          return favoriteIds.contains(item.id) ? item.withFavorite(true) : item;
+        }(),
     ];
   }
 

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/collection_item.dart';
 import '../../services/collection_refresh.dart';
+import '../../services/inventory_service.dart';
 import '../../utils/picked_image_bytes.dart';
 import '../../utils/wishlist_market_metadata.dart';
 
@@ -47,7 +48,8 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
     await Supabase.instance.client.from('collection_items').update({
       'metadata': meta,
     }).eq('id', _item.id);
-    CollectionRefresh.instance.bump();
+    InventoryService.patchRow(_item.id, (row) => row['metadata'] = meta);
+    CollectionRefresh.instance.touch();
     final next = _item.copyWith(metadata: meta);
     setState(() => _item = next);
     widget.onItemUpdated?.call(next);

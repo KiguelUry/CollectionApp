@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_item.dart';
 import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import 'transaction_history.dart';
 
 /// Met à jour la quantité possédée (0 autorisé).
@@ -10,15 +11,20 @@ Future<void> persistOwnedQuantity({
   required int quantity,
   Map<String, dynamic>? metadata,
 }) async {
+  final qty = quantity.clamp(0, 9999);
   final payload = <String, dynamic>{
-    'quantity': quantity.clamp(0, 9999),
+    'quantity': qty,
     if (metadata != null) 'metadata': metadata,
   };
   await Supabase.instance.client
       .from('collection_items')
       .update(payload)
       .eq('id', itemId);
-  CollectionRefresh.instance.bump();
+  InventoryService.patchRow(itemId, (row) {
+    row['quantity'] = qty;
+    if (metadata != null) row['metadata'] = metadata;
+  });
+  CollectionRefresh.instance.touch();
 }
 
 /// Enregistre une vente : historique + quantité -1.
@@ -42,7 +48,15 @@ Future<int> recordSale({
     if (nextQty == 0) 'is_for_sale': false,
     if (nextQty == 0) 'is_sold': false,
   }).eq('id', item.id);
-  CollectionRefresh.instance.bump();
+  InventoryService.patchRow(item.id, (row) {
+    row['quantity'] = nextQty;
+    row['metadata'] = meta;
+    if (nextQty == 0) {
+      row['is_for_sale'] = false;
+      row['is_sold'] = false;
+    }
+  });
+  CollectionRefresh.instance.touch();
   return nextQty;
 }
 
@@ -66,6 +80,11 @@ Future<int> recordTrade({
     'metadata': meta,
     if (nextQty == 0) 'is_for_sale': false,
   }).eq('id', item.id);
-  CollectionRefresh.instance.bump();
+  InventoryService.patchRow(item.id, (row) {
+    row['quantity'] = nextQty;
+    row['metadata'] = meta;
+    if (nextQty == 0) row['is_for_sale'] = false;
+  });
+  CollectionRefresh.instance.touch();
   return nextQty;
 }

@@ -8,6 +8,7 @@ import '../utils/collection_grid_layout.dart';
 import '../utils/collection_item_filters.dart';
 import '../services/collection_refresh.dart';
 import '../services/group_service.dart';
+import '../services/inventory_service.dart';
 import '../services/item_group_service.dart';
 import '../models/collection_list_filters.dart';
 import '../models/collection_view_mode.dart';
@@ -74,19 +75,23 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     final gen = ++_loadGen;
     try {
       final ids = await _itemGroupService.fetchItemIdsForGroup(_group.id);
-      final legacy = await Supabase.instance.client
-          .from('collection_items')
-          .select()
-          .eq('group_id', _group.id);
-      final legacyRows = List<Map<String, dynamic>>.from(legacy as List);
-      final byId = {
-        for (final r in legacyRows) r['id'] as String: r,
-      };
-      final missing = ids.where((id) => !byId.containsKey(id)).toList();
+      final idSet = ids.toSet();
+      // Réutilise le cache inventaire (évite 2× SELECT * par ouverture).
+      final all = await InventoryService().fetchRows();
+      final byId = <String, Map<String, dynamic>>{};
+      for (final row in all) {
+        final id = row['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final inLegacyGroup = row['group_id']?.toString() == _group.id;
+        if (inLegacyGroup || idSet.contains(id)) {
+          byId[id] = row;
+        }
+      }
+      final missing = idSet.where((id) => !byId.containsKey(id)).toList();
       if (missing.isNotEmpty) {
         final extra = await Supabase.instance.client
             .from('collection_items')
-            .select()
+            .select(InventoryService.hubSelect)
             .inFilter('id', missing);
         for (final r in List<Map<String, dynamic>>.from(extra as List)) {
           byId[r['id'] as String] = r;

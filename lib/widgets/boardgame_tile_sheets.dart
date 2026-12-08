@@ -9,6 +9,7 @@ import '../models/collection_item.dart';
 import '../models/item_condition.dart';
 import '../services/collection_change_history_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import '../services/item_group_service.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/item_copy_units.dart';
@@ -159,7 +160,11 @@ class _BoardgameTileRatingSheetState extends State<_BoardgameTileRatingSheet> {
         'rating': clamped,
         'metadata': meta,
       }).eq('id', widget.item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(widget.item.id, (row) {
+        row['rating'] = clamped;
+        row['metadata'] = meta;
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -408,7 +413,11 @@ class _BoardgameTileLocationSheetState
     });
     try {
       await _groupService.syncItemGroupsWithItem(_item, next.toList());
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(_item.id, (row) {
+        row['metadata'] = _item.metadata;
+        row['group_id'] = next.isEmpty ? null : next.first;
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         setState(() => _groupSel = previous);
@@ -432,7 +441,12 @@ class _BoardgameTileLocationSheetState
         'location_user_id': _item.locationUserId,
         'metadata': _item.metadata,
       }).eq('id', _item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(_item.id, (row) {
+        row['group_id'] = ids.isEmpty ? null : ids.first;
+        row['location_user_id'] = _item.locationUserId;
+        row['metadata'] = _item.metadata;
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -527,12 +541,18 @@ class _BoardgameTileLocationSheetState
       );
       meta = finalizeMetadataPayload(_item, meta);
 
+      final loanFields = loanDbFields(_item);
       await Supabase.instance.client.from('collection_items').update({
         'location_user_id': whereabouts['location_user_id'],
         'metadata': meta,
-        ...loanDbFields(_item),
+        ...loanFields,
       }).eq('id', _item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(_item.id, (row) {
+        row['location_user_id'] = whereabouts['location_user_id'];
+        row['metadata'] = meta;
+        loanFields.forEach((k, v) => row[k] = v);
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -960,7 +980,10 @@ class _BoardgameTileValueSheetState extends State<_BoardgameTileValueSheet> {
           .from('collection_items')
           .update(patch)
           .eq('id', _item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(_item.id, (row) {
+        patch.forEach((k, v) => row[k] = v);
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

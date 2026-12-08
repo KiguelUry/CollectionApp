@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/collection_item.dart';
 import '../services/boardgame_market_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/wishlist_market_metadata.dart';
 
@@ -88,7 +89,8 @@ class _ItemMarketValuePanelState extends State<ItemMarketValuePanel> {
           .from('collection_items')
           .update({'metadata': meta})
           .eq('id', _item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(_item.id, (row) => row['metadata'] = meta);
+      CollectionRefresh.instance.touch();
       if (!mounted) return;
       setState(() => _item = _item.copyWith(metadata: meta));
       widget.onItemUpdated?.call(_item);

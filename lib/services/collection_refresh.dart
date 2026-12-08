@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'book_series_service.dart';
 import 'books_collection_cache.dart';
+import 'favorite_service.dart';
 import 'inventory_service.dart';
 import 'supabase_read_cache.dart';
 
@@ -15,6 +16,7 @@ class CollectionRefresh extends ChangeNotifier {
 
   void bump() {
     InventoryService.invalidateCache();
+    FavoriteService.instance.invalidateCache();
     BookSeriesService.invalidateSeriesCache();
     BookSeriesService.invalidateVolumeCache();
     BooksCollectionCache.instance.markStale();

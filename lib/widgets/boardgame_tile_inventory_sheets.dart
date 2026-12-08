@@ -9,6 +9,7 @@ import '../services/boardgame_expansion_service.dart';
 import '../services/bgg_catalog_cache.dart';
 import '../services/bgg_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import '../services/item_group_service.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/boardgame_expansions.dart';
@@ -213,7 +214,6 @@ class _BoardgameTileQuantitySheetState
           metadata: synced.metadata,
         );
       }
-      CollectionRefresh.instance.bump();
     } catch (_) {
       if (mounted) {
         setState(() => _ownedQuantity = prev);
@@ -237,12 +237,18 @@ class _BoardgameTileQuantitySheetState
         widget.item.metadata,
         next == ItemListingIntent.wantsTrade,
       );
+      final forSale = next == ItemListingIntent.forSale;
       await Supabase.instance.client.from('collection_items').update({
-        'is_for_sale': next == ItemListingIntent.forSale,
+        'is_for_sale': forSale,
         'is_sold': false,
         'metadata': meta,
       }).eq('id', widget.item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(widget.item.id, (row) {
+        row['is_for_sale'] = forSale;
+        row['is_sold'] = false;
+        row['metadata'] = meta;
+      });
+      CollectionRefresh.instance.touch();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -936,7 +942,8 @@ class _BoardgameTileExpansionSheetState
           .from('collection_items')
           .update({'metadata': meta})
           .eq('id', widget.item.id);
-      CollectionRefresh.instance.bump();
+      InventoryService.patchRow(widget.item.id, (row) => row['metadata'] = meta);
+      CollectionRefresh.instance.touch();
       if (mounted) setState(() => _owned = synced.toSet());
     } catch (e) {
       if (mounted) {

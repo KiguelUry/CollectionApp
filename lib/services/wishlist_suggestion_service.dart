@@ -2,9 +2,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../utils/boardgame_genres.dart';
-import '../utils/collection_item_filters.dart';
 import 'anilist_manga_service.dart';
 import 'friend_service.dart';
+import 'inventory_service.dart';
 import 'media_catalog_service.dart';
 import 'movie_catalog_service.dart';
 import 'rawg_service.dart';
@@ -80,53 +80,72 @@ class WishlistSuggestionService {
     final friendIds = await _friends.listFriendProfileIds();
     if (friendIds.isEmpty) return [];
 
-    final myRows = await _client
-        .from('collection_items')
-        .select('title, is_wishlist, metadata')
-        .eq('category', category.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
-
+    // Inventaire local (cache) plutôt qu’un SELECT dédié.
     final ownedTitles = <String>{};
-    for (final row in myRows as List) {
-      final t = (row['title'] as String?)?.trim().toLowerCase();
-      if (t != null && t.isNotEmpty) ownedTitles.add(t);
+    try {
+      for (final item in await InventoryService().fetchOwnedItems()) {
+        if (item.category != category) continue;
+        final t = item.title.trim().toLowerCase();
+        if (t.isNotEmpty) ownedTitles.add(t);
+      }
+    } catch (_) {}
+
+    final viewable = <String>[];
+    for (final friendId in friendIds) {
+      try {
+        if (await _friends.canViewFriendCollection(friendId)) {
+          viewable.add(friendId);
+        }
+      } catch (_) {}
+    }
+    if (viewable.isEmpty) return [];
+
+    // 1 requête légère pour tous les amis visibles (plus N× SELECT *).
+    List rows;
+    try {
+      rows = await _client
+          .from('collection_items')
+          .select('title, image_url, rating, metadata, category, added_by')
+          .eq('category', category.dbValue)
+          .eq('is_wishlist', false)
+          .inFilter('added_by', viewable)
+          .gte('rating', minRating)
+          .order('rating', ascending: false)
+          .limit(80) as List;
+    } catch (_) {
+      return [];
     }
 
     final genreScores = <String, int>{};
     final candidates = <Map<String, dynamic>>[];
 
-    for (final friendId in friendIds) {
-      try {
-        if (!await _friends.canViewFriendCollection(friendId)) continue;
-        final rows = await _friends.fetchFriendCollectionItems(friendId);
-        for (final item in rows) {
-          if (item.category != category) continue;
-          if (item.isWishlist || !isActiveCollectionItem(item)) continue;
-          if ((item.rating ?? 0) < minRating) continue;
+    for (final raw in rows) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      final title = (map['title'] as String?)?.trim() ?? '';
+      if (title.isEmpty) continue;
+      final key = title.toLowerCase();
+      if (ownedTitles.contains(key)) continue;
 
-          if (preferGenres && category == CollectionCategory.boardgame) {
-            final genres = boardgameGenresFromMetadata(item.metadata);
-            for (final g in genres) {
-              genreScores[g] = (genreScores[g] ?? 0) + 1;
-            }
-          }
-
-          final key = item.title.trim().toLowerCase();
-          if (ownedTitles.contains(key)) continue;
-
-          candidates.add({
-            'title': item.title,
-            'image_url': item.imageUrl,
-            'rating': item.rating,
-            'metadata': item.metadata,
-            'genres': preferGenres
-                ? boardgameGenresFromMetadata(item.metadata)
-                : const <String>[],
-          });
+      final rating = (map['rating'] as num?)?.toDouble() ?? 0;
+      final meta = map['metadata'] is Map
+          ? Map<String, dynamic>.from(map['metadata'] as Map)
+          : <String, dynamic>{};
+      final genres = preferGenres && category == CollectionCategory.boardgame
+          ? boardgameGenresFromMetadata(meta)
+          : const <String>[];
+      if (preferGenres) {
+        for (final g in genres) {
+          genreScores[g] = (genreScores[g] ?? 0) + 1;
         }
-      } catch (_) {
-        continue;
       }
+
+      candidates.add({
+        'title': title,
+        'image_url': map['image_url'] as String?,
+        'rating': rating,
+        'metadata': meta,
+        'genres': genres,
+      });
     }
 
     if (candidates.isEmpty) return [];
@@ -190,16 +209,14 @@ class WishlistSuggestionService {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return [];
 
-    final myRows = await _client
-        .from('collection_items')
-        .select('title')
-        .eq('category', category.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
-    final owned = <String>{
-      for (final row in myRows as List)
-        if ((row['title'] as String?)?.trim().isNotEmpty == true)
-          (row['title'] as String).trim().toLowerCase(),
-    };
+    final owned = <String>{};
+    try {
+      for (final item in await InventoryService().fetchOwnedItems()) {
+        if (item.category != category) continue;
+        final t = item.title.trim().toLowerCase();
+        if (t.isNotEmpty) owned.add(t);
+      }
+    } catch (_) {}
 
     final out = <WishlistSuggestion>[];
 
