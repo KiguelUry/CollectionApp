@@ -1,11 +1,13 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../models/collection_category.dart';
 import '../services/anilist_import_service.dart';
 import '../services/discogs_import_service.dart';
 import '../services/discogs_service.dart';
 import '../services/external_import_result.dart';
 import '../services/steam_import_service.dart';
+import 'import_duplicate_offer.dart';
 
 Future<void> showDiscogsImportSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -23,6 +25,7 @@ Future<void> showDiscogsImportSheet(BuildContext context) {
       configured: DiscogsService.isConfigured,
       missingConfig:
           'Import Discogs indisponible pour le moment (service non configuré).',
+      cleanupCategory: CollectionCategory.media,
     ),
   );
 }
@@ -74,6 +77,7 @@ class _UsernameImportSheet extends StatefulWidget {
   final _UsernameImporter onImport;
   final bool configured;
   final String? missingConfig;
+  final CollectionCategory? cleanupCategory;
 
   const _UsernameImportSheet({
     required this.title,
@@ -83,6 +87,7 @@ class _UsernameImportSheet extends StatefulWidget {
     required this.onImport,
     this.configured = true,
     this.missingConfig,
+    this.cleanupCategory,
   });
 
   @override
@@ -121,6 +126,14 @@ class _UsernameImportSheetState extends State<_UsernameImportSheet> {
         _result = result;
         _status = 'Terminé : ${result.summary}';
       });
+      final cat = widget.cleanupCategory;
+      if (cat != null && result.imported > 0 && mounted) {
+        await maybeOfferDuplicateCleanup(
+          context,
+          category: cat,
+          imported: result.imported,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -236,6 +249,13 @@ class _SteamImportSheetState extends State<_SteamImportSheet> {
         _result = result;
         _status = 'Terminé : ${result.summary}';
       });
+      if (result.imported > 0 && mounted) {
+        await maybeOfferDuplicateCleanup(
+          context,
+          category: CollectionCategory.videogame,
+          imported: result.imported,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -275,6 +295,13 @@ class _SteamImportSheetState extends State<_SteamImportSheet> {
         _result = result;
         _status = 'Terminé : ${result.summary}';
       });
+      if (result.imported > 0 && mounted) {
+        await maybeOfferDuplicateCleanup(
+          context,
+          category: CollectionCategory.videogame,
+          imported: result.imported,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

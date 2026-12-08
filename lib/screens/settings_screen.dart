@@ -18,6 +18,7 @@ import '../widgets/collection_import_sheets.dart';
 import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
+import 'import_duplicates_screen.dart';
 import 'privacy_visibility_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -489,6 +490,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Import AniList (mangas)'),
                 subtitle: const Text('Pseudo AniList — listes manga'),
                 onTap: () => showAnilistImportSheet(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.merge_type_rounded),
+                title: const Text('Nettoyer les doublons d’import'),
+                subtitle: const Text(
+                  'Fusionne les fiches quasi identiques (TMDB, Steam, Discogs…)',
+                ),
+                onTap: () => showImportDuplicatesScreen(context),
               ),
             ],
           ),

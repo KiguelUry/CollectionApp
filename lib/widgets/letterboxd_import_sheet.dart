@@ -2,7 +2,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/collection_category.dart';
 import '../services/letterboxd_import_service.dart';
+import 'import_duplicate_offer.dart';
 
 Future<void> showLetterboxdImportSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -89,6 +91,13 @@ class _LetterboxdImportSheetState extends State<_LetterboxdImportSheet> {
         _result = result;
         _status = 'Terminé : ${result.summary}.';
       });
+      if (result.imported > 0 && mounted) {
+        await maybeOfferDuplicateCleanup(
+          context,
+          category: CollectionCategory.movie,
+          imported: result.imported,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

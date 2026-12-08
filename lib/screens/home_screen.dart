@@ -1894,7 +1894,9 @@ class _HomeScreenState extends State<HomeScreen>
           mediaGroupByArtist: _mediaGroupByArtist,
           onMediaGroupByArtistChanged: (v) =>
               setState(() => _mediaGroupByArtist = v),
-          emptyHint: 'Ta collection est vide ici.',
+          emptyHint:
+              'Ta collection est vide ici. Commence par chercher un titre, '
+              'ou importe ce que tu as déjà ailleurs.',
           emptyActions: _emptyImportActions(),
           showFocusFilter: true,
           showLocationFilter: widget.category != CollectionCategory.boardgame,
