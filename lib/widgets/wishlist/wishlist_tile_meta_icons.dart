@@ -7,13 +7,13 @@ import '../../utils/boardgame_display.dart';
 import '../../utils/wishlist_market_metadata.dart';
 import '../boardgame_tile_inventory_sheets.dart';
 import '../boardgame_tile_sheets.dart';
-import 'wishlist_sightings_panel.dart';
+import 'wishlist_budget_sheet.dart';
 
-/// Badges wishlist — JdS : grille 2×2 ; autres catégories : ligne « Vu à ».
+/// Badges wishlist — JdS : grille 2×2 ; autres catégories : ligne prix / Vu à.
 class WishlistTileMetaIcons extends StatefulWidget {
   final CollectionItem item;
   final bool readOnly;
-  /// Mode compact (cartes) : une seule puce « Vu à ».
+  /// Mode compact (cartes) : une seule puce prix.
   final bool compact;
 
   const WishlistTileMetaIcons({
@@ -92,8 +92,8 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
     return Colors.blueGrey.shade500;
   }
 
-  void _openSightings() {
-    showWishlistSightingsSheet(
+  void _openBudget() {
+    showWishlistBudgetSheet(
       context,
       item: widget.item,
       readOnly: widget.readOnly,
@@ -110,10 +110,10 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
         height: _rowHeight,
         width: double.infinity,
         child: _chip(
-          icon: Icons.storefront_outlined,
+          icon: Icons.euro_rounded,
           suffix: _inBudget ? '$_vuAChipLabel 👌' : _vuAChipLabel,
           color: _inBudget ? Colors.green.shade700 : Colors.teal.shade500,
-          onTap: _openSightings,
+          onTap: _openBudget,
         ),
       );
     }
@@ -151,7 +151,7 @@ class _WishlistTileMetaIconsState extends State<WishlistTileMetaIcons> {
                       ? Colors.green.shade700
                       : Colors.teal.shade500,
                   textOnly: true,
-                  onTap: _openSightings,
+                  onTap: _openBudget,
                 ),
               ),
             ],
