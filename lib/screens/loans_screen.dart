@@ -140,12 +140,21 @@ class _LoansScreenState extends State<LoansScreen>
     return 'depuis $days j · $dateStr';
   }
 
-  Color? _loanAccent(CollectionItem item) {
+  static const _recoverAfterDays = 14;
+
+  int _loanDays(CollectionItem item) {
     final at = item.loanedAt;
-    if (at == null) return null;
-    final days = DateTime.now().difference(at).inDays;
+    if (at == null) return 0;
+    return DateTime.now().difference(at).inDays;
+  }
+
+  bool _needsRecover(CollectionItem item) =>
+      _loanDays(item) >= _recoverAfterDays;
+
+  Color? _loanAccent(CollectionItem item) {
+    final days = _loanDays(item);
     if (days >= 30) return Colors.red.shade700;
-    if (days >= 14) return Colors.orange.shade800;
+    if (days >= _recoverAfterDays) return Colors.orange.shade800;
     return null;
   }
 
@@ -205,6 +214,7 @@ class _LoansScreenState extends State<LoansScreen>
         itemBuilder: (context, index) {
           final item = _loans[index];
           final loanAccent = _loanAccent(item);
+          final recover = _needsRecover(item);
           return Card(
             color: loanAccent?.withValues(alpha: 0.06),
             child: ListTile(
@@ -224,7 +234,37 @@ class _LoansScreenState extends State<LoansScreen>
                         ),
                 ),
               ),
-              title: Text(item.title),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (recover) ...[
+                    const SizedBox(width: 8),
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      side: BorderSide.none,
+                      backgroundColor:
+                          (loanAccent ?? Colors.orange).withValues(alpha: 0.18),
+                      label: Text(
+                        'À récupérer',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: loanAccent ?? Colors.orange.shade800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               subtitle: Text(
                 [
                   '→ ${item.loaneeDisplayName}',

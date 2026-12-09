@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/book_accent.dart';
 import '../../models/collection_item.dart';
 import '../../models/user_list.dart';
 import '../../services/user_list_service.dart';
@@ -19,6 +18,8 @@ class UserListDetailScreen extends StatefulWidget {
 }
 
 class _UserListDetailScreenState extends State<UserListDetailScreen> {
+  static const _accent = Color(0xFF00897B);
+
   final _service = UserListService();
   bool _loading = true;
   UserListWithItems? _bundle;
@@ -92,9 +93,16 @@ class _UserListDetailScreenState extends State<UserListDetailScreen> {
                             height: 52,
                             fit: BoxFit.cover,
                           )
-                        : const Icon(Icons.menu_book_outlined),
+                        : Icon(item.category.icon),
                     title: Text(item.title),
-                    subtitle: Text(item.listSubtitle ?? ''),
+                    subtitle: Text(
+                      [
+                        item.category.label,
+                        if (item.listSubtitle != null &&
+                            item.listSubtitle!.trim().isNotEmpty)
+                          item.listSubtitle!,
+                      ].join(' · '),
+                    ),
                     onTap: () => Navigator.pop(ctx, item),
                   );
                 },
@@ -147,8 +155,6 @@ class _UserListDetailScreenState extends State<UserListDetailScreen> {
     return Scaffold(
       appBar: AppAppBar(
         title: bundle?.list.name ?? 'Liste',
-        backgroundColor: BookAccent.primary,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.delete_outline),
@@ -159,7 +165,8 @@ class _UserListDetailScreenState extends State<UserListDetailScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addItems,
-        backgroundColor: BookAccent.primary,
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
         child: const Icon(Icons.add),
       ),
       body: _loading
@@ -168,7 +175,7 @@ class _UserListDetailScreenState extends State<UserListDetailScreen> {
               ? const Center(child: Text('Liste introuvable'))
               : RefreshIndicator(
                   onRefresh: _load,
-                  color: BookAccent.primary,
+                  color: _accent,
                   child: CustomScrollView(
                     slivers: [
                       if (bundle.list.description != null &&

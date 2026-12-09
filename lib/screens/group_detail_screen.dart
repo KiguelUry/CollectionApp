@@ -199,7 +199,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.casino_outlined),
-            tooltip: 'On joue à quoi ce soir ? — 3 jeux pour le groupe',
+            tooltip: 'Ce soir on joue — 3 idées pour le groupe',
             onPressed: () async {
               final members = await _groupService.fetchMembers(_group.id);
               if (!context.mounted) return;
@@ -322,18 +322,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: FilledButton.icon(
-            onPressed: () async {
-              final members = await _groupService.fetchMembers(_group.id);
-              if (!mounted) return;
-              await showGroupGameNightSheet(
-                context,
-                group: _group,
-                memberCount: members.isEmpty ? 1 : members.length,
-              );
-            },
-            icon: const Text('🎲'),
-            label: const Text('On joue à quoi ce soir ?'),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () async {
+                final members = await _groupService.fetchMembers(_group.id);
+                if (!mounted) return;
+                await showGroupGameNightSheet(
+                  context,
+                  group: _group,
+                  memberCount: members.isEmpty ? 1 : members.length,
+                );
+              },
+              icon: const Icon(Icons.casino_outlined),
+              label: const Text('Ce soir on joue'),
+            ),
           ),
         ),
         Expanded(

@@ -25,12 +25,13 @@ class LoanService {
         )
         .toList()
       ..sort((a, b) {
+        // Plus vieux d'abord (à récupérer en tête).
         final aa = a.loanedAt;
         final bb = b.loanedAt;
         if (aa == null && bb == null) return 0;
         if (aa == null) return 1;
         if (bb == null) return -1;
-        return bb.compareTo(aa);
+        return aa.compareTo(bb);
       });
   }
 

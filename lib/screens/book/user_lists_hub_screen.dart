@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../utils/platform_input.dart';
 
-import '../../constants/book_accent.dart';
+import '../../utils/platform_input.dart';
 import '../../models/user_list.dart';
 import '../../services/user_list_service.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/collection_cover_image.dart';
 import 'user_list_detail_screen.dart';
 
+/// Hub listes perso (toutes catégories).
 class UserListsHubScreen extends StatefulWidget {
   const UserListsHubScreen({super.key});
 
@@ -19,6 +19,8 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
   final _service = UserListService();
   bool _loading = true;
   List<UserListWithItems> _lists = [];
+
+  static const _accent = Color(0xFF00897B);
 
   @override
   void initState() {
@@ -61,7 +63,7 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
               autofocus: kSafeAutofocus,
               decoration: const InputDecoration(
                 labelText: 'Nom',
-                hintText: 'Mes lectures de l\'été',
+                hintText: 'À offrir, Top 10, Soirée…',
               ),
             ),
             const SizedBox(height: 12),
@@ -103,20 +105,19 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
     if (h.length == 6) {
       return Color(int.parse('FF$h', radix: 16));
     }
-    return BookAccent.primary;
+    return _accent;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppAppBar(
+      appBar: const AppAppBar(
         title: 'Mes listes',
-        backgroundColor: BookAccent.primary,
-        foregroundColor: Colors.white,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createList,
-        backgroundColor: BookAccent.primary,
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Liste'),
       ),
@@ -124,7 +125,7 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
-              color: BookAccent.primary,
+              color: _accent,
               child: _lists.isEmpty
                   ? ListView(
                       children: const [
@@ -133,8 +134,9 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
                           child: Padding(
                             padding: EdgeInsets.all(32),
                             child: Text(
-                              'Crée ta première liste thématique.\n'
-                              'Ex. « Top 5 mangas », « Lectures été »…',
+                              'Crée ta première liste.\n'
+                              'Ex. « À offrir », « Top 10 », « Vacances »…\n'
+                              'Jeux, livres, films — tout y passe.',
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -267,7 +269,7 @@ class _CoverCollage extends StatelessWidget {
         url: covers.first,
         width: double.infinity,
         height: double.infinity,
-        bookCover: true,
+        bookCover: false,
         fit: BoxFit.cover,
       );
     }
@@ -279,7 +281,7 @@ class _CoverCollage extends StatelessWidget {
               url: covers[i],
               width: double.infinity,
               height: double.infinity,
-              bookCover: true,
+              bookCover: false,
               fit: BoxFit.cover,
             ),
           ),

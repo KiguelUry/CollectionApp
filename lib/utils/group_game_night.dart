@@ -24,16 +24,27 @@ bool _fitsPlayerCount(CollectionItem item, int players) {
 
 /// Tire [count] jeux de société adaptés au nombre de joueurs du groupe.
 /// Priorise les jeux jamais joués récemment (peu de parties en metadata).
+/// [excludeIds] permet un re-tirage (« Autres idées ») sans répéter la sélection.
 List<GameNightPick> pickGamesForGameNight(
   Iterable<CollectionItem> boardgames, {
   required int playerCount,
   int count = 3,
+  Set<String> excludeIds = const {},
 }) {
   if (playerCount < 1) playerCount = 1;
   final candidates = boardgames
       .where((i) => !i.isWishlist && !i.isExpansion && !i.isSold)
+      .where((i) => !excludeIds.contains(i.id))
       .where((i) => _fitsPlayerCount(i, playerCount))
       .toList();
+  if (candidates.isEmpty && excludeIds.isNotEmpty) {
+    // Plus assez hors exclusion → retombe sur le pool complet.
+    return pickGamesForGameNight(
+      boardgames,
+      playerCount: playerCount,
+      count: count,
+    );
+  }
   if (candidates.isEmpty) return [];
 
   final scored = <GameNightPick>[];

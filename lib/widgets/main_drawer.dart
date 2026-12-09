@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../screens/login_screen.dart';
 import '../screens/friend_collection_screen.dart';
 import '../screens/all_collection_screen.dart';
+import '../screens/book/user_lists_hub_screen.dart';
 import '../screens/exchanges_screen.dart';
+import '../screens/loans_screen.dart';
 import '../screens/stats_screen.dart';
 import '../services/auth_service.dart';
 import '../services/exchanges_badge_service.dart';
@@ -212,6 +214,11 @@ class _MainDrawerState extends State<MainDrawer> {
                     onTap: () => _closeAndPush(const AllCollectionScreen()),
                   ),
                   _item(
+                    icon: Icons.playlist_add_check_rounded,
+                    label: 'Mes listes',
+                    onTap: () => _closeAndPush(const UserListsHubScreen()),
+                  ),
+                  _item(
                     icon: Icons.bar_chart_rounded,
                     label: 'Statistiques',
                     onTap: () => _closeAndPush(const StatsScreen()),
@@ -226,7 +233,12 @@ class _MainDrawerState extends State<MainDrawer> {
                   ),
                   _item(
                     icon: Icons.handshake_outlined,
-                    label: 'Prêts & échanges',
+                    label: 'Mes prêts',
+                    onTap: () => _closeAndPush(const LoansScreen()),
+                  ),
+                  _item(
+                    icon: Icons.swap_horiz_rounded,
+                    label: 'Échanges',
                     badgeCount: _exchangesBadge,
                     onTap: () => _closeAndPush(const ExchangesScreen()),
                   ),
