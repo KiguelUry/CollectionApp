@@ -182,14 +182,15 @@ class CategoryMetadata {
         if (km != null) return '$km km';
         return null;
       case CollectionCategory.media:
-        final artist = item.metadata?['artist'] as String?;
-        final fmt = item.metadata?['format'];
-        final fmtLabel =
-            fmt != null ? MediaFormat.fromDbValue(fmt.toString()).label : null;
-        if (artist != null && artist.trim().isNotEmpty) {
-          if (fmtLabel != null) return '$artist · $fmtLabel';
-          return artist;
-        }
+        final artistRaw = item.metadata?['artist']?.toString() ?? '';
+        final artist = artistRaw
+            .replaceFirst(RegExp(r'\*+$'), '')
+            .replaceFirst(RegExp(r'\s*\(\d+\)\s*$'), '')
+            .trim();
+        final fmtLabel = MediaFormat.fromDbValue(
+          item.metadata?['format']?.toString(),
+        ).label;
+        if (artist.isNotEmpty) return '$artist · $fmtLabel';
         return fmtLabel;
       case CollectionCategory.lego:
         final parts = <String>[];
@@ -424,7 +425,20 @@ class CategoryMetadata {
         }
         break;
       case CollectionCategory.media:
-        rows.add(MapEntry('Format', MediaFormat.fromDbValue(m['format']?.toString()).label));
+        final artist = (m['artist']?.toString() ?? '')
+            .replaceFirst(RegExp(r'\*+$'), '')
+            .replaceFirst(RegExp(r'\s*\(\d+\)\s*$'), '')
+            .trim();
+        if (artist.isNotEmpty) {
+          rows.add(MapEntry('Artiste', artist));
+        }
+        rows.add(MapEntry(
+          'Format',
+          MediaFormat.fromDbValue(m['format']?.toString()).label,
+        ));
+        if ((m['year']?.toString() ?? '').isNotEmpty) {
+          rows.add(MapEntry('Année', m['year'].toString()));
+        }
         if ((m['disc_color'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Couleur du disque', m['disc_color'].toString()));
         }
@@ -437,7 +451,10 @@ class CategoryMetadata {
           PressingType.fromDbValue(m['pressing']?.toString()).label,
         ));
         if ((m['barcode'] as String?)?.isNotEmpty == true) {
-          rows.add(MapEntry('Code-barres / QR', m['barcode'].toString()));
+          rows.add(MapEntry('EAN / ISBN', m['barcode'].toString()));
+        }
+        if ((m['catalog_number'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('N° catalogue', m['catalog_number'].toString()));
         }
         break;
       case CollectionCategory.lego:

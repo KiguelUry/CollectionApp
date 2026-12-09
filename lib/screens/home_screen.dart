@@ -718,7 +718,8 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _showMediaAddChooser() {
-    final format = widget.fixedMediaFormat ?? MediaFormat.vinyl;
+    final locked = widget.fixedMediaFormat;
+    final format = locked ?? MediaFormat.vinyl;
 
     showModalBottomSheet<void>(
       context: context,
@@ -731,23 +732,49 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Ajouter — ${format.label}',
+                locked == null ? 'Ajouter un album' : 'Ajouter — ${format.label}',
                 style: Theme.of(
                   ctx,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
-              AddOptionTile(
-                icon: Icons.search_rounded,
-                color: format.color,
-                title: 'Rechercher / scanner',
-                subtitle: MediaCatalogService.catalogLabel(format: format),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showMediaSearchDialog(format);
-                },
-              ),
-              const SizedBox(height: 8),
+              if (locked == null) ...[
+                for (final f in MediaFormat.values) ...[
+                  AddOptionTile(
+                    icon: f.icon,
+                    color: f.color,
+                    title: f.label,
+                    subtitle: 'Recherche / scan filtrés ${f.label}',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showMediaSearchDialog(f);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                AddOptionTile(
+                  icon: Icons.search_rounded,
+                  color: Colors.teal.shade700,
+                  title: 'Tous formats',
+                  subtitle: MediaCatalogService.catalogLabel(),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showMediaSearchDialog(MediaFormat.vinyl);
+                  },
+                ),
+                const SizedBox(height: 8),
+              ] else
+                AddOptionTile(
+                  icon: Icons.search_rounded,
+                  color: format.color,
+                  title: 'Rechercher / scanner',
+                  subtitle: MediaCatalogService.catalogLabel(format: format),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showMediaSearchDialog(format);
+                  },
+                ),
+              if (locked != null) const SizedBox(height: 8),
               AddOptionTile(
                 icon: Icons.edit_outlined,
                 color: format.color,
@@ -772,9 +799,10 @@ class _HomeScreenState extends State<HomeScreen>
       onManualEntry: () => _showManualAddFlow(mediaFormat: format),
     ).then((album) {
       if (album == null || !mounted) return;
-      final meta = MediaCatalogService.metadataFromLookup(album, format);
+      final resolved = MediaCatalogService.resolvedFormat(album, format);
+      final meta = MediaCatalogService.metadataFromLookup(album, resolved);
       _showOptionsDialog(
-        title: album['title']!,
+        title: album['title'] ?? '',
         imageUrl: album['image_url']?.isNotEmpty == true
             ? album['image_url']
             : null,

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
+import '../models/media_format_ui.dart';
 import '../utils/display_text.dart';
 import '../screens/item_detail_screen.dart';
 import '../services/boardgame_expansion_service.dart';
@@ -10,6 +12,7 @@ import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/lego_build_progress.dart';
+import '../utils/media_catalog_clean.dart';
 import '../models/movie_watch_status.dart';
 import '../models/paint_status.dart';
 import '../models/sneaker_wear.dart';
@@ -91,8 +94,21 @@ class CollectionItemTile extends StatelessWidget {
 
   bool get _isBoardgame => category == CollectionCategory.boardgame;
 
+  bool get _isMedia => category == CollectionCategory.media;
+
   int get _ownedQty =>
       ownedQuantity ?? (item.isWishlist ? 0 : totalQuantity);
+
+  MediaFormat get _mediaFormat => MediaFormat.fromDbValue(
+        item.metadata?['format']?.toString(),
+      );
+
+  String? get _mediaArtist {
+    final cleaned = cleanDiscogsArtistName(
+      item.metadata?['artist']?.toString() ?? '',
+    );
+    return cleaned.isEmpty ? null : cleaned;
+  }
 
   static const _metaRowHeight = 20.0;
 
@@ -148,50 +164,52 @@ class CollectionItemTile extends StatelessWidget {
         if (!coverFirst)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ItemTitleText(
-                  title: item.title,
-                  maxLines: 2,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: _isGrayed ? Colors.grey : null,
+            child: _isMedia
+                ? _buildMediaFooter(context)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ItemTitleText(
+                        title: item.title,
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                          color: _isGrayed ? Colors.grey : null,
+                        ),
+                      ),
+                      if (_subtitleLine != null)
+                        Text(
+                          _subtitleLine!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 10,
+                          ),
+                        ),
+                      if (_whereLine != null)
+                        Text(
+                          _whereLine!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey.shade700,
+                            fontSize: 9,
+                          ),
+                        ),
+                      if (item.isWishlist)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: WishlistTileMetaIcons(
+                            item: item,
+                            readOnly: boardgameQuickEditGroups == null,
+                          ),
+                        )
+                      else if (_metaIconsRow(context) != null)
+                        _metaIconsRow(context)!,
+                    ],
                   ),
-                ),
-                if (_subtitleLine != null)
-                  Text(
-                    _subtitleLine!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.grey.shade600,
-                      fontSize: 10,
-                    ),
-                  ),
-                if (_whereLine != null)
-                  Text(
-                    _whereLine!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.grey.shade700,
-                      fontSize: 9,
-                    ),
-                  ),
-                if (item.isWishlist)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: WishlistTileMetaIcons(
-                      item: item,
-                      readOnly: boardgameQuickEditGroups == null,
-                    ),
-                  )
-                else if (_metaIconsRow(context) != null)
-                  _metaIconsRow(context)!,
-              ],
-            ),
           )
         else
           Padding(
@@ -400,7 +418,129 @@ class CollectionItemTile extends StatelessWidget {
             left: 4,
             child: _videogamePlayBadge(),
           ),
+        if (_isMedia)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _mediaFormatBadge(),
+          ),
       ],
+    );
+  }
+
+  Widget _buildMediaFooter(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fmt = _mediaFormat;
+    final artist = _mediaArtist;
+    final extras = <String>[];
+    if (showDuplicateBadge && _ownedQty > 1) extras.add('×$_ownedQty');
+    if (item.rating != null) {
+      extras.add('★ ${item.rating!.toStringAsFixed(1)}');
+    }
+    if (item.isOnLoan) extras.add('Prêté');
+    if (item.isSold) extras.add('Vendu');
+    if (item.isForSale && !item.isSold) extras.add('À vendre');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ItemTitleText(
+          title: item.title,
+          maxLines: 2,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+            height: 1.15,
+            color: _isGrayed ? Colors.grey : null,
+          ),
+        ),
+        if (artist != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              height: 1.15,
+              color: _isGrayed
+                  ? Colors.grey
+                  : scheme.onSurface.withValues(alpha: 0.88),
+            ),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 4,
+          runSpacing: 3,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _mediaChip(
+              icon: fmt.icon,
+              label: fmt.label,
+              color: fmt.color,
+            ),
+            for (final e in extras)
+              _mediaChip(
+                label: e,
+                color: Colors.blueGrey.shade600,
+              ),
+            if (_whereLine != null)
+              _mediaChip(
+                icon: Icons.place_outlined,
+                label: _whereLine!,
+                color: Colors.deepOrange.shade400,
+              ),
+          ],
+        ),
+        if (item.isWishlist)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: WishlistTileMetaIcons(
+              item: item,
+              readOnly: boardgameQuickEditGroups == null,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _mediaFormatBadge() {
+    final fmt = _mediaFormat;
+    return _badge(fmt.label, fmt.color);
+  }
+
+  Widget _mediaChip({
+    IconData? icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: color,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

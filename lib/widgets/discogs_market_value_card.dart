@@ -7,12 +7,17 @@ class DiscogsMarketValueCard extends StatefulWidget {
   final String? releaseId;
   final String? artist;
   final String? albumTitle;
+  final String? formatDb;
+  /// Si true : contenu seul (à placer dans un DetailBentoTile).
+  final bool embedded;
 
   const DiscogsMarketValueCard({
     super.key,
     required this.releaseId,
     this.artist,
     this.albumTitle,
+    this.formatDb,
+    this.embedded = false,
   });
 
   @override
@@ -34,7 +39,8 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.releaseId != widget.releaseId ||
         oldWidget.artist != widget.artist ||
-        oldWidget.albumTitle != widget.albumTitle) {
+        oldWidget.albumTitle != widget.albumTitle ||
+        oldWidget.formatDb != widget.formatDb) {
       _load();
     }
   }
@@ -53,6 +59,7 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
       releaseId: id,
       artist: widget.artist,
       title: widget.albumTitle,
+      format: null,
     );
     if (mounted) {
       setState(() {
@@ -72,6 +79,9 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
 
     final theme = Theme.of(context);
     final accent = Colors.teal.shade700;
+    final body = _buildBody(theme, accent);
+
+    if (widget.embedded) return body;
 
     return Card(
       child: Padding(
@@ -97,37 +107,53 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
               ],
             ),
             const SizedBox(height: 12),
-            if (_loading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else if (_stats == null)
-              Text(
-                'Pas de données marché pour ce pressage.',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-              )
-            else ...[
-              Row(
-                children: [
-                  _priceCell('Min', _stats!.format(_stats!.lowest), accent),
-                  _priceCell('Médian', _stats!.format(_stats!.median), accent),
-                  _priceCell('Max', _stats!.format(_stats!.highest), accent),
-                ],
-              ),
-              if (_stats!.fromFallbackSearch) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Estimation via une édition proche (artiste / titre).',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                ),
-              ],
-            ],
+            body,
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBody(ThemeData theme, Color accent) {
+    if (_loading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(8),
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_stats == null) {
+      return Text(
+        'Pas de données marché pour ce pressage — Discogs n’a pas encore '
+        'd’annonces, ou le release ID manque. Réessaie après un scan EAN '
+        '(pochette Discogs / Cover Art Archive).',
+        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _priceCell('Min', _stats!.format(_stats!.lowest), accent),
+            _priceCell('Médian', _stats!.format(_stats!.median), accent),
+            _priceCell('Max', _stats!.format(_stats!.highest), accent),
+          ],
+        ),
+        if (_stats!.fromFallbackSearch) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Estimation via une édition proche (artiste / titre).',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          'Argus Discogs',
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+        ),
+      ],
     );
   }
 

@@ -93,10 +93,15 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   DateTime? _lastIsbnAt;
   final List<IsbnRafaleHistoryEntry> _history = [];
 
-  bool get _canScan =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+  /// Caméra native mobile + tentative web (Safari/Chrome mobile HTTPS).
+  bool get _canScan {
+    if (!kIsWeb) {
+      return defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS;
+    }
+    // Web mobile : MobileScanner est supporté ; échec → saisie manuelle.
+    return true;
+  }
 
   bool get _rafaleEnabled => widget.onRafaleScan != null && _rafale;
 
@@ -231,11 +236,14 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                     (_rafaleEnabled
                         ? (_canScan
                             ? 'Cadre les ISBN à la suite — la caméra reste ouverte.'
-                            : 'Colle un ISBN et appuie sur Entrée pour enchaîner.')
+                            : 'Colle un ISBN/EAN et appuie sur Entrée pour enchaîner.')
                         : (_canScan
-                            ? 'Cadre le code ISBN/EAN (ou saisis-le ci-dessous).'
-                            : 'Sur PC, saisis le code manuellement.')),
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                            ? 'Cadre le code-barres, ou saisis l’ISBN/EAN ci-dessous.'
+                            : 'Saisis l’ISBN / EAN manuellement.')),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               if (_canScan) ...[
                 const SizedBox(height: 12),
@@ -256,6 +264,24 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                           break;
                         }
                       },
+                      errorBuilder: (context, error, child) {
+                        return ColoredBox(
+                          color: Colors.black12,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                kIsWeb
+                                    ? 'Caméra web indisponible — saisis l’EAN ci-dessous '
+                                        '(HTTPS + autorisation navigateur requis).'
+                                    : 'Caméra indisponible — saisis le code manuellement.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -266,7 +292,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                 focusNode: _focusNode,
                 decoration: const InputDecoration(
                   labelText: 'ISBN / EAN',
-                  hintText: '9782070368228',
+                  hintText: '3596974065826',
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.number,

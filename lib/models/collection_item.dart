@@ -454,7 +454,7 @@ class CollectionItem {
     final base = CategoryMetadata.subtitle(this);
     if (base != null) parts.add(base);
     if (quantity > 1) parts.add('×$quantity');
-    if (locationLabel != null) parts.add(locationLabel!);
+    // Lieu affiché séparément sur la tuile (_whereLine) — évite le doublon.
     if (rating != null) parts.add('★ ${rating!.toStringAsFixed(1)}');
     if (isOnLoan) parts.add('Prêté → $loaneeDisplayName');
     if (isSold) parts.add('Vendu');

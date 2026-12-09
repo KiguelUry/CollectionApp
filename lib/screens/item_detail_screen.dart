@@ -45,6 +45,8 @@ import '../widgets/detail_bento_tile.dart';
 import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/compact_whereabouts_dropdown.dart';
 import '../widgets/discogs_market_value_card.dart';
+import '../models/media_format_ui.dart';
+import '../utils/media_catalog_clean.dart';
 import '../widgets/friend_item_actions.dart';
 import '../widgets/item_customize_sheet.dart';
 import '../widgets/friend_ratings_panel.dart';
@@ -1277,7 +1279,35 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           height: 1.25,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      if (_item.category == CollectionCategory.media) ...[
+                        Builder(
+                          builder: (context) {
+                            final artist = cleanDiscogsArtistName(
+                              _item.metadata?['artist']?.toString() ?? '',
+                            );
+                            if (artist.isEmpty) {
+                              return const SizedBox(height: 12);
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 12),
+                              child: Text(
+                                artist,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.85),
+                                    ),
+                              ),
+                            );
+                          },
+                        ),
+                      ] else
+                        const SizedBox(height: 12),
                     ],
                     if (!ro &&
                         isBoardgame &&
@@ -1370,13 +1400,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               ),
                             ),
                           if (_item.category == CollectionCategory.media)
-                            Chip(
-                              avatar: const Icon(Icons.album, size: 16),
-                              label: Text(
-                                MediaFormat.fromDbValue(
+                            Builder(
+                              builder: (context) {
+                                final fmt = MediaFormat.fromDbValue(
                                   _item.metadata?['format']?.toString(),
-                                ).label,
-                              ),
+                                );
+                                return Chip(
+                                  avatar: Icon(fmt.icon, size: 16, color: fmt.color),
+                                  label: Text(fmt.label),
+                                  side: BorderSide(
+                                    color: fmt.color.withValues(alpha: 0.45),
+                                  ),
+                                );
+                              },
                             ),
                         ],
                       ),
@@ -1663,12 +1699,29 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ],
                     if (_item.category == CollectionCategory.media &&
                         !isWishlist) ...[
-                      const SizedBox(height: 16),
-                      DiscogsMarketValueCard(
-                        releaseId: _item.metadata?['discogs_release_id']
-                            ?.toString(),
-                        artist: _item.metadata?['artist']?.toString(),
-                        albumTitle: _item.title,
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.trending_up,
+                        title: 'Valeur du marché',
+                        subtitle: 'Argus Discogs',
+                        accent: Colors.teal.shade700,
+                        expanded: _expandedBento == 'discogs_market',
+                        onTap: () => setState(
+                          () => _expandedBento = _expandedBento ==
+                                  'discogs_market'
+                              ? null
+                              : 'discogs_market',
+                        ),
+                        child: DiscogsMarketValueCard(
+                          releaseId: _item.metadata?['discogs_release_id']
+                              ?.toString(),
+                          artist: cleanDiscogsArtistName(
+                            _item.metadata?['artist']?.toString() ?? '',
+                          ),
+                          albumTitle: _item.title,
+                          formatDb: _item.metadata?['format']?.toString(),
+                          embedded: true,
+                        ),
                       ),
                     ],
                     if (_item.category == CollectionCategory.restaurant &&
@@ -3601,12 +3654,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   IconData _iconForMetaKey(String key) {
     final k = key.toLowerCase();
-    if (k.contains('auteur') || k.contains('réalis')) return Icons.person_outline;
+    if (k.contains('auteur') ||
+        k.contains('réalis') ||
+        k.contains('artiste')) {
+      return Icons.person_outline;
+    }
     if (k.contains('année') || k.contains('parution')) {
       return Icons.calendar_today_outlined;
     }
     if (k.contains('plateforme') || k.contains('support')) {
       return Icons.devices_outlined;
+    }
+    if (k.contains('ean') || k.contains('isbn') || k.contains('code-barres')) {
+      return Icons.qr_code_2_outlined;
     }
     if (k.contains('format') || k.contains('pressage')) {
       return Icons.album_outlined;

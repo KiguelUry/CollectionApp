@@ -1,4 +1,5 @@
 import '../models/category_metadata.dart';
+import '../utils/media_catalog_clean.dart';
 import 'discogs_service.dart';
 import 'musicbrainz_service.dart';
 
@@ -7,11 +8,11 @@ class MediaCatalogService {
   static bool get discogsEnabled => DiscogsService.isConfigured;
 
   static String catalogLabel({MediaFormat? format}) {
-    if (!discogsEnabled) return 'MusicBrainz · sans clé API';
+    if (!discogsEnabled) return 'MusicBrainz · Cover Art Archive';
     if (format == MediaFormat.vinyl) {
-      return 'Discogs (vinyles) + MusicBrainz';
+      return 'Discogs (vinyles) + MusicBrainz · pochettes Discogs / CAA';
     }
-    return 'Discogs + MusicBrainz';
+    return 'Discogs + MusicBrainz · pochettes catalogue';
   }
 
   static Future<List<Map<String, String>>> searchReleases(
@@ -36,7 +37,7 @@ class MediaCatalogService {
 
   /// Recherche par titre, artiste, ou les deux combinés.
   static Future<List<Map<String, String>>> searchReleasesAdvanced({
-    MediaFormat format = MediaFormat.vinyl,
+    MediaFormat? format = MediaFormat.vinyl,
     int limit = 20,
     String? query,
     String? artist,
@@ -66,7 +67,7 @@ class MediaCatalogService {
 
   static Future<Map<String, String>?> lookupByBarcode(
     String barcode, {
-    MediaFormat format = MediaFormat.vinyl,
+    MediaFormat? format,
   }) async {
     if (discogsEnabled) {
       final discogs = await DiscogsService.lookupByBarcode(
@@ -78,13 +79,31 @@ class MediaCatalogService {
     return MusicbrainzService.lookupByBarcode(barcode);
   }
 
+  /// Format réel du hit catalogue, sinon le format choisi dans l’UI.
+  static MediaFormat resolvedFormat(
+    Map<String, String> album,
+    MediaFormat fallback,
+  ) {
+    final raw = album['format'];
+    if (raw != null && raw.isNotEmpty) {
+      return MediaFormat.fromDbValue(raw);
+    }
+    final pressing = album['pressing_format'];
+    if (pressing != null && pressing.isNotEmpty) {
+      return mediaFormatFromPressing(pressing);
+    }
+    return fallback;
+  }
+
   static Map<String, dynamic> metadataFromLookup(
     Map<String, String> album,
     MediaFormat format,
   ) {
+    final artist = cleanDiscogsArtistName(album['artist'] ?? '');
+    final resolved = resolvedFormat(album, format);
     return {
-      'format': format.dbValue,
-      if ((album['artist'] ?? '').isNotEmpty) 'artist': album['artist']!,
+      'format': resolved.dbValue,
+      if (artist.isNotEmpty) 'artist': artist,
       if ((album['year'] ?? '').isNotEmpty) 'year': album['year']!,
       if ((album['barcode'] ?? '').isNotEmpty) 'barcode': album['barcode']!,
       if ((album['label'] ?? '').isNotEmpty) 'label': album['label']!,

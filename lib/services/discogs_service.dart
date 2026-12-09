@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_brand.dart';
 import '../models/category_metadata.dart';
+import '../utils/media_catalog_clean.dart';
 
 /// API Discogs — idéal pour vinyles (pochettes, pressages, catalogues).
 /// Token personnel : https://www.discogs.com/settings/developers → `DISCOGS_TOKEN` dans `.env`
@@ -36,7 +37,7 @@ class DiscogsService {
 
   static Future<List<Map<String, String>>> searchReleases(
     String query, {
-    MediaFormat format = MediaFormat.vinyl,
+    MediaFormat? format = MediaFormat.vinyl,
     int limit = 20,
   }) async {
     if (!isConfigured) return [];
@@ -44,7 +45,7 @@ class DiscogsService {
     if (q.length < 2) return [];
 
     try {
-      final fmt = _formatParam(format);
+      final fmt = format == null ? null : _formatParam(format);
       final url = Uri.https('api.discogs.com', '/database/search', {
         'q': q,
         'type': 'release',
@@ -101,19 +102,32 @@ class DiscogsService {
 
   static Future<Map<String, String>?> lookupByBarcode(
     String barcode, {
-    MediaFormat format = MediaFormat.vinyl,
+    MediaFormat? format,
   }) async {
     if (!isConfigured) return null;
     final cleaned = barcode.replaceAll(RegExp(r'\D'), '');
     if (cleaned.length < 8) return null;
 
+    // D’abord sans filtre format : l’EAN détermine CD vs vinyle.
+    final unrestricted = await _barcodeSearch(cleaned, format: null);
+    if (unrestricted != null) return unrestricted;
+    if (format != null) {
+      return _barcodeSearch(cleaned, format: format);
+    }
+    return null;
+  }
+
+  static Future<Map<String, String>?> _barcodeSearch(
+    String cleaned, {
+    MediaFormat? format,
+  }) async {
     try {
-      final fmt = _formatParam(format);
+      final fmt = format == null ? null : _formatParam(format);
       final url = Uri.https('api.discogs.com', '/database/search', {
         'barcode': cleaned,
         'type': 'release',
         if (fmt != null) 'format': fmt,
-        'per_page': '5',
+        'per_page': '8',
       });
       final response = await http.get(url, headers: _headers);
       if (response.statusCode != 200) return null;
@@ -124,13 +138,61 @@ class DiscogsService {
         final mapped = _mapSearchResult(raw as Map<String, dynamic>);
         if (mapped != null) {
           mapped['barcode'] = cleaned;
-          return mapped;
+          return await enrichReleaseImages(mapped);
         }
       }
     } catch (e) {
       if (kDebugMode) debugPrint('Discogs barcode: $e');
     }
     return null;
+  }
+
+  /// Remplace la vignette par la plus grande image primaire du release.
+  static Future<Map<String, String>> enrichReleaseImages(
+    Map<String, String> mapped,
+  ) async {
+    final id = mapped['discogs_release_id'];
+    if (id == null || id.isEmpty) return mapped;
+    try {
+      final url = Uri.https('api.discogs.com', '/releases/$id');
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return mapped;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final images = data['images'] as List<dynamic>? ?? const [];
+      String? best;
+      for (final raw in images) {
+        if (raw is! Map) continue;
+        final type = raw['type']?.toString();
+        final uri = raw['uri']?.toString();
+        if (uri == null || uri.isEmpty) continue;
+        if (type == 'primary') {
+          best = uri;
+          break;
+        }
+        best ??= uri;
+      }
+      if (best != null) mapped['image_url'] = best;
+      // Formats plus fiables depuis la fiche release.
+      final formats = data['formats'] as List<dynamic>? ?? const [];
+      final labels = <String>[];
+      for (final f in formats) {
+        if (f is Map && f['name'] != null) labels.add(f['name'].toString());
+      }
+      if (labels.isNotEmpty) {
+        mapped['pressing_format'] = labels.join(', ');
+        mapped['format'] = mediaFormatFromLabels(labels).dbValue;
+      }
+      final artists = data['artists'] as List<dynamic>? ?? const [];
+      if (artists.isNotEmpty && artists.first is Map) {
+        final name = (artists.first as Map)['name']?.toString() ?? '';
+        if (name.isNotEmpty) {
+          mapped['artist'] = cleanDiscogsArtistName(name);
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs enrich: $e');
+    }
+    return mapped;
   }
 
   static Map<String, String>? _mapSearchResult(Map<String, dynamic> r) {
@@ -146,7 +208,7 @@ class DiscogsService {
     var title = fullTitle;
     final dash = fullTitle.indexOf(' - ');
     if (dash > 0) {
-      artist = fullTitle.substring(0, dash).trim();
+      artist = cleanDiscogsArtistName(fullTitle.substring(0, dash).trim());
       title = fullTitle.substring(dash + 3).trim();
     }
 
@@ -162,8 +224,12 @@ class DiscogsService {
     final country = r['country'] as String? ?? '';
 
     final formats = r['format'] as List<dynamic>? ?? [];
-    final formatLabel =
-        formats.isNotEmpty ? formats.map((e) => e.toString()).join(', ') : '';
+    final formatStrings = formats.map((e) => e.toString()).toList();
+    final formatLabel = formatStrings.join(', ');
+    final detected = mediaFormatFromLabels(formatStrings);
+
+    final barcodes = r['barcode'] as List<dynamic>? ?? const [];
+    final barcode = barcodes.isNotEmpty ? barcodes.first.toString() : '';
 
     return {
       'title': title,
@@ -171,10 +237,12 @@ class DiscogsService {
       'year': year,
       'image_url': imageUrl,
       'discogs_release_id': '$id',
+      'format': detected.dbValue,
       if (label.isNotEmpty) 'label': label,
       if (catnos.isNotEmpty) 'catalog_number': catnos,
       if (country.isNotEmpty) 'country': country,
       if (formatLabel.isNotEmpty) 'pressing_format': formatLabel,
+      if (barcode.isNotEmpty) 'barcode': barcode,
       'source': 'discogs',
     };
   }
@@ -233,27 +301,21 @@ class DiscogsService {
     final artists = r['artists'] as List<dynamic>? ?? const [];
     var artist = '';
     if (artists.isNotEmpty && artists.first is Map) {
-      artist = (artists.first as Map)['name']?.toString() ?? '';
+      artist = cleanDiscogsArtistName(
+        (artists.first as Map)['name']?.toString() ?? '',
+      );
     }
     final year = r['year']?.toString() ?? '';
     final thumb = r['thumb']?.toString() ?? '';
     final cover = r['cover_image']?.toString() ?? '';
     final imageUrl = cover.isNotEmpty ? cover : thumb;
     final formats = r['formats'] as List<dynamic>? ?? const [];
-    var formatLabel = '';
-    var mediaFormat = 'vinyl';
-    if (formats.isNotEmpty && formats.first is Map) {
-      final f = formats.first as Map;
-      formatLabel = f['name']?.toString() ?? '';
-      final lower = formatLabel.toLowerCase();
-      if (lower.contains('cd')) {
-        mediaFormat = 'cd';
-      } else if (lower.contains('cass')) {
-        mediaFormat = 'cassette';
-      } else {
-        mediaFormat = 'vinyl';
-      }
+    final formatNames = <String>[];
+    for (final f in formats) {
+      if (f is Map && f['name'] != null) formatNames.add(f['name'].toString());
     }
+    final formatLabel = formatNames.join(', ');
+    final mediaFormat = mediaFormatFromLabels(formatNames).dbValue;
     final labels = r['labels'] as List<dynamic>? ?? const [];
     final label = labels.isNotEmpty && labels.first is Map
         ? (labels.first as Map)['name']?.toString() ?? ''
@@ -294,19 +356,26 @@ class DiscogsService {
     int? releaseId,
     String? artist,
     String? title,
+    MediaFormat? format,
   }) async {
     if (releaseId != null) {
       final direct = await fetchMarketStats(releaseId);
       if (direct != null) return direct;
     }
 
+    final cleanArtist = cleanDiscogsArtistName(artist ?? '');
     final parts = <String>[
-      if (artist != null && artist.trim().isNotEmpty) artist.trim(),
+      if (cleanArtist.isNotEmpty) cleanArtist,
       if (title != null && title.trim().isNotEmpty) title.trim(),
     ];
     if (parts.isEmpty) return null;
 
-    final results = await searchReleases(parts.join(' '), limit: 5);
+    // Sans filtre format : CD et vinyle partagent souvent le même titre.
+    final results = await searchReleases(
+      parts.join(' '),
+      format: format,
+      limit: 8,
+    );
     for (final hit in results) {
       final id = int.tryParse(hit['discogs_release_id'] ?? '');
       if (id == null) continue;

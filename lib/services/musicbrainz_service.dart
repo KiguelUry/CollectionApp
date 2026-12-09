@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/app_brand.dart';
+import '../utils/media_catalog_clean.dart';
 
 /// MusicBrainz + Cover Art Archive (gratuit, sans clé).
 /// https://musicbrainz.org/doc/MusicBrainz_API
@@ -87,11 +88,21 @@ class MusicbrainzService {
 
     final credits = release['artist-credit'] as List<dynamic>? ?? [];
     final artist = credits.isNotEmpty
-        ? ((credits.first as Map)['name'] as String? ?? '')
+        ? cleanDiscogsArtistName(
+            (credits.first as Map)['name'] as String? ?? '',
+          )
         : '';
 
     final country = release['country'] as String? ?? '';
     final status = release['status'] as String? ?? '';
+    final media = release['media'] as List<dynamic>? ?? const [];
+    final formatLabels = <String>[];
+    for (final m in media) {
+      if (m is Map && m['format'] != null) {
+        formatLabels.add(m['format'].toString());
+      }
+    }
+    final barcode = release['barcode']?.toString() ?? '';
 
     String imageUrl = '';
     if (id != null) {
@@ -104,6 +115,11 @@ class MusicbrainzService {
       'year': year,
       'image_url': imageUrl,
       'musicbrainz_release_id': id ?? '',
+      if (formatLabels.isNotEmpty) ...{
+        'pressing_format': formatLabels.join(', '),
+        'format': mediaFormatFromLabels(formatLabels).dbValue,
+      },
+      if (barcode.isNotEmpty) 'barcode': barcode,
       if (country.isNotEmpty) 'country': country,
       if (status.isNotEmpty) 'release_status': status,
       'source': 'musicbrainz',
@@ -121,10 +137,10 @@ class MusicbrainzService {
       final response = await http.head(url, headers: headHeaders);
       if (response.statusCode == 307 || response.statusCode == 200) {
         return response.headers['location'] ??
-            'https://coverartarchive.org/release/$releaseId/front-500';
+            'https://coverartarchive.org/release/$releaseId/front-1200';
       }
       if (response.statusCode == 404) return null;
-      return 'https://coverartarchive.org/release/$releaseId/front-500';
+      return 'https://coverartarchive.org/release/$releaseId/front-1200';
     } catch (_) {
       return null;
     }

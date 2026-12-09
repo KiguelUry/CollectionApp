@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/category_metadata.dart';
 import '../models/media_format_ui.dart';
+import '../services/discogs_service.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/debounced_runner.dart';
 import 'bgg_network_image.dart';
@@ -105,21 +106,29 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     }
   }
 
+  void _onFormatSelected(MediaFormat f) {
+    if (_format == f) return;
+    setState(() => _format = f);
+    final artist = _artistController.text.trim();
+    final title = _titleController.text.trim();
+    if (artist.length >= 2 || title.length >= 2 || _searched) {
+      _search();
+    }
+  }
+
   Future<void> _scanBarcode() async {
     final outcome = await showIsbnScanSheet(
       context,
-      title: 'Scanner le code-barres',
-      hint: 'EAN / UPC de l\'album',
+      title: 'Code-barres / ISBN / EAN',
+      hint: 'Scanne le code ou saisis l’EAN / ISBN de l’album',
       validateBookLookup: false,
     );
     final code = outcome?.singleIsbn;
     if (code == null || !mounted) return;
 
     setState(() => _loading = true);
-    final album = await MediaCatalogService.lookupByBarcode(
-      code,
-      format: _format,
-    );
+    // Pas de filtre format : l’EAN détermine CD vs vinyle.
+    final album = await MediaCatalogService.lookupByBarcode(code);
     if (!mounted) return;
     setState(() => _loading = false);
 
@@ -162,7 +171,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
                     child: FilterChip(
                       label: Text(f.label, style: const TextStyle(fontSize: 12)),
                       selected: _format == f,
-                      onSelected: (_) => setState(() => _format = f),
+                      onSelected: (_) => _onFormatSelected(f),
                       avatar: Icon(f.icon, size: 16, color: f.color),
                       showCheckmark: false,
                     ),
@@ -175,7 +184,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
             child: FilledButton.tonalIcon(
               onPressed: _loading ? null : _scanBarcode,
               icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: const Text('Scanner un code-barres'),
+              label: const Text('Scanner un code-barres ou entrer un ISBN/EAN'),
             ),
           ),
           const SizedBox(height: 10),
@@ -254,7 +263,8 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       return EmptyState(
         icon: Icons.album_outlined,
         title: 'Artiste et/ou titre',
-        message: 'Renseigne au moins 2 caractères dans un des champs, ou scanne.',
+        message:
+            'Renseigne au moins 2 caractères, ou scanne / saisis un EAN.',
         iconColor: _format.color,
       );
     }
@@ -265,7 +275,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       return const EmptyState(
         icon: Icons.music_off_outlined,
         title: 'Aucun album',
-        message: 'Essaie un autre titre ou le scan.',
+        message: 'Essaie un autre titre, change de format, ou scanne.',
       );
     }
     return ListView.separated(
@@ -275,12 +285,25 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       itemBuilder: (context, i) {
         final a = _results[i];
         final img = a['image_url'];
+        final fmt = MediaCatalogService.resolvedFormat(a, _format);
+        final barcode = a['barcode'] ?? '';
+        final catno = a['catalog_number'] ?? '';
         return Material(
           color: Theme.of(context).colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => Navigator.pop(context, a),
+            onTap: () async {
+              // Enrichit la pochette Discogs avant d’ajouter.
+              var hit = a;
+              if ((hit['discogs_release_id'] ?? '').isNotEmpty) {
+                hit = await DiscogsService.enrichReleaseImages(
+                  Map<String, String>.from(hit),
+                );
+              }
+              if (!context.mounted) return;
+              Navigator.pop(context, hit);
+            },
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Row(
@@ -289,15 +312,15 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
                     borderRadius: BorderRadius.circular(10),
                     child: img != null && img.isNotEmpty
                         ? SizedBox(
-                            width: 52,
-                            height: 52,
+                            width: 56,
+                            height: 56,
                             child: BggNetworkImage(url: img),
                           )
                         : Container(
-                            width: 52,
-                            height: 52,
-                            color: _format.color.withValues(alpha: 0.12),
-                            child: Icon(Icons.album, color: _format.color),
+                            width: 56,
+                            height: 56,
+                            color: fmt.color.withValues(alpha: 0.12),
+                            child: Icon(fmt.icon, color: fmt.color),
                           ),
                   ),
                   const SizedBox(width: 12),
@@ -307,19 +330,42 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
                       children: [
                         Text(
                           a['title'] ?? '',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           [
-                            if ((a['artist'] ?? '').isNotEmpty) a['artist'],
-                            if ((a['year'] ?? '').isNotEmpty) a['year'],
-                          ].whereType<String>().join(' · '),
+                            if ((a['artist'] ?? '').isNotEmpty) a['artist']!,
+                            fmt.label,
+                            if ((a['year'] ?? '').isNotEmpty) a['year']!,
+                          ].join(' · '),
                           style: TextStyle(
                             fontSize: 12,
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        if (barcode.isNotEmpty || catno.isNotEmpty)
+                          Text(
+                            [
+                              if (barcode.isNotEmpty) 'EAN $barcode',
+                              if (catno.isNotEmpty) 'Cat. $catno',
+                            ].join(' · '),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant
+                                  .withValues(alpha: 0.9),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                       ],
                     ),
                   ),
