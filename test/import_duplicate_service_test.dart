@@ -86,4 +86,40 @@ void main() {
     ]);
     expect(groups, isEmpty);
   });
+
+  test('_isPersonalOwnedCopy refuse copie groupe / autre auteur', () {
+    final me = 'user-me';
+    final personal = CollectionItem(
+      id: '1',
+      title: 'Azul',
+      category: CollectionCategory.boardgame,
+      isWishlist: false,
+      quantity: 1,
+      addedBy: me,
+      metadata: {'bgg_id': '1'},
+    );
+    final inGroup = CollectionItem(
+      id: '2',
+      title: 'Azul',
+      category: CollectionCategory.boardgame,
+      isWishlist: false,
+      quantity: 1,
+      addedBy: me,
+      groupId: 'group-1',
+      metadata: {'bgg_id': '1'},
+    );
+    final otherPerson = CollectionItem(
+      id: '3',
+      title: 'Azul',
+      category: CollectionCategory.boardgame,
+      isWishlist: false,
+      quantity: 1,
+      addedBy: 'someone-else',
+      locationUserId: me,
+      metadata: {'bgg_id': '1'},
+    );
+    expect(ImportDuplicateService.isPersonalOwnedCopy(personal, me), isTrue);
+    expect(ImportDuplicateService.isPersonalOwnedCopy(inGroup, me), isFalse);
+    expect(ImportDuplicateService.isPersonalOwnedCopy(otherPerson, me), isFalse);
+  });
 }

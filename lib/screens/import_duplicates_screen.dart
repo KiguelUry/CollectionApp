@@ -131,10 +131,12 @@ class _ImportDuplicatesScreenState extends State<ImportDuplicatesScreen> {
                           if (index == 0) {
                             return Text(
                               '${_groups.length} groupe${_groups.length > 1 ? 's' : ''} suspect${_groups.length > 1 ? 's' : ''} '
-                              '(plusieurs fiches distinctes pour le même jeu — '
-                              'pas juste une quantité ×2).\n'
-                              '« Suggéré » = fiche la plus complète. '
-                              'Tape Garder pour fusionner ; l’autre est supprimée.',
+                              'dans ta collection perso '
+                              '(pas les copies groupe / amis).\n'
+                              'Plusieurs fiches pour le même titre — '
+                              'pas juste une quantité ×2. '
+                              '« Suggéré » = la plus complète. '
+                              'Garder = fusionner ; l’autre est supprimée.',
                               style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme

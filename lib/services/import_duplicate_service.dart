@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_filters.dart';
+import '../utils/collection_item_scope.dart';
 import 'collection_refresh.dart';
 import 'inventory_service.dart';
 
@@ -95,14 +96,26 @@ abstract final class ImportDuplicateService {
     return null;
   }
 
+  /// Vrai doublon d’import = **tes** fiches perso uniquement.
+  /// Pas les copies groupe / foyer / objet d’un autre posé chez toi —
+  /// sinon on propose de fusionner (supprimer) la fiche de quelqu’un d’autre.
+  static bool isPersonalOwnedCopy(CollectionItem i, String userId) {
+    if (!isActiveCollectionItem(i) || i.isSold) return false;
+    if (i.addedBy != userId) return false;
+    final gid = i.groupId;
+    if (gid != null && gid.isNotEmpty) return false;
+    return true;
+  }
+
   static Future<List<DuplicateCandidateGroup>> findCandidates({
     CollectionCategory? category,
   }) async {
+    final userId = CollectionItemScope.currentUserId;
+    if (userId == null) return const [];
+
     final all = await InventoryService().fetchOwnedItems();
-    // Aligné sur la grille collection : hors wishlist / vendu / qty 0.
-    // Sinon une fiche « fantôme » (qty 0) + la vraie copie = faux doublon.
     final scoped = all.where((i) {
-      if (!isActiveCollectionItem(i) || i.isSold) return false;
+      if (!isPersonalOwnedCopy(i, userId)) return false;
       if (category != null) return i.category == category;
       return importCategories.contains(i.category);
     }).toList();
