@@ -332,36 +332,28 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
                                     bggId: widget.bggId,
                                     title: widget.itemTitle,
                                   );
-                                  return Row(
+                                  return Wrap(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                        WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 4,
                                     children: [
-                                      Expanded(
-                                        child: Text(
-                                          cleanDisplayText(widget.itemTitle),
-                                          maxLines: 3,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                        ),
+                                      Text(
+                                        cleanDisplayText(widget.itemTitle),
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                       ),
-                                      if (presence !=
-                                          CatalogPresence.none) ...[
-                                        const SizedBox(width: 8),
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 2,
-                                          ),
-                                          child: CatalogPresenceBadge(
-                                            presence: presence,
-                                            compact: false,
-                                          ),
+                                      if (presence != CatalogPresence.none)
+                                        CatalogPresenceBadge(
+                                          presence: presence,
+                                          compact: false,
                                         ),
-                                      ],
                                     ],
                                   );
                                 },

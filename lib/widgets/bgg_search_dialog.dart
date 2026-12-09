@@ -436,19 +436,18 @@ class _BggSearchDialogState extends State<BggSearchDialog> {
         hotRank: hotRank,
         bggRank: bggRank,
       ),
-      title: Row(
+      title: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          Expanded(
-            child: Text(
-              game['title']!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Text(
+            game['title']!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-          if (presence != CatalogPresence.none) ...[
-            const SizedBox(width: 8),
+          if (presence != CatalogPresence.none)
             CatalogPresenceBadge(presence: presence),
-          ],
         ],
       ),
       subtitle: subtitle,
