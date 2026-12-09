@@ -39,7 +39,8 @@ class WishlistSuggestionService {
       category == CollectionCategory.movie ||
       category == CollectionCategory.media ||
       category == CollectionCategory.videogame ||
-      category == CollectionCategory.book;
+      category == CollectionCategory.book ||
+      category == CollectionCategory.card;
 
   Future<List<WishlistSuggestion>> fetchSuggestions(
     CollectionCategory category, {
@@ -48,6 +49,10 @@ class WishlistSuggestionService {
     if (!supports(category)) return const [];
     if (category == CollectionCategory.boardgame) {
       return fetchBoardgameSuggestions(limit: limit);
+    }
+    if (category == CollectionCategory.card) {
+      // Les cartes sont rarement notées : on part des collections amis.
+      return _friendRatedSuggestions(category, limit: limit, minRating: 0);
     }
 
     final fromFriends = await _friendRatedSuggestions(category, limit: limit);
@@ -103,15 +108,16 @@ class WishlistSuggestionService {
     // 1 requête légère pour tous les amis visibles (plus N× SELECT *).
     List rows;
     try {
-      rows = await _client
+      var query = _client
           .from('collection_items')
           .select('title, image_url, rating, metadata, category, added_by')
           .eq('category', category.dbValue)
           .eq('is_wishlist', false)
-          .inFilter('added_by', viewable)
-          .gte('rating', minRating)
-          .order('rating', ascending: false)
-          .limit(80) as List;
+          .inFilter('added_by', viewable);
+      if (minRating > 0) {
+        query = query.gte('rating', minRating);
+      }
+      rows = await query.order('rating', ascending: false).limit(80) as List;
     } catch (_) {
       return [];
     }
@@ -181,8 +187,10 @@ class WishlistSuggestionService {
         reason =
             'Tes amis aiment le genre « $favoriteGenre » — celui-ci est bien noté chez eux.';
       } else {
-        reason =
-            'Un ami l’a noté ${(c['rating'] as double?)?.toStringAsFixed(1) ?? '4'}+.';
+        final rating = c['rating'] as double?;
+        reason = rating != null && rating > 0
+            ? 'Un ami l’a noté ${rating.toStringAsFixed(1)}+.'
+            : 'Un ami l’a dans sa collection.';
       }
 
       out.add(

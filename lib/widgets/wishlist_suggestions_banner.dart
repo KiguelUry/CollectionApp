@@ -72,6 +72,8 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
         'Jeux bien notés chez tes amis, ou populaires RAWG',
       CollectionCategory.book =>
         'Lectures bien notées chez tes amis, ou mangas tendance',
+      CollectionCategory.card =>
+        'Cartes que tes amis ont déjà — idées d’échange ou de chase',
       _ => 'Idées à choper',
     };
   }

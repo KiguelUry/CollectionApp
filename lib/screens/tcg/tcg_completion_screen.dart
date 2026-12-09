@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../models/card_subcategory.dart';
+import '../../models/pokemon_card_lang.dart';
 import '../../models/tcg_completion_summary.dart';
+import '../../models/tcg_set_info.dart';
 import '../../services/lorcast_service.dart';
 import '../../services/onepiece_tcg_service.dart';
 import '../../services/riftscribe_service.dart';
@@ -11,6 +13,7 @@ import '../../services/ygoprodeck_service.dart';
 import '../../widgets/app_app_bar.dart';
 import 'pokemon_series_blocks_screen.dart';
 import 'tcg_series_blocks_screen.dart';
+import 'tcg_set_cards_screen.dart';
 
 /// Vue progression par univers TCG (données collection, sans quota API).
 class TcgCompletionScreen extends StatefulWidget {
@@ -147,6 +150,26 @@ class _SubcategoryCard extends StatelessWidget {
     required this.onBrowse,
   });
 
+  void _openSet(BuildContext context, TcgSetProgressRow row) {
+    final sub = stat.subcategory;
+    final set = TcgSetInfo(
+      id: row.setKey,
+      name: row.setName?.isNotEmpty == true ? row.setName! : row.setKey,
+      code: row.setKey,
+      seriesName: '',
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TcgSetCardsScreen(
+          subcategory: sub,
+          set: set,
+          tcgLang: sub == CardSubcategory.pokemon ? PokemonCardLang.fr : null,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sub = stat.subcategory;
@@ -199,7 +222,7 @@ class _SubcategoryCard extends StatelessWidget {
               if (stat.topSets.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Sets les plus remplis',
+                  'Sets les plus remplis — tape pour compléter',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -212,12 +235,18 @@ class _SubcategoryCard extends StatelessWidget {
                   runSpacing: 6,
                   children: [
                     for (final row in stat.topSets.take(5))
-                      Chip(
+                      ActionChip(
                         visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          Icons.style_outlined,
+                          size: 14,
+                          color: sub.color,
+                        ),
                         label: Text(
                           '${row.setName ?? row.setKey} · ${row.owned}',
                           style: const TextStyle(fontSize: 11),
                         ),
+                        onPressed: () => _openSet(context, row),
                       ),
                   ],
                 ),
