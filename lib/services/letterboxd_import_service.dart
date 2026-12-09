@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
+import '../models/movie_watch_status.dart';
 import 'collection_refresh.dart';
 import 'inventory_service.dart';
 import 'movie_catalog_service.dart';
@@ -205,6 +206,9 @@ abstract final class LetterboxdImportService {
           if (row.year != null) 'year': row.year,
           if (row.letterboxdUri != null) 'letterboxd_uri': row.letterboxdUri,
           'import_source': 'letterboxd',
+          'watch_status': row.wishlist
+              ? MovieWatchStatus.toWatch.dbValue
+              : MovieWatchStatus.watched.dbValue,
         };
         meta.remove('title');
         meta.remove('image_url');

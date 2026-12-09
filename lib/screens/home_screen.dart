@@ -91,6 +91,7 @@ import 'manual_category_hub_screen.dart';
 import 'miniature_paint_queue_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
+import 'movie_watch_queue_screen.dart';
 import 'tech_collection_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
@@ -1743,6 +1744,14 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher',
           icon: Icons.search_rounded,
           onTap: _showMovieAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'À voir',
+          icon: Icons.visibility_outlined,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MovieWatchQueueScreen()),
+          ),
         ),
         CategoryQuickAction(
           label: 'Import Letterboxd',

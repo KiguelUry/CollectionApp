@@ -33,6 +33,36 @@ VideogamePlayStatus videogamePlayStatus(Map<String, dynamic>? metadata) {
   return VideogamePlayStatus.fromId(metadata?['play_status']?.toString());
 }
 
+/// Heures jouées (`hours_played`).
+double? videogameHoursPlayed(Map<String, dynamic>? metadata) {
+  final raw = metadata?['hours_played'];
+  if (raw is num) return raw.toDouble();
+  return double.tryParse(raw?.toString().replaceAll(',', '.') ?? '');
+}
+
+/// Nombre de sessions (`play_sessions`).
+int videogamePlaySessions(Map<String, dynamic>? metadata) {
+  final raw = metadata?['play_sessions'];
+  if (raw is num) return raw.round().clamp(0, 99999);
+  return int.tryParse(raw?.toString() ?? '')?.clamp(0, 99999) ?? 0;
+}
+
+String videogamePlaytimeLabel(Map<String, dynamic>? metadata) {
+  final hours = videogameHoursPlayed(metadata);
+  final sessions = videogamePlaySessions(metadata);
+  final parts = <String>[];
+  if (hours != null && hours > 0) {
+    final h = hours == hours.roundToDouble()
+        ? '${hours.round()} h'
+        : '${hours.toStringAsFixed(1)} h';
+    parts.add(h);
+  }
+  if (sessions > 0) {
+    parts.add(sessions == 1 ? '1 session' : '$sessions sessions');
+  }
+  return parts.isEmpty ? 'Pas encore chronométré' : parts.join(' · ');
+}
+
 double? videogameCommunityRating(Map<String, dynamic>? metadata) {
   return double.tryParse(metadata?['rawg_rating']?.toString() ?? '');
 }

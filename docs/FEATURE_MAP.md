@@ -41,8 +41,14 @@ Séries / volumes · ISBN · Open Library / Google Books · AniList / MangaDex �
 ### Cartes / TCG ★★★
 Multi-API · sets · complétion · **Desiderata amis** · suggestions wishlist.
 
-### Films ★★★ · Jeux vidéo ★★★ · Vinyles / CD ★★★
-TMDB / RAWG / Discogs · imports · discover.
+### Films ★★★★
+TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file) · discover.
+
+### Jeux vidéo ★★★★
+RAWG · Steam · **statut + %** · **heures / sessions** · classement · discover.
+
+### Vinyles / CD ★★★
+Discogs · imports · discover.
 
 ### Lego ★★
 Rebrickable · **% monté** · file À monter · suggestions amis.
@@ -78,13 +84,15 @@ Voitures, timbres, monnaies · metadata only.
 | Complétion sets + Desiderata | TCG |
 | % monté | Lego |
 | Statut peinture / armée | Miniatures |
+| Vu / à voir | Films |
+| Heures / sessions | JV |
 | Garanties | Tech |
 
 ---
 
 ## 4. Idées (au fil du smoke)
 
-- JV : sessions / heures · Films : vu / à voir  
+- JV : sessions / heures ✅ · Films : vu / à voir ✅  
 - Miniatures : listes d’armée / points  
 - Sneakers : alertes prix (plus tard)  
 - Spiritueux : carnet dégustation ✅ (file ouvertes)  
@@ -98,7 +106,7 @@ Voitures, timbres, monnaies · metadata only.
 | Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Import | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Market | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
-| Métier fort | ✅ | ✅ | ✅ | ◐ | ◐ | ✅ | ✅ | ✅ |
+| Métier fort | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
 

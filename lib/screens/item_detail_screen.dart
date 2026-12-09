@@ -59,6 +59,7 @@ import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
 import '../utils/lego_build_progress.dart';
+import '../models/movie_watch_status.dart';
 import '../models/paint_status.dart';
 import '../models/sneaker_wear.dart';
 import '../utils/boardgame_display.dart';
@@ -1039,6 +1040,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final isCard = _item.category == CollectionCategory.card;
     final isTech = _item.category == CollectionCategory.tech;
     final isVideogame = _item.category == CollectionCategory.videogame;
+    final isMovie = _item.category == CollectionCategory.movie;
     final isLego = _item.category == CollectionCategory.lego;
     final isMiniature = _item.category == CollectionCategory.miniature;
     final isSneaker = _item.category == CollectionCategory.sneaker;
@@ -1622,6 +1624,23 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             _saveNow();
                           },
                         ),
+                      ),
+                    ],
+                    if (!isWishlist && isMovie) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.visibility_outlined,
+                        title: 'Visionnage',
+                        subtitle: MovieWatchStatus.fromDbValue(
+                          _item.metadata?['watch_status']?.toString(),
+                        ).label,
+                        accent: CollectionCategory.movie.color,
+                        expanded: _expandedBento == 'watch',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'watch' ? null : 'watch',
+                        ),
+                        child: _buildMovieWatchPanel(ro),
                       ),
                     ],
                     if (!(isBoardgame && !isWishlist)) ...[
@@ -3045,6 +3064,50 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         SnackBar(content: Text('Enregistrement impossible : $e')),
       );
     }
+  }
+
+  Widget _buildMovieWatchPanel(bool ro) {
+    final status = MovieWatchStatus.fromDbValue(
+      _item.metadata?['watch_status']?.toString(),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<MovieWatchStatus>(
+          initialValue: status,
+          decoration: const InputDecoration(
+            labelText: 'Statut',
+            border: OutlineInputBorder(),
+          ),
+          items: MovieWatchStatus.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
+          onChanged: ro
+              ? null
+              : (v) async {
+                  if (v == null) return;
+                  final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                  meta['watch_status'] = v.dbValue;
+                  await _persistItemMetadata(meta);
+                },
+        ),
+        if (!ro && status != MovieWatchStatus.watched) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () async {
+                final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                meta['watch_status'] = MovieWatchStatus.watched.dbValue;
+                await _persistItemMetadata(meta);
+              },
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: const Text('Marquer vu'),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _buildSneakerWearPanel(bool ro) {

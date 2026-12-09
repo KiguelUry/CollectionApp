@@ -10,8 +10,11 @@ import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/lego_build_progress.dart';
+import '../models/movie_watch_status.dart';
 import '../models/paint_status.dart';
 import '../models/sneaker_wear.dart';
+import '../models/videogame_platform.dart';
+import '../utils/videogame_metadata.dart';
 import '../utils/holder_label_utils.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/item_group_count.dart';
@@ -380,6 +383,22 @@ class CollectionItemTile extends StatelessWidget {
             bottom: 4,
             left: 4,
             child: _badge('Ouverte', Colors.brown.shade700),
+          ),
+        if (category == CollectionCategory.movie &&
+            !item.isWishlist &&
+            !item.isSold)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _movieWatchBadge(),
+          ),
+        if (category == CollectionCategory.videogame &&
+            !item.isWishlist &&
+            !item.isSold)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _videogamePlayBadge(),
           ),
       ],
     );
@@ -1069,6 +1088,36 @@ class CollectionItemTile extends StatelessWidget {
       SneakerWear.worn => Colors.orange.shade800,
     };
     return _badge(wear.shortLabel, color);
+  }
+
+  Widget _movieWatchBadge() {
+    final status = MovieWatchStatus.fromDbValue(
+      item.metadata?['watch_status']?.toString(),
+    );
+    final color = switch (status) {
+      MovieWatchStatus.watched => Colors.green.shade700,
+      MovieWatchStatus.rewatch => Colors.deepPurple.shade400,
+      MovieWatchStatus.toWatch => Colors.pink.shade700,
+    };
+    return _badge(status.shortLabel, color);
+  }
+
+  Widget _videogamePlayBadge() {
+    final status = videogamePlayStatus(item.metadata);
+    final hours = videogameHoursPlayed(item.metadata);
+    if (hours != null && hours > 0 && status == VideogamePlayStatus.playing) {
+      final label = hours == hours.roundToDouble()
+          ? '${hours.round()} h'
+          : '${hours.toStringAsFixed(1)} h';
+      return _badge(label, Colors.green.shade800);
+    }
+    final color = switch (status) {
+      VideogamePlayStatus.completed => Colors.green.shade700,
+      VideogamePlayStatus.playing => Colors.lightGreen.shade700,
+      VideogamePlayStatus.abandoned => Colors.blueGrey.shade600,
+      VideogamePlayStatus.backlog => Colors.amber.shade800,
+    };
+    return _badge(status.label, color);
   }
 
   Widget _badge(String label, Color color) {

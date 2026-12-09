@@ -5,7 +5,9 @@ import '../utils/tech_warranty.dart';
 import 'book_subcategory.dart';
 import 'card_subcategory.dart';
 import 'figure_line.dart';
+import 'movie_watch_status.dart';
 import 'sneaker_wear.dart';
+import '../utils/videogame_metadata.dart';
 import 'miniature_system.dart';
 import 'paint_status.dart';
 import 'pokemon_card_lang.dart';
@@ -212,18 +214,31 @@ class CategoryMetadata {
         }
         return model;
       case CollectionCategory.videogame:
-        return item.metadata?['platform']?.toString();
+        final platform = item.metadata?['platform']?.toString();
+        final playtime = videogamePlaytimeLabel(item.metadata);
+        final parts = <String>[
+          if (platform != null && platform.isNotEmpty) platform,
+          if (playtime != 'Pas encore chronométré') playtime,
+        ];
+        return parts.isEmpty ? null : parts.join(' · ');
       case CollectionCategory.movie:
         final fmt = MoviePhysicalFormat.fromDbValue(
           item.metadata?['physical_format']?.toString(),
+        );
+        final watch = MovieWatchStatus.fromDbValue(
+          item.metadata?['watch_status']?.toString(),
         );
         final year = item.metadata?['year']?.toString().trim();
         final yearOrig = item.metadata?['year_original']?.toString().trim();
         final y = (year != null && year.isNotEmpty)
             ? year
             : (yearOrig != null && yearOrig.isNotEmpty ? yearOrig : null);
-        if (y != null) return '${fmt.label} · $y';
-        return fmt.label;
+        final parts = <String>[
+          fmt.label,
+          ?y,
+          watch.shortLabel,
+        ];
+        return parts.join(' · ');
       case CollectionCategory.wildlife:
         return item.metadata?['scientific_name']?.toString();
       case CollectionCategory.restaurant:
@@ -459,12 +474,24 @@ class CategoryMetadata {
         if ((m['year'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Année', m['year'].toString()));
         }
+        final hours = videogameHoursPlayed(m);
+        if (hours != null && hours > 0) {
+          rows.add(MapEntry('Heures', hours.toString()));
+        }
+        final sessions = videogamePlaySessions(m);
+        if (sessions > 0) {
+          rows.add(MapEntry('Sessions', '$sessions'));
+        }
         break;
       case CollectionCategory.movie:
         rows.add(MapEntry(
           'Support',
           MoviePhysicalFormat.fromDbValue(m['physical_format']?.toString())
               .label,
+        ));
+        rows.add(MapEntry(
+          'Visionnage',
+          MovieWatchStatus.fromDbValue(m['watch_status']?.toString()).label,
         ));
         if ((m['year'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Année', m['year'].toString()));

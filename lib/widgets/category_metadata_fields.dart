@@ -5,6 +5,7 @@ import '../models/category_metadata.dart';
 import '../models/figure_line.dart';
 import '../models/lego_build_kind.dart';
 import '../models/miniature_system.dart';
+import '../models/movie_watch_status.dart';
 import '../models/paint_status.dart';
 import '../models/perfume_concentration_bucket.dart';
 import '../models/sneaker_brand_family.dart';
@@ -113,6 +114,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   final _movieDirectorController = TextEditingController();
   String _movieKind = 'movie';
   MoviePhysicalFormat _movieFormat = MoviePhysicalFormat.bluray;
+  MovieWatchStatus _movieWatchStatus = MovieWatchStatus.toWatch;
+  final _gameHoursController = TextEditingController();
 
   // High-Tech
   late TechSubcategory _techSub =
@@ -187,6 +190,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
     _watchYearController.dispose();
     _gamePlatformController.dispose();
     _gameYearController.dispose();
+    _gameHoursController.dispose();
     _movieYearController.dispose();
     _movieDirectorController.dispose();
     _techBrandController.dispose();
@@ -302,11 +306,16 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             'platform': _gamePlatformController.text.trim(),
           if (_gameYearController.text.trim().isNotEmpty)
             'year': _gameYearController.text.trim(),
+          if (_gameHoursController.text.trim().isNotEmpty)
+            'hours_played': double.tryParse(
+              _gameHoursController.text.trim().replaceAll(',', '.'),
+            ),
         };
       case CollectionCategory.movie:
         return {
           'media_kind': _movieKind,
           'physical_format': _movieFormat.dbValue,
+          'watch_status': _movieWatchStatus.dbValue,
           if (_movieYearController.text.trim().isNotEmpty)
             'year': _movieYearController.text.trim(),
           if (_movieDirectorController.text.trim().isNotEmpty)
@@ -879,6 +888,14 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(labelText: 'Année de sortie'),
         ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _gameHoursController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Heures jouées (optionnel)',
+          ),
+        ),
       ];
 
   List<Widget> _movieFields() => [
@@ -901,6 +918,16 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           ],
           onChanged: (v) =>
               setState(() => _movieFormat = v ?? MoviePhysicalFormat.bluray),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<MovieWatchStatus>(
+          initialValue: _movieWatchStatus,
+          decoration: const InputDecoration(labelText: 'Visionnage'),
+          items: MovieWatchStatus.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
+          onChanged: (v) =>
+              setState(() => _movieWatchStatus = v ?? _movieWatchStatus),
         ),
         const SizedBox(height: 12),
         TextField(

@@ -259,6 +259,58 @@ class VideogameDetailSection extends StatelessWidget {
             );
           }).toList(),
         ),
+        const SizedBox(height: 16),
+        Text(
+          'Temps de jeu',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: accent,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          videogamePlaytimeLabel(metadata),
+          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+        ),
+        if (!readOnly) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.timer_outlined, size: 16),
+                label: const Text('+1 h'),
+                onPressed: () => _update((m) {
+                  final cur = videogameHoursPlayed(m) ?? 0;
+                  m['hours_played'] = cur + 1;
+                  return m;
+                }),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.schedule, size: 16),
+                label: const Text('+5 h'),
+                onPressed: () => _update((m) {
+                  final cur = videogameHoursPlayed(m) ?? 0;
+                  m['hours_played'] = cur + 5;
+                  return m;
+                }),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Session'),
+                onPressed: () => _update((m) {
+                  m['play_sessions'] = videogamePlaySessions(m) + 1;
+                  if (videogamePlayStatus(m) == VideogamePlayStatus.backlog) {
+                    m['play_status'] = VideogamePlayStatus.playing.id;
+                  }
+                  return m;
+                }),
+              ),
+            ],
+          ),
+        ],
         if (summary != null && summary.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(
