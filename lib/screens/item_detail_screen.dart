@@ -58,6 +58,7 @@ import '../utils/wishlist_market_metadata.dart';
 import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
+import '../utils/lego_build_progress.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansion_flow.dart';
@@ -1036,6 +1037,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final isCard = _item.category == CollectionCategory.card;
     final isTech = _item.category == CollectionCategory.tech;
     final isVideogame = _item.category == CollectionCategory.videogame;
+    final isLego = _item.category == CollectionCategory.lego;
     final cardSetName = _item.metadata?['set_name']?.toString().trim();
     final canOpenSet =
         isCard &&
@@ -1704,6 +1706,21 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               _expandedBento == 'sale' ? null : 'sale',
                         ),
                         child: _buildDoublesSalePanel(ro, isBoardgame),
+                      ),
+                    ],
+                    if (!isWishlist && isLego) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.handyman_outlined,
+                        title: 'Montage',
+                        subtitle: legoBuildLabel(_item.metadata),
+                        accent: Colors.red.shade700,
+                        expanded: _expandedBento == 'lego_build',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'lego_build' ? null : 'lego_build',
+                        ),
+                        child: _buildLegoBuildPanel(ro),
                       ),
                     ],
                     if ((!isWishlist || isTech) && !isBoardgame) ...[
@@ -2942,6 +2959,86 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             label: const Text('Voir sur BoardGameGeek'),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _buildLegoBuildPanel(bool ro) {
+    final progress = (legoBuildProgress(_item.metadata) ?? 0).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          progress >= 100
+              ? 'Set monté'
+              : progress <= 0
+                  ? 'Pas encore commencé'
+                  : 'En cours · ${progress.round()} %',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Slider(
+          value: progress,
+          max: 100,
+          divisions: 20,
+          label: '${progress.round()} %',
+          onChanged: ro
+              ? null
+              : (v) {
+                  final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                  meta.addAll(legoBuildMetadataPatch(v.round()));
+                  setState(() => _item = _item.copyWith(metadata: meta));
+                },
+          onChangeEnd: ro
+              ? null
+              : (v) async {
+                  final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                  meta.addAll(legoBuildMetadataPatch(v.round()));
+                  setState(() => _item = _item.copyWith(metadata: meta));
+                  try {
+                    await Supabase.instance.client
+                        .from('collection_items')
+                        .update({'metadata': meta})
+                        .eq('id', _item.id);
+                    InventoryService.patchRow(
+                      _item.id,
+                      (row) => row['metadata'] = meta,
+                    );
+                    CollectionRefresh.instance.bump();
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Enregistrement impossible : $e')),
+                    );
+                  }
+                },
+        ),
+        if (!ro)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: progress >= 100
+                  ? null
+                  : () async {
+                      final meta =
+                          Map<String, dynamic>.from(_item.metadata ?? {});
+                      meta.addAll(legoBuildMetadataPatch(100));
+                      setState(() => _item = _item.copyWith(metadata: meta));
+                      try {
+                        await Supabase.instance.client
+                            .from('collection_items')
+                            .update({'metadata': meta})
+                            .eq('id', _item.id);
+                        InventoryService.patchRow(
+                          _item.id,
+                          (row) => row['metadata'] = meta,
+                        );
+                        CollectionRefresh.instance.bump();
+                      } catch (_) {}
+                    },
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: const Text('Marquer monté'),
+            ),
+          ),
       ],
     );
   }

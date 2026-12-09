@@ -21,6 +21,7 @@ import 'tcg/pokemon_series_blocks_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_global_search_screen.dart';
 import 'tcg/tcg_series_blocks_screen.dart';
+import 'tcg/tcg_trade_desk_screen.dart';
 
 /// Hub Cartes — même DA que Jeux de société.
 class CardsCollectionScreen extends StatefulWidget {
@@ -339,6 +340,16 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Desiderata',
+          description: 'Chase & prêts entre amis',
+          icon: Icons.swap_horiz_rounded,
+          color: Colors.teal.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
           ),
         ),
         for (final sub in CardSubcategory.hubOrder)

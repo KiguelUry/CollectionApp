@@ -88,6 +88,7 @@ import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
 import 'tech_collection_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
+import 'tcg/tcg_trade_desk_screen.dart';
 import 'videogame_collection_screen.dart';
 import 'videogame_ranking_screen.dart';
 import 'watch_collection_screen.dart';
@@ -1630,6 +1631,14 @@ class _HomeScreenState extends State<HomeScreen>
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
+          ),
+        ),
+        CategoryQuickAction(
+          label: 'Desiderata',
+          icon: Icons.swap_horiz_rounded,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
           ),
         ),
       ],

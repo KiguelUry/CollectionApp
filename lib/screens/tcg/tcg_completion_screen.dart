@@ -14,6 +14,7 @@ import '../../widgets/app_app_bar.dart';
 import 'pokemon_series_blocks_screen.dart';
 import 'tcg_series_blocks_screen.dart';
 import 'tcg_set_cards_screen.dart';
+import 'tcg_trade_desk_screen.dart';
 
 /// Vue progression par univers TCG (données collection, sans quota API).
 class TcgCompletionScreen extends StatefulWidget {
@@ -84,7 +85,19 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
         _stats.fold<int>(0, (sum, s) => sum + s.ownedCards);
 
     return Scaffold(
-      appBar: const AppAppBar(title: 'Complétion TCG'),
+      appBar: AppAppBar(
+        title: 'Complétion TCG',
+        actions: [
+          IconButton(
+            tooltip: 'Desiderata amis',
+            icon: const Icon(Icons.swap_horiz_rounded),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
+            ),
+          ),
+        ],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -114,6 +127,17 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
                                 fontSize: 13,
                                 color: scheme.onSurfaceVariant,
                               ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const TcgTradeDeskScreen(),
+                                ),
+                              ),
+                              icon: const Icon(Icons.swap_horiz_rounded),
+                              label: const Text('Desiderata · chase & prêts'),
                             ),
                           ],
                         ),

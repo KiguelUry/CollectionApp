@@ -1,4 +1,5 @@
 import '../models/collection_item.dart';
+import '../models/pokemon_card_lang.dart';
 import '../services/inventory_service.dart';
 import '../utils/collection_item_scope.dart';
 
@@ -31,6 +32,16 @@ Set<String> overlapKeysFor({
   addId('letterboxd', meta['letterboxd_uri']?.toString());
   addId('anilist', meta['anilist_id']?.toString());
   addId('rebrickable', meta['rebrickable_id']?.toString());
+  // TCG — ids stables par univers (évite les faux positifs titre seul).
+  addId('tcgdex', meta['tcgdex_id']?.toString());
+  addId('pokemon_tcg', meta['pokemon_tcg_id']?.toString());
+  addId('scryfall', meta['scryfall_id']?.toString());
+  addId('ygoprodeck', meta['ygoprodeck_id']?.toString());
+  addId('lorcast', meta['lorcast_id']?.toString());
+  addId('riftscribe', meta['riftscribe_id']?.toString());
+  addId('onepiece', meta['onepiece_card_id']?.toString());
+  final pokemonKey = PokemonCardLang.catalogKeyFromMetadata(meta);
+  if (pokemonKey.isNotEmpty) addId('pokemon_key', pokemonKey);
 
   if (title.trim().isNotEmpty) keys.add('$categoryDb|${_norm(title)}');
   final orig = originalTitle?.trim() ?? meta['original_title']?.toString().trim();

@@ -9,6 +9,7 @@ import '../utils/boardgame_display.dart';
 import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
+import '../utils/lego_build_progress.dart';
 import '../utils/holder_label_utils.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/item_group_count.dart';
@@ -344,6 +345,14 @@ class CollectionItemTile extends StatelessWidget {
             left: 4,
             right: 4,
             child: _badge('Vendu', Colors.grey.shade700),
+          ),
+        if (category == CollectionCategory.lego &&
+            !item.isWishlist &&
+            !item.isSold)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _legoBuildBadge(),
           ),
       ],
     );
@@ -998,6 +1007,17 @@ class CollectionItemTile extends StatelessWidget {
       right: onDelete != null ? 32 : 4,
       child: _badge(label, color),
     );
+  }
+
+  Widget _legoBuildBadge() {
+    final progress = legoBuildProgress(item.metadata) ?? 0;
+    if (progress >= 100) {
+      return _badge('Monté', Colors.green.shade700);
+    }
+    if (progress <= 0) {
+      return _badge('À monter', Colors.amber.shade800);
+    }
+    return _badge('$progress %', Colors.deepOrange.shade700);
   }
 
   Widget _badge(String label, Color color) {
