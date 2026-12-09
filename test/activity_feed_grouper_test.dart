@@ -103,7 +103,7 @@ void main() {
         id: '2',
         actor: 'a',
         type: 'wishlist_added',
-        at: now.subtract(const Duration(days: 2)),
+        at: now.subtract(const Duration(hours: 20)),
         category: 'boardgame',
       ),
     ];
@@ -114,7 +114,7 @@ void main() {
     expect(aGroups.first.categories, {'book', 'boardgame'});
   });
 
-  test('coupe si écart > 7 jours', () {
+  test('coupe si écart > 36 h', () {
     final now = DateTime(2026, 11, 16, 18);
     final events = [
       _ev(id: '1', actor: 'a', type: 'item_added', at: now),
@@ -122,7 +122,21 @@ void main() {
         id: '2',
         actor: 'a',
         type: 'item_added',
-        at: now.subtract(const Duration(days: 8)),
+        at: now.subtract(const Duration(hours: 40)),
+      ),
+    ];
+    expect(groupActivityEvents(events).length, 2);
+  });
+
+  test('deux sessions séparées à 2 jours d\'écart', () {
+    final now = DateTime(2026, 11, 16, 18);
+    final events = [
+      _ev(id: '1', actor: 'a', type: 'item_added', at: now),
+      _ev(
+        id: '2',
+        actor: 'a',
+        type: 'item_added',
+        at: now.subtract(const Duration(days: 2)),
       ),
     ];
     expect(groupActivityEvents(events).length, 2);

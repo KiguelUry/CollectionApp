@@ -50,14 +50,25 @@ int resolveMosaicTiles(int count, FeedMosaicDensity density) {
   return 12;
 }
 
-/// Peu d'items → mur polaroid horizontal plutôt qu'une seule image pleine largeur.
+/// Mur horizontal léger : seulement 1–2 items en auto (sinon mosaïque plate).
 bool usePolaroidWall(int count, FeedMosaicDensity density) {
   if (density == FeedMosaicDensity.one) return false;
-  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 6) {
+  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 2) {
     return false;
   }
-  // Auto / densités légères : mur jusqu'à 6 pour un rythme « polaroid ».
-  return count <= 6;
+  // Auto : max 2 tuiles « carte » — au-delà, grille plate (moins de coupe).
+  return count <= 2;
+}
+
+/// Badge type d'activité (évite le vague « Mixte »).
+String? feedKindBadge(ActivityFeedGroup group) {
+  final parts = <String>[];
+  if (group.collectionCount > 0) parts.add('Collection');
+  if (group.wishlistCount > 0) parts.add('Wishlist');
+  if (group.ratingCount > 0) parts.add('Notes');
+  if (parts.length >= 2) return parts.join(' + ');
+  if (group.categories.length > 1) return 'Plusieurs catégories';
+  return categoryBadgeLabel(group.head.itemCategory);
 }
 
 bool feedEventMatchesKind(ActivityEvent e, FeedActivityKindFilter kind) {
@@ -175,10 +186,7 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
     final e = group.head;
     final tiles = resolveMosaicTiles(group.count, widget.density);
     final slides = _chunk(group.events, tiles);
-    final cats = group.categories;
-    final cat = cats.length > 1
-        ? 'Mixte'
-        : categoryBadgeLabel(e.itemCategory);
+    final cat = feedKindBadge(group);
     final verb = feedVerbFor(group);
     final summary = group.isBurst
         ? verb
@@ -270,17 +278,18 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                   padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
                   child: Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       for (final ev in group.events)
                         SizedBox(
                           width: tileW,
                           child: AspectRatio(
-                            aspectRatio: 0.72,
+                            aspectRatio: 0.75,
                             child: _PolaroidTile(
                               event: ev,
                               large: false,
+                              flat: true,
                               isWishlist: ev.eventType == 'wishlist_added',
                               onOpen: widget.onOpenItem,
                               onQuickWishlist: widget.onQuickWishlist,
@@ -292,21 +301,21 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                   ),
                 );
               }
-              // Mosaïque : hauteur calée sur lignes × colonnes (plus de cut du bas).
-              final wide = constraints.maxWidth >= 520;
-              final cols = tiles <= 2
-                  ? 2
-                  : tiles <= 4
+              // Mosaïque : hauteur = lignes réelles (pas de clamp qui coupe le bas).
+              final slideCount = group.count.clamp(1, tiles);
+              final cols = slideCount <= 2
+                  ? slideCount.clamp(1, 2)
+                  : slideCount <= 4
                       ? 2
                       : 3;
-              final rows = (tiles / cols).ceil().clamp(1, 4);
+              final rows = (slideCount / cols).ceil().clamp(1, 4);
               final cellW =
                   (constraints.maxWidth - 16 - (cols - 1) * 6) / cols;
-              const cellRatio = 0.82;
+              const cellRatio = 0.78;
               final cellH = cellW / cellRatio;
               final mosaicH = 16 + rows * cellH + (rows - 1) * 6;
               return SizedBox(
-                height: mosaicH.clamp(140.0, wide ? 420.0 : 360.0),
+                height: mosaicH < 140 ? 140.0 : mosaicH,
                 child: Stack(
                   children: [
                     PageView.builder(
@@ -497,13 +506,7 @@ class _MosaicSlide extends StatelessWidget {
       );
     }
     // Grille dimensionnée sur le nombre réel d'items (pas de cases vides).
-    final cols = n <= 2
-        ? 2
-        : n <= 4
-            ? 2
-            : n <= 6
-                ? 3
-                : 3;
+    final cols = n <= 2 ? n.clamp(1, 2) : n <= 4 ? 2 : 3;
     return Padding(
       padding: const EdgeInsets.all(8),
       child: GridView.builder(
@@ -512,12 +515,13 @@ class _MosaicSlide extends StatelessWidget {
           crossAxisCount: cols,
           mainAxisSpacing: 6,
           crossAxisSpacing: 6,
-          childAspectRatio: 0.82,
+          childAspectRatio: 0.78,
         ),
         itemCount: n,
         itemBuilder: (context, i) => _PolaroidTile(
           event: events[i],
           large: false,
+          flat: true,
           isWishlist: events[i].eventType == 'wishlist_added',
           onOpen: onOpen,
           onQuickWishlist: onQuickWishlist,
@@ -531,6 +535,7 @@ class _MosaicSlide extends StatelessWidget {
 class _PolaroidTile extends StatelessWidget {
   final ActivityEvent event;
   final bool large;
+  final bool flat;
   final bool isWishlist;
   final ValueChanged<ActivityEvent> onOpen;
   final ValueChanged<ActivityEvent>? onQuickWishlist;
@@ -541,6 +546,7 @@ class _PolaroidTile extends StatelessWidget {
     required this.large,
     required this.isWishlist,
     required this.onOpen,
+    this.flat = false,
     this.onQuickWishlist,
     this.adding = false,
   });
@@ -551,8 +557,10 @@ class _PolaroidTile extends StatelessWidget {
     final url = event.itemImageUrl;
     final book = event.itemCategory == 'book';
     return Material(
-      color: Colors.black.withValues(alpha: 0.25),
-      borderRadius: BorderRadius.circular(large ? 0 : 10),
+      color: flat
+          ? scheme.surfaceContainerHighest.withValues(alpha: 0.55)
+          : Colors.black.withValues(alpha: 0.25),
+      borderRadius: BorderRadius.circular(large ? 0 : (flat ? 12 : 10)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => onOpen(event),
@@ -562,10 +570,10 @@ class _PolaroidTile extends StatelessWidget {
             if (url != null && url.isNotEmpty)
               CollectionCoverImage(
                 url: url,
-                // Contenir : plus de couvertures tronquées / cases « coupées ».
-                fit: BoxFit.contain,
+                // Flat : cover remplit la case ; polaroid : contain + cadre.
+                fit: flat ? BoxFit.cover : BoxFit.contain,
                 bookCover: book,
-                boxedCover: !book,
+                boxedCover: !flat && !book,
               )
             else
               ColoredBox(

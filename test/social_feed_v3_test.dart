@@ -24,11 +24,11 @@ void main() {
       expect(resolveMosaicTiles(20, FeedMosaicDensity.sixteen), 16);
     });
 
-    test('polaroid wall for few items', () {
+    test('compact wall only for 1–2 items in auto', () {
       expect(usePolaroidWall(1, FeedMosaicDensity.auto), isTrue);
-      expect(usePolaroidWall(3, FeedMosaicDensity.auto), isTrue);
-      expect(usePolaroidWall(6, FeedMosaicDensity.auto), isTrue);
-      expect(usePolaroidWall(7, FeedMosaicDensity.auto), isFalse);
+      expect(usePolaroidWall(2, FeedMosaicDensity.auto), isTrue);
+      expect(usePolaroidWall(3, FeedMosaicDensity.auto), isFalse);
+      expect(usePolaroidWall(6, FeedMosaicDensity.auto), isFalse);
       expect(usePolaroidWall(1, FeedMosaicDensity.one), isFalse);
     });
   });

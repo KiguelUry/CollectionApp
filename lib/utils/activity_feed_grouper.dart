@@ -130,8 +130,9 @@ const _mergeableTypes = {
   'item_rated',
 };
 
-/// Fenêtre large : une même « session sociale » sur plusieurs jours.
-const _mergeWindow = Duration(days: 7);
+/// Fenêtre courte : une « session » (~1,5 j) — les ajouts étalés
+/// deviennent plusieurs posts (sentiment de neuf).
+const _mergeWindow = Duration(hours: 36);
 
 bool _mergeable(ActivityEvent newer, ActivityEvent older) {
   if (newer.actorId != older.actorId) return false;
