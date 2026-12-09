@@ -128,23 +128,34 @@ const _mergeableTypes = {
   'item_added',
   'wishlist_added',
   'item_rated',
+  'trophies_updated',
 };
 
-/// Fenêtre courte : une « session » (~1,5 j) — les ajouts étalés
-/// deviennent plusieurs posts (sentiment de neuf).
-const _mergeWindow = Duration(hours: 36);
+/// Fenêtre ~5 j — mais **même type** seulement (collection ≠ wishlist ≠ notes).
+const _mergeWindow = Duration(days: 5);
+
+String _kindBucket(String eventType) => switch (eventType) {
+      'item_added' => 'collection',
+      'wishlist_added' => 'wishlist',
+      'item_rated' || 'trophies_updated' => 'rating',
+      _ => eventType,
+    };
 
 bool _mergeable(ActivityEvent newer, ActivityEvent older) {
   if (newer.actorId != older.actorId) return false;
   if (!_mergeableTypes.contains(newer.eventType)) return false;
   if (!_mergeableTypes.contains(older.eventType)) return false;
+  if (_kindBucket(newer.eventType) != _kindBucket(older.eventType)) {
+    return false;
+  }
   return newer.createdAt.difference(older.createdAt).abs() <= _mergeWindow;
 }
 
-/// Chaînage : deux actions successives du même ami à ≤ 7 j d'écart.
+/// Chaînage : même ami, même type d'acti, ≤ 5 j d'écart.
 bool _chainMergeable(ActivityEvent a, ActivityEvent b) {
   if (a.actorId != b.actorId) return false;
   if (!_mergeableTypes.contains(a.eventType)) return false;
   if (!_mergeableTypes.contains(b.eventType)) return false;
+  if (_kindBucket(a.eventType) != _kindBucket(b.eventType)) return false;
   return a.createdAt.difference(b.createdAt).abs() <= _mergeWindow;
 }

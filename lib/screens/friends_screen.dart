@@ -274,6 +274,26 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
 
     if (wide) {
+      final Widget mainPane;
+      if (_tab == 0) {
+        mainPane = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Expanded(
+              child: FriendsActivityFeed(compactChrome: true),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 340,
+              child: _buildDesktopSidebar(pending),
+            ),
+          ],
+        );
+      } else if (_tab == 1) {
+        mainPane = _buildPeopleTab();
+      } else {
+        mainPane = _buildRequestsTab();
+      }
       return Scaffold(
         body: _echosChrome(
           pending: pending,
@@ -282,19 +302,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               constraints: const BoxConstraints(maxWidth: 1080),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Expanded(
-                      child: FriendsActivityFeed(compactChrome: true),
-                    ),
-                    const SizedBox(width: 16),
-                    SizedBox(
-                      width: 340,
-                      child: _buildDesktopSidebar(pending),
-                    ),
-                  ],
-                ),
+                child: mainPane,
               ),
             ),
           ),

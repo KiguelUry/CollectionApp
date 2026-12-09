@@ -43,20 +43,19 @@ int resolveMosaicTiles(int count, FeedMosaicDensity density) {
     if (forced <= 0) return count.clamp(1, 16);
     return forced.clamp(1, count.clamp(1, 16));
   }
-  // Auto : mur compact (évite 1–2 polaroids géants).
+  // Auto : toujours grille (pas de carte pleine hauteur).
   if (count <= 1) return 1;
   if (count <= 6) return count;
   if (count <= 9) return 9;
   return 12;
 }
 
-/// Mur horizontal léger : seulement 1–2 items en auto (sinon mosaïque plate).
+/// Mur horizontal : désactivé en auto (trop grand sur PC).
 bool usePolaroidWall(int count, FeedMosaicDensity density) {
-  if (density == FeedMosaicDensity.one) return false;
-  if (density != FeedMosaicDensity.auto && density.tilesPerSlide > 2) {
+  if (density == FeedMosaicDensity.auto || density == FeedMosaicDensity.one) {
     return false;
   }
-  // Auto : max 2 tuiles « carte » — au-delà, grille plate (moins de coupe).
+  if (density.tilesPerSlide > 2) return false;
   return count <= 2;
 }
 
@@ -301,21 +300,27 @@ class _SocialActivityPostState extends State<SocialActivityPost> {
                   ),
                 );
               }
-              // Mosaïque : hauteur = lignes réelles (pas de clamp qui coupe le bas).
+              // Mosaïque : hauteur réelle, plafonnée (1 item ≠ plein écran PC).
               final slideCount = group.count.clamp(1, tiles);
-              final cols = slideCount <= 2
-                  ? slideCount.clamp(1, 2)
+              final cols = slideCount == 1
+                  ? 1
                   : slideCount <= 4
                       ? 2
                       : 3;
               final rows = (slideCount / cols).ceil().clamp(1, 4);
-              final cellW =
-                  (constraints.maxWidth - 16 - (cols - 1) * 6) / cols;
+              final cellW = slideCount == 1
+                  ? (constraints.maxWidth * 0.42).clamp(140.0, 220.0)
+                  : (constraints.maxWidth - 16 - (cols - 1) * 6) / cols;
               const cellRatio = 0.78;
               final cellH = cellW / cellRatio;
-              final mosaicH = 16 + rows * cellH + (rows - 1) * 6;
+              var mosaicH = 16 + rows * cellH + (rows - 1) * 6;
+              if (slideCount == 1) {
+                mosaicH = mosaicH.clamp(160.0, 260.0);
+              } else {
+                mosaicH = mosaicH < 140 ? 140.0 : mosaicH;
+              }
               return SizedBox(
-                height: mosaicH < 140 ? 140.0 : mosaicH,
+                height: mosaicH,
                 child: Stack(
                   children: [
                     PageView.builder(
@@ -496,13 +501,22 @@ class _MosaicSlide extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = events.length.clamp(1, tilesPerSlide);
     if (n <= 1) {
-      return _PolaroidTile(
-        event: events.first,
-        large: true,
-        isWishlist: events.first.eventType == 'wishlist_added',
-        onOpen: onOpen,
-        onQuickWishlist: onQuickWishlist,
-        adding: addingItemId == events.first.itemId,
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: _PolaroidTile(
+              event: events.first,
+              large: false,
+              flat: true,
+              isWishlist: events.first.eventType == 'wishlist_added',
+              onOpen: onOpen,
+              onQuickWishlist: onQuickWishlist,
+              adding: addingItemId == events.first.itemId,
+            ),
+          ),
+        ),
       );
     }
     // Grille dimensionnée sur le nombre réel d'items (pas de cases vides).

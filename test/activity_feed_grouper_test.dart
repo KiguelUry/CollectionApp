@@ -47,7 +47,7 @@ void main() {
     expect(groups.first.summaryLabel(groups.first.head), contains('3 ajouts'));
   });
 
-  test('fusionne notes, wishlist et collection du même ami', () {
+  test('sépare notes, wishlist et collection (même ami)', () {
     final now = DateTime(2026, 11, 16, 18);
     final events = [
       _ev(id: '1', actor: 'a', type: 'item_rated', at: now),
@@ -65,8 +65,7 @@ void main() {
       ),
     ];
     final groups = groupActivityEvents(events);
-    expect(groups.length, 1);
-    expect(groups.first.count, 3);
+    expect(groups.length, 3);
   });
 
   test('ne fusionne pas deux acteurs différents', () {
@@ -83,7 +82,7 @@ void main() {
     expect(groupActivityEvents(events).length, 2);
   });
 
-  test('fusionne malgré un autre ami intercalé', () {
+  test('fusionne collection malgré un autre ami intercalé', () {
     final now = DateTime(2026, 11, 16, 18);
     final events = [
       _ev(
@@ -102,7 +101,7 @@ void main() {
       _ev(
         id: '2',
         actor: 'a',
-        type: 'wishlist_added',
+        type: 'item_added',
         at: now.subtract(const Duration(hours: 20)),
         category: 'boardgame',
       ),
@@ -114,7 +113,7 @@ void main() {
     expect(aGroups.first.categories, {'book', 'boardgame'});
   });
 
-  test('coupe si écart > 36 h', () {
+  test('coupe si écart > 5 jours', () {
     final now = DateTime(2026, 11, 16, 18);
     final events = [
       _ev(id: '1', actor: 'a', type: 'item_added', at: now),
@@ -122,13 +121,13 @@ void main() {
         id: '2',
         actor: 'a',
         type: 'item_added',
-        at: now.subtract(const Duration(hours: 40)),
+        at: now.subtract(const Duration(days: 6)),
       ),
     ];
     expect(groupActivityEvents(events).length, 2);
   });
 
-  test('deux sessions séparées à 2 jours d\'écart', () {
+  test('fusionne encore à 4 jours si même type', () {
     final now = DateTime(2026, 11, 16, 18);
     final events = [
       _ev(id: '1', actor: 'a', type: 'item_added', at: now),
@@ -136,10 +135,11 @@ void main() {
         id: '2',
         actor: 'a',
         type: 'item_added',
-        at: now.subtract(const Duration(days: 2)),
+        at: now.subtract(const Duration(days: 4)),
       ),
     ];
-    expect(groupActivityEvents(events).length, 2);
+    expect(groupActivityEvents(events).length, 1);
+    expect(groupActivityEvents(events).first.count, 2);
   });
 
   test('liste vide → aucun groupe', () {
