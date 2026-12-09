@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_group.dart';
 import '../services/bgg_service.dart';
 import '../services/group_service.dart';
+import '../services/owned_catalog_index.dart';
 import '../utils/bgg_text.dart';
 import '../utils/crowdfunding_search.dart';
 import '../utils/display_text.dart';
@@ -12,6 +13,7 @@ import '../utils/holder_label_utils.dart';
 import '../utils/boardgame_display.dart';
 import 'bgg_network_image.dart';
 import 'bgg_photo_strip.dart';
+import 'catalog_presence_badge.dart';
 import 'collection_cover_image.dart';
 import 'compact_whereabouts_dropdown.dart';
 import 'cover_preview_sheet.dart';
@@ -108,6 +110,12 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
     if ((widget.bggId ?? '').isNotEmpty) {
       unawaited(_loadPhotos());
     }
+    unawaited(_warmPresenceIndex());
+  }
+
+  Future<void> _warmPresenceIndex() async {
+    await OwnedCatalogIndex.ensureLoaded();
+    if (mounted) setState(() {});
   }
 
   Future<void> _openCrowdfundingSearch() async {
@@ -317,14 +325,46 @@ class _AddItemOptionsDialogState extends State<AddItemOptionsDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                cleanDisplayText(widget.itemTitle),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              Builder(
+                                builder: (context) {
+                                  final presence =
+                                      OwnedCatalogIndex.presenceFor(
+                                    bggId: widget.bggId,
+                                    title: widget.itemTitle,
+                                  );
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          cleanDisplayText(widget.itemTitle),
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                      ),
+                                      if (presence !=
+                                          CatalogPresence.none) ...[
+                                        const SizedBox(width: 8),
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 2,
+                                          ),
+                                          child: CatalogPresenceBadge(
+                                            presence: presence,
+                                            compact: false,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  );
+                                },
                               ),
                               if (widget.bggAvgRating != null) ...[
                                 const SizedBox(height: 4),

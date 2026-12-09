@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/bgg_service.dart';
+import '../services/owned_catalog_index.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/debounced_runner.dart';
 import '../utils/dialog_layout.dart';
 import '../utils/platform_input.dart';
 import 'bgg_network_image.dart';
+import 'catalog_presence_badge.dart';
 import 'collection_cover_image.dart';
 
 class BggSearchDialog extends StatefulWidget {
@@ -49,6 +51,12 @@ class _BggSearchDialogState extends State<BggSearchDialog> {
       });
     }
     _loadHotGames();
+    unawaited(_warmPresenceIndex());
+  }
+
+  Future<void> _warmPresenceIndex() async {
+    await OwnedCatalogIndex.ensureLoaded();
+    if (mounted) setState(() {});
   }
 
   void _onFieldTap() {
@@ -416,6 +424,11 @@ class _BggSearchDialogState extends State<BggSearchDialog> {
       subtitle = text.isEmpty ? null : Text(text);
     }
 
+    final presence = OwnedCatalogIndex.presenceFor(
+      bggId: game['id'],
+      title: game['title'],
+    );
+
     return ListTile(
       leading: _buildLeading(
         imageUrl: imageUrl,
@@ -423,7 +436,21 @@ class _BggSearchDialogState extends State<BggSearchDialog> {
         hotRank: hotRank,
         bggRank: bggRank,
       ),
-      title: Text(game['title']!),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              game['title']!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (presence != CatalogPresence.none) ...[
+            const SizedBox(width: 8),
+            CatalogPresenceBadge(presence: presence),
+          ],
+        ],
+      ),
       subtitle: subtitle,
       onTap: () => widget.onGameSelected(game),
     );

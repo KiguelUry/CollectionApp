@@ -1,4 +1,6 @@
+import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import 'inventory_service.dart';
 import 'user_boardgame_collection_service.dart';
 
 /// Index mémoire : jeux possédés (perso + groupes) pour badges Wishlist.
@@ -32,8 +34,12 @@ class OwnedElsewhereInfo {
   }
 }
 
+enum CatalogPresence { none, owned, wishlist }
+
 abstract final class OwnedCatalogIndex {
   static final Map<String, OwnedElsewhereInfo> _byKey = {};
+  static final Set<String> _wishKeys = {};
+  static bool _hydratedFromInventory = false;
 
   static OwnedElsewhereInfo? lookup(CollectionItem item) {
     final key = UserBoardgameCollectionService.catalogKeyFromMetadata(
@@ -45,16 +51,35 @@ abstract final class OwnedCatalogIndex {
 
   static OwnedElsewhereInfo? lookupKey(String key) => _byKey[key];
 
-  /// Reconstruit depuis la collection active (hors wishlist / vendus).
+  static CatalogPresence presenceFor({
+    String? bggId,
+    String? title,
+  }) {
+    final key = UserBoardgameCollectionService.catalogKeyForGame(
+      bggId?.trim() ?? '',
+      title?.trim() ?? '',
+    );
+    if (key.isEmpty || key == 'title:') return CatalogPresence.none;
+    if (_byKey.containsKey(key)) return CatalogPresence.owned;
+    if (_wishKeys.contains(key)) return CatalogPresence.wishlist;
+    return CatalogPresence.none;
+  }
+
+  /// Reconstruit depuis la collection active (possédés + wishlist séparés).
   static void rebuild(Iterable<CollectionItem> items) {
     _byKey.clear();
+    _wishKeys.clear();
     final acc = <String, _Acc>{};
     for (final item in items) {
-      if (item.isWishlist || item.isSold) continue;
+      if (item.isSold) continue;
       final key = UserBoardgameCollectionService.catalogKeyFromMetadata(
         item.metadata,
         item.title,
       );
+      if (item.isWishlist) {
+        _wishKeys.add(key);
+        continue;
+      }
       final a = acc.putIfAbsent(key, _Acc.new);
       a.count++;
       if (item.groupId != null && item.groupId!.isNotEmpty) {
@@ -75,6 +100,22 @@ abstract final class OwnedCatalogIndex {
         personal: e.value.personal,
         groupLabels: e.value.groups.toList(),
       );
+    }
+    _hydratedFromInventory = true;
+  }
+
+  /// Garantit un index à jour depuis l’inventaire (recherche BGG froide).
+  static Future<void> ensureLoaded() async {
+    if (_hydratedFromInventory && (_byKey.isNotEmpty || _wishKeys.isNotEmpty)) {
+      return;
+    }
+    try {
+      final items = await InventoryService().fetchOwnedItems();
+      rebuild(
+        items.where((i) => i.category == CollectionCategory.boardgame),
+      );
+    } catch (_) {
+      // Index vide : pas de pastille, pas bloquant.
     }
   }
 }
