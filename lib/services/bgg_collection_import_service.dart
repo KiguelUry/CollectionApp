@@ -9,6 +9,7 @@ import '../models/collection_item.dart';
 import '../utils/bgg_collection_parse.dart';
 import 'bgg_service.dart';
 import 'collection_refresh.dart';
+import 'inventory_service.dart';
 
 enum BggImportPhase { idle, fetching, importing, done, error }
 
@@ -229,17 +230,14 @@ class BggCollectionImportService {
   ) => BggService.fetchUserCollection(username, onStatus: onStatus);
 
   static Future<OwnedBoardgames> _defaultLoadOwned() async {
-    final client = Supabase.instance.client;
-    final uid = client.auth.currentUser?.id;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) throw Exception('Non connecté');
-    final rows = await client
-        .from('collection_items')
-        .select('title, metadata')
-        .eq('category', CollectionCategory.boardgame.dbValue)
-        .or('added_by.eq.$uid,location_user_id.eq.$uid');
+    final rows = await InventoryService().fetchRows(
+      category: CollectionCategory.boardgame.dbValue,
+    );
     final ids = <String>{};
     final titles = <String>[];
-    for (final r in rows as List) {
+    for (final r in rows) {
       final meta = r['metadata'];
       final id = meta is Map ? meta['bgg_id']?.toString() : null;
       if (id != null && id.isNotEmpty) ids.add(id);

@@ -4,13 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/app_brand.dart';
 import '../models/category_metadata.dart';
 
 /// API Discogs — idéal pour vinyles (pochettes, pressages, catalogues).
 /// Token personnel : https://www.discogs.com/settings/developers → `DISCOGS_TOKEN` dans `.env`
 class DiscogsService {
-  static const _userAgent =
-      'Collectingo/1.0 +https://github.com/collectingo/collection-app';
+  static const _userAgent = kAppHttpUserAgent;
 
   static String? get _token {
     final t = dotenv.env['DISCOGS_TOKEN']?.trim();

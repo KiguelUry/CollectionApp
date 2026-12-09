@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/app_brand.dart';
+
 /// MusicBrainz + Cover Art Archive (gratuit, sans clé).
 /// https://musicbrainz.org/doc/MusicBrainz_API
 class MusicbrainzService {
-  static const _userAgent = 'Collectingo/1.0 (collection-app; contact@collectingo.app)';
+  static const _userAgent = kAppHttpUserAgent;
 
   static Map<String, String> get _headers {
     final headers = <String, String>{'Accept': 'application/json'};

@@ -4,6 +4,7 @@ import '../models/collection_category.dart';
 import 'collection_refresh.dart';
 import 'discogs_service.dart';
 import 'external_import_result.dart';
+import 'inventory_service.dart';
 
 /// Import collection Discogs via username (API).
 abstract final class DiscogsImportService {
@@ -30,14 +31,11 @@ abstract final class DiscogsImportService {
     }
 
     final client = Supabase.instance.client;
-    final existing = await client
-        .from('collection_items')
-        .select('id,title,metadata')
-        .eq('category', CollectionCategory.media.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
+    final existing = await InventoryService().fetchRows(
+      category: CollectionCategory.media.dbValue,
+    );
     final keys = <String>{};
-    for (final raw in (existing as List)) {
-      final m = Map<String, dynamic>.from(raw as Map);
+    for (final m in existing) {
       final meta = m['metadata'];
       final rid = meta is Map ? meta['discogs_release_id']?.toString() : null;
       if (rid != null && rid.isNotEmpty) keys.add('id:$rid');

@@ -124,12 +124,12 @@ class CollectionExportService {
     final slug = category?.dbValue ?? 'all';
     return shareStringAsFile(
       content: csv,
-      fileName: 'collectingo_${slug}_$stamp.csv',
+      fileName: 'paloma_${slug}_$stamp.csv',
       mimeType: 'text/csv',
       subject: category == null
-          ? 'Export collection Collectingo'
-          : 'Export ${category.label} Collectingo',
-      shareText: 'Export CSV Collectingo (backup / assurance).',
+          ? 'Export collection Paloma'
+          : 'Export ${category.label} Paloma',
+      shareText: 'Export CSV Paloma (backup / assurance).',
     );
   }
 

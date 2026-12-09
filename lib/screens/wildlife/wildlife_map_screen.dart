@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../config/app_brand.dart';
 import '../../models/collection_category.dart';
 import '../../models/wildlife_taxonomy.dart';
 import '../../services/inventory_service.dart';
@@ -112,7 +113,7 @@ class _WildlifeMapScreenState extends State<WildlifeMapScreen> {
       children: [
         TileLayer(
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.collectingo.app',
+          userAgentPackageName: kAppPackageName,
         ),
         MarkerLayer(
           markers: [

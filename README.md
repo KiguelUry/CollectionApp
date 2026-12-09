@@ -1,6 +1,6 @@
 # collection_app
 
-Application Flutter **Collectingo** (collections, amis, groupes).
+Application Flutter **Paloma** (collections, amis, groupes).
 
 ## Configuration locale (chaque développeur)
 

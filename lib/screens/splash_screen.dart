@@ -9,7 +9,7 @@ import '../services/profile_service.dart';
 import '../services/social_directory_cache.dart';
 import '../utils/hub_greeting.dart';
 import '../widgets/profile/own_profile_panel.dart';
-import '../widgets/splash/collectingo_splash.dart';
+import '../widgets/splash/paloma_splash.dart';
 import 'finish_profile_screen.dart';
 import 'login_screen.dart';
 
@@ -130,7 +130,7 @@ class _SplashScreenState extends State<SplashScreen> {
       );
     }
 
-    return CollectingoSplash(onFinished: () {
+    return PalomaSplash(onFinished: () {
       unawaited(_navigateToNext());
     });
   }

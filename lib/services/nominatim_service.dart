@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/app_brand.dart';
+
 /// Géocodage OpenStreetMap Nominatim (gratuit, sans clé API).
 class NominatimService {
-  static const _userAgent = 'Collectingo/1.1 (collection-app; contact@collectingo.app)';
+  static const _userAgent = kAppHttpUserAgent;
 
   static Future<List<NominatimPlace>> searchPlaces(
     String query, {

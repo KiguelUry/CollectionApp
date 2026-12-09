@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../config/app_brand.dart';
 
 /// Splash Paloma : fond sombre, animation légère (60 FPS), sans audio.
-class CollectingoSplash extends StatefulWidget {
-  const CollectingoSplash({
+class PalomaSplash extends StatefulWidget {
+  const PalomaSplash({
     super.key,
     required this.onFinished,
     this.duration = const Duration(milliseconds: 1800),
@@ -14,10 +14,10 @@ class CollectingoSplash extends StatefulWidget {
   final Duration duration;
 
   @override
-  State<CollectingoSplash> createState() => _CollectingoSplashState();
+  State<PalomaSplash> createState() => _PalomaSplashState();
 }
 
-class _CollectingoSplashState extends State<CollectingoSplash>
+class _PalomaSplashState extends State<PalomaSplash>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fade;

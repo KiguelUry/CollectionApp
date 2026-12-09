@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import 'collection_refresh.dart';
+import 'inventory_service.dart';
 import 'movie_catalog_service.dart';
 
 class LetterboxdImportRow {
@@ -147,14 +148,11 @@ abstract final class LetterboxdImportService {
     var failed = 0;
     final errors = <String>[];
 
-    final existing = await client
-        .from('collection_items')
-        .select('id,title,metadata,is_wishlist')
-        .eq('category', CollectionCategory.movie.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
+    final existing = await InventoryService().fetchRows(
+      category: CollectionCategory.movie.dbValue,
+    );
     final existingKeys = <String>{};
-    for (final raw in (existing as List)) {
-      final m = Map<String, dynamic>.from(raw as Map);
+    for (final m in existing) {
       final title = (m['title']?.toString() ?? '').toLowerCase().trim();
       final year = m['metadata'] is Map
           ? (m['metadata']['year'] ?? m['metadata']['year_published'])

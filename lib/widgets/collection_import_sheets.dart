@@ -48,7 +48,7 @@ Future<void> showAnilistImportSheet(BuildContext context) {
       hint: 'Pseudo AniList',
       help:
           'Importe tes listes manga AniList (hors listes custom). '
-          'Crée les séries Collectingo (max 60 / passe — relance pour la suite).',
+          'Crée les séries Paloma (max 60 / passe — relance pour la suite).',
       actionLabel: 'Importer les mangas',
       onImport: (user) async {
         final entries = await AnilistImportService.fetchUserMangaList(user);

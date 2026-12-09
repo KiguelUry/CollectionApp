@@ -16,7 +16,7 @@ import '../utils/shop_query_normalize.dart';
 /// Prix neufs (BoardGamePrices) + estimation occasion + enrichissement metadata.
 class BoardgameMarketService {
   static const marketPricesTtl = Duration(hours: 24);
-  static const _siteName = 'collectingo.app';
+  static const _siteName = 'paloma.app';
   static const outlierFloorRatio = 0.45;
   /// Fallback historique (courant) — préférer [secondhandRatioForStock].
   static const secondhandOfMedian = 0.58;

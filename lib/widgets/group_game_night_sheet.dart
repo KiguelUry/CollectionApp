@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../config/app_brand.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../services/inventory_service.dart';
@@ -74,7 +75,7 @@ class _GroupGameNightSheetState extends State<_GroupGameNightSheet> {
       groupName: widget.group.name,
       playerCount: widget.memberCount,
       picks: picks,
-      inviteLink: 'https://collectingo.app/groups/${widget.group.id}',
+      inviteLink: '$kAppPublicUrl#/groups/${widget.group.id}',
     );
     await Share.share(text, subject: 'On joue à quoi ce soir ?');
   }

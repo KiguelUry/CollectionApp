@@ -17,8 +17,7 @@ import 'exchanges_screen.dart';
 import 'friend_collection_screen.dart';
 import 'group_detail_screen.dart';
 import 'groups_screen.dart';
-
-const kAppPublicUrl = 'https://kiguelury.github.io/CollectionApp/';
+import '../config/app_brand.dart';
 
 /// Échos : Activité · Amis & Groupes · Demandes.
 class FriendsScreen extends StatefulWidget {

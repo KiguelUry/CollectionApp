@@ -8,6 +8,7 @@ import '../models/collection_category.dart';
 import '../utils/catalog_http.dart';
 import 'collection_refresh.dart';
 import 'external_import_result.dart';
+import 'inventory_service.dart';
 import 'steam_store_service.dart';
 
 class SteamImportGame {
@@ -116,14 +117,11 @@ abstract final class SteamImportService {
     if (userId == null) throw Exception('Non connecté');
     final client = Supabase.instance.client;
 
-    final existing = await client
-        .from('collection_items')
-        .select('id,title,metadata')
-        .eq('category', CollectionCategory.videogame.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
+    final existing = await InventoryService().fetchRows(
+      category: CollectionCategory.videogame.dbValue,
+    );
     final keys = <String>{};
-    for (final raw in (existing as List)) {
-      final m = Map<String, dynamic>.from(raw as Map);
+    for (final m in existing) {
       final meta = m['metadata'];
       final sid = meta is Map ? meta['steam_appid']?.toString() : null;
       if (sid != null && sid.isNotEmpty) keys.add('steam:$sid');
