@@ -42,10 +42,10 @@ Séries / volumes · ISBN · Open Library / Google Books · AniList / MangaDex �
 Multi-API · sets · complétion · **Desiderata amis** · suggestions wishlist.
 
 ### Films ★★★★
-TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file) · discover.
+TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file hub) · discover.
 
 ### Jeux vidéo ★★★★
-RAWG · Steam · **statut + %** · **heures / sessions** · classement · discover.
+RAWG · Steam · **statut + %** · **heures / sessions** · **file À jouer** · classement · discover.
 
 ### Vinyles / CD ★★★
 Discogs · imports · discover.
@@ -85,7 +85,7 @@ Voitures, timbres, monnaies · metadata only.
 | % monté | Lego |
 | Statut peinture · listes d’armée / points | Miniatures |
 | Vu / à voir | Films |
-| Heures / sessions | JV |
+| Heures / sessions · file À jouer | JV |
 | Garanties | Tech |
 
 ---

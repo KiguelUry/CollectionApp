@@ -97,6 +97,7 @@ import 'tech_collection_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
 import 'videogame_collection_screen.dart';
+import 'videogame_play_queue_screen.dart';
 import 'videogame_ranking_screen.dart';
 import 'watch_collection_screen.dart';
 
@@ -1775,6 +1776,16 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher',
           icon: Icons.search_rounded,
           onTap: _showVideogameAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'À jouer',
+          icon: Icons.playlist_play_rounded,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const VideogamePlayQueueScreen(),
+            ),
+          ),
         ),
         CategoryQuickAction(
           label: 'Import Steam',

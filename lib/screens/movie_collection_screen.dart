@@ -9,6 +9,7 @@ import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'movie_catalog_grid_screen.dart';
+import 'movie_watch_queue_screen.dart';
 
 /// Hub films physiques — même DA que Jeux de société.
 class MovieCollectionScreen extends StatelessWidget {
@@ -110,6 +111,18 @@ class MovieCollectionScreen extends StatelessWidget {
             context,
             openWishlist: true,
             screenTitle: 'Wishlist films',
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'À voir',
+          description: 'Pile films / à revoir',
+          icon: Icons.visibility_outlined,
+          color: Colors.deepPurple.shade400,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const MovieWatchQueueScreen(),
+            ),
           ),
         ),
         CategoryTypeHubItem(

@@ -7,6 +7,7 @@ import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'videogame_catalog_grid_screen.dart';
+import 'videogame_play_queue_screen.dart';
 import 'videogame_ranking_screen.dart';
 
 /// Hub jeux vidéo — même DA que Jeux de société.
@@ -138,6 +139,18 @@ class VideogameCollectionScreen extends StatelessWidget {
           icon: Icons.favorite_outline_rounded,
           color: Colors.pink.shade400,
           onTap: () => _openCollection(context, openWishlist: true),
+        ),
+        CategoryTypeHubItem(
+          label: 'À jouer',
+          description: 'Backlog & en cours',
+          icon: Icons.playlist_play_rounded,
+          color: Colors.lightGreen.shade700,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const VideogamePlayQueueScreen(),
+            ),
+          ),
         ),
         CategoryTypeHubItem(
           label: 'Populaires',
