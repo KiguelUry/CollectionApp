@@ -76,6 +76,16 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
         'Cartes que tes amis ont déjà — idées d’échange ou de chase',
       CollectionCategory.lego =>
         'Sets que tes amis ont déjà — idées à choper',
+      CollectionCategory.miniature =>
+        'Kits que tes amis ont — idées d’armée / échange',
+      CollectionCategory.sneaker =>
+        'Paires que tes amis ont déjà',
+      CollectionCategory.perfume =>
+        'Flacons appréciés chez tes amis',
+      CollectionCategory.spirit =>
+        'Bouteilles que tes amis ont en cave',
+      CollectionCategory.figure =>
+        'Figurines que tes amis collectionnent',
       _ => 'Idées à choper',
     };
   }

@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import '../models/tech_subcategory.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
+import '../models/figure_line.dart';
 import '../models/lego_build_kind.dart';
+import '../models/miniature_system.dart';
+import '../models/paint_status.dart';
+import '../models/spirit_kind.dart';
 import '../models/collection_category.dart';
 import '../utils/lego_build_progress.dart';
 
@@ -100,6 +104,37 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   String _techPanelType = 'oled';
   bool _techNoiseCancelling = false;
 
+  // Miniatures / Warhammer
+  MiniatureSystem _miniSystem = MiniatureSystem.wh40k;
+  PaintStatus _paintStatus = PaintStatus.unassembled;
+  final _factionController = TextEditingController();
+  final _unitTypeController = TextEditingController();
+
+  // Sneakers
+  final _sneakerBrandController = TextEditingController();
+  final _sneakerModelController = TextEditingController();
+  final _sneakerColorwayController = TextEditingController();
+  final _sneakerSizeController = TextEditingController();
+
+  // Parfums
+  final _perfumeBrandController = TextEditingController();
+  final _perfumeNotesController = TextEditingController();
+  final _perfumeSizeController = TextEditingController();
+  String _perfumeConcentration = 'edp';
+
+  // Spiritueux
+  SpiritKind _spiritKind = SpiritKind.whisky;
+  final _distilleryController = TextEditingController();
+  final _spiritAgeController = TextEditingController();
+  final _abvController = TextEditingController();
+  bool _spiritOpened = false;
+
+  // Figurines
+  FigureLine _figureLine = FigureLine.hotToys;
+  final _figureCharacterController = TextEditingController();
+  final _figureScaleController = TextEditingController();
+  final _figureMakerController = TextEditingController();
+
   @override
   void dispose() {
     _gradeController.dispose();
@@ -127,12 +162,32 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
     _techBatteryController.dispose();
     _techStorageController.dispose();
     _techScreenController.dispose();
+    _factionController.dispose();
+    _unitTypeController.dispose();
+    _sneakerBrandController.dispose();
+    _sneakerModelController.dispose();
+    _sneakerColorwayController.dispose();
+    _sneakerSizeController.dispose();
+    _perfumeBrandController.dispose();
+    _perfumeNotesController.dispose();
+    _perfumeSizeController.dispose();
+    _distilleryController.dispose();
+    _spiritAgeController.dispose();
+    _abvController.dispose();
+    _figureCharacterController.dispose();
+    _figureScaleController.dispose();
+    _figureMakerController.dispose();
     super.dispose();
   }
 
   String? get subcategory {
     if (widget.category == CollectionCategory.card) return _cardType.dbValue;
     if (widget.category == CollectionCategory.tech) return _techSub.dbValue;
+    if (widget.category == CollectionCategory.miniature) {
+      return _miniSystem.dbValue;
+    }
+    if (widget.category == CollectionCategory.spirit) return _spiritKind.dbValue;
+    if (widget.category == CollectionCategory.figure) return _figureLine.dbValue;
     return null;
   }
 
@@ -250,6 +305,54 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
               'panel_type': _techPanelType,
             },
         };
+      case CollectionCategory.miniature:
+        return {
+          'paint_status': _paintStatus.dbValue,
+          if (_factionController.text.trim().isNotEmpty)
+            'faction': _factionController.text.trim(),
+          if (_unitTypeController.text.trim().isNotEmpty)
+            'unit_type': _unitTypeController.text.trim(),
+        };
+      case CollectionCategory.sneaker:
+        return {
+          if (_sneakerBrandController.text.trim().isNotEmpty)
+            'brand': _sneakerBrandController.text.trim(),
+          if (_sneakerModelController.text.trim().isNotEmpty)
+            'model': _sneakerModelController.text.trim(),
+          if (_sneakerColorwayController.text.trim().isNotEmpty)
+            'colorway': _sneakerColorwayController.text.trim(),
+          if (_sneakerSizeController.text.trim().isNotEmpty)
+            'size_eu': _sneakerSizeController.text.trim(),
+        };
+      case CollectionCategory.perfume:
+        return {
+          if (_perfumeBrandController.text.trim().isNotEmpty)
+            'brand': _perfumeBrandController.text.trim(),
+          'concentration': _perfumeConcentration,
+          if (_perfumeSizeController.text.trim().isNotEmpty)
+            'size_ml': int.tryParse(_perfumeSizeController.text.trim()),
+          if (_perfumeNotesController.text.trim().isNotEmpty)
+            'notes': _perfumeNotesController.text.trim(),
+        };
+      case CollectionCategory.spirit:
+        return {
+          if (_distilleryController.text.trim().isNotEmpty)
+            'distillery': _distilleryController.text.trim(),
+          if (_spiritAgeController.text.trim().isNotEmpty)
+            'age_years': int.tryParse(_spiritAgeController.text.trim()),
+          if (_abvController.text.trim().isNotEmpty)
+            'abv': double.tryParse(_abvController.text.trim().replaceAll(',', '.')),
+          'opened': _spiritOpened,
+        };
+      case CollectionCategory.figure:
+        return {
+          if (_figureCharacterController.text.trim().isNotEmpty)
+            'character': _figureCharacterController.text.trim(),
+          if (_figureScaleController.text.trim().isNotEmpty)
+            'scale': _figureScaleController.text.trim(),
+          if (_figureMakerController.text.trim().isNotEmpty)
+            'manufacturer': _figureMakerController.text.trim(),
+        };
       default:
         return {};
     }
@@ -269,6 +372,11 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
         CollectionCategory.videogame => _gameFields(),
         CollectionCategory.movie => _movieFields(),
         CollectionCategory.tech => _techFields(),
+        CollectionCategory.miniature => _miniatureFields(),
+        CollectionCategory.sneaker => _sneakerFields(),
+        CollectionCategory.perfume => _perfumeFields(),
+        CollectionCategory.spirit => _spiritFields(),
+        CollectionCategory.figure => _figureFields(),
         _ => const [],
       },
     );
@@ -459,6 +567,166 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           title: const Text('Boîte d\'origine'),
           value: _boxIncluded,
           onChanged: (v) => setState(() => _boxIncluded = v),
+        ),
+      ];
+
+  List<Widget> _miniatureFields() => [
+        DropdownButtonFormField<MiniatureSystem>(
+          initialValue: _miniSystem,
+          decoration: const InputDecoration(labelText: 'Univers'),
+          items: MiniatureSystem.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _miniSystem = v ?? _miniSystem),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _factionController,
+          decoration: const InputDecoration(
+            labelText: 'Faction / armée',
+            hintText: 'Space Marines, Stormcast…',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _unitTypeController,
+          decoration: const InputDecoration(
+            labelText: 'Type d’unité',
+            hintText: 'Infanterie, véhicule, héros…',
+          ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<PaintStatus>(
+          initialValue: _paintStatus,
+          decoration: const InputDecoration(labelText: 'Statut peinture'),
+          items: PaintStatus.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _paintStatus = v ?? _paintStatus),
+        ),
+      ];
+
+  List<Widget> _sneakerFields() => [
+        TextField(
+          controller: _sneakerBrandController,
+          decoration: const InputDecoration(labelText: 'Marque'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _sneakerModelController,
+          decoration: const InputDecoration(labelText: 'Modèle'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _sneakerColorwayController,
+          decoration: const InputDecoration(labelText: 'Colorway'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _sneakerSizeController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Pointure EU'),
+        ),
+      ];
+
+  List<Widget> _perfumeFields() => [
+        TextField(
+          controller: _perfumeBrandController,
+          decoration: const InputDecoration(labelText: 'Maison / marque'),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _perfumeConcentration,
+          decoration: const InputDecoration(labelText: 'Concentration'),
+          items: const [
+            DropdownMenuItem(value: 'extrait', child: Text('Extrait / Parfum')),
+            DropdownMenuItem(value: 'edp', child: Text('Eau de Parfum')),
+            DropdownMenuItem(value: 'edt', child: Text('Eau de Toilette')),
+            DropdownMenuItem(value: 'edc', child: Text('Cologne / EDC')),
+            DropdownMenuItem(value: 'other', child: Text('Autre / décan')),
+          ],
+          onChanged: (v) =>
+              setState(() => _perfumeConcentration = v ?? _perfumeConcentration),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _perfumeSizeController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Volume (ml)'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _perfumeNotesController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Notes',
+            hintText: 'Tête / cœur / fond',
+          ),
+        ),
+      ];
+
+  List<Widget> _spiritFields() => [
+        DropdownButtonFormField<SpiritKind>(
+          initialValue: _spiritKind,
+          decoration: const InputDecoration(labelText: 'Type'),
+          items: SpiritKind.values
+              .map((k) => DropdownMenuItem(value: k, child: Text(k.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _spiritKind = v ?? _spiritKind),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _distilleryController,
+          decoration: const InputDecoration(
+            labelText: 'Distillerie / domaine',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _spiritAgeController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Âge (ans)'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _abvController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Degré (ABV %)'),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Bouteille ouverte'),
+          value: _spiritOpened,
+          onChanged: (v) => setState(() => _spiritOpened = v),
+        ),
+      ];
+
+  List<Widget> _figureFields() => [
+        DropdownButtonFormField<FigureLine>(
+          initialValue: _figureLine,
+          decoration: const InputDecoration(labelText: 'Ligne'),
+          items: FigureLine.values
+              .map((l) => DropdownMenuItem(value: l, child: Text(l.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _figureLine = v ?? _figureLine),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _figureCharacterController,
+          decoration: const InputDecoration(labelText: 'Personnage'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _figureScaleController,
+          decoration: const InputDecoration(
+            labelText: 'Échelle',
+            hintText: '1/6, 1/7…',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _figureMakerController,
+          decoration: const InputDecoration(labelText: 'Fabricant'),
         ),
       ];
 

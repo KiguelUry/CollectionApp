@@ -373,6 +373,16 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
               screenTitle: 'High-Tech',
               accentOverride: Color(0xFF3949AB),
             ),
+          CollectionCategory.miniature ||
+          CollectionCategory.sneaker ||
+          CollectionCategory.perfume ||
+          CollectionCategory.spirit ||
+          CollectionCategory.figure =>
+            HomeScreen(
+              category: category,
+              screenTitle: category.label,
+              accentOverride: category.color,
+            ),
           _ => HomeScreen(category: category),
         },
       ),

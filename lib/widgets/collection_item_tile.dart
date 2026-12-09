@@ -10,6 +10,7 @@ import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/lego_build_progress.dart';
+import '../models/paint_status.dart';
 import '../utils/holder_label_utils.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/item_group_count.dart';
@@ -353,6 +354,14 @@ class CollectionItemTile extends StatelessWidget {
             bottom: 4,
             left: 4,
             child: _legoBuildBadge(),
+          ),
+        if (category == CollectionCategory.miniature &&
+            !item.isWishlist &&
+            !item.isSold)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _miniaturePaintBadge(),
           ),
       ],
     );
@@ -1018,6 +1027,20 @@ class CollectionItemTile extends StatelessWidget {
       return _badge('À monter', Colors.amber.shade800);
     }
     return _badge('$progress %', Colors.deepOrange.shade700);
+  }
+
+  Widget _miniaturePaintBadge() {
+    final status = PaintStatus.fromDbValue(
+      item.metadata?['paint_status']?.toString(),
+    );
+    final color = switch (status) {
+      PaintStatus.finished => Colors.green.shade700,
+      PaintStatus.painting => Colors.deepOrange.shade700,
+      PaintStatus.primed => Colors.blueGrey.shade600,
+      PaintStatus.assembled => Colors.amber.shade800,
+      PaintStatus.unassembled => Colors.brown.shade600,
+    };
+    return _badge(status.shortLabel, color);
   }
 
   Widget _badge(String label, Color color) {

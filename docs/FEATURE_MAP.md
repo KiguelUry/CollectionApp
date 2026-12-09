@@ -39,26 +39,23 @@ BGG search · discover · extensions · **parties + scores** · shake / finger p
 Séries / volumes · ISBN · Open Library / Google Books · AniList / MangaDex · pile / trous · discover · lu/non lu · import AniList.
 
 ### Cartes / TCG ★★★
-Multi-API (Pokémon, MTG, YGO…) · sets · complétion · recherche · **pas** d’import bulk type BGG · discover social encore faible.
+Multi-API · sets · complétion · **Desiderata amis** · suggestions wishlist.
 
-### Films ★★★
-TMDB · Letterboxd ZIP/CSV · discover · wishlist.
-
-### Jeux vidéo ★★★
-RAWG · Steam import · ranking · feed amis · discover.
-
-### Vinyles / CD ★★★
-Discogs · EAN · valeur marché · import username · albums par artiste.
+### Films ★★★ · Jeux vidéo ★★★ · Vinyles / CD ★★★
+TMDB / RAWG / Discogs · imports · discover.
 
 ### Lego ★★
-Rebrickable search · metadata set · **pas** import bulk / market riche.
+Rebrickable · **% monté** · file À monter · suggestions amis.
 
-### High-Tech / Montres ★ Lab
-Saisie manuelle · garanties (tech) → insights.
+### Warhammer & miniatures ★★ (nouveau)
+Hub · univers (40k / AoS / Necromunda / HH / Kill Team) · faction · **statut peinture** · file À peindre · suggestions amis.  
+SQL : `supabase/schema_new_categories_2026_12.sql`.
 
-### Animaux / Restos ★ Lab
-iNaturalist + carte · Nominatim + carte / visites.
+### Sneakers ★ · Parfums ★ · Spiritueux ★ · Figurines ★ (nouveaux)
+Hubs saisie · metadata métier (pointure, concentration, distillerie, ligne Hot Toys…) · wishlist suggestions amis.  
+Catalogue API = plus tard ; saisie solide dès maintenant.
 
+### High-Tech / Montres ★ Lab · Animaux / Restos ★ Lab
 ### Masquées
 Voitures, timbres, monnaies · metadata only.
 
@@ -66,63 +63,47 @@ Voitures, timbres, monnaies · metadata only.
 
 ## 3. Propre à une cat vs global
 
-### Doit rester métier (ne pas forcer partout)
 | Feature | Cat |
 |---------|-----|
-| Parties + grille de scores | JdS |
-| Finger Team Pick / filtres joueurs-durée BGG | JdS |
-| Forum JdS | JdS |
+| Parties + scores / Finger pick / Forum | JdS |
 | Séries / volumes / ISBN | Livres |
-| Complétion sets + grading | TCG |
+| Complétion sets + Desiderata | TCG |
+| % monté | Lego |
+| Statut peinture / armée | Miniatures |
 | Garanties | Tech |
-| Carte + taxonomie / iNat | Wildlife |
-| Carte + visites | Restos |
-
-### Patterns à traiter comme **globaux** (industrialiser)
-Découvrir · import catalogue · market / budget wishlist · tirage « quoi choisir » · notes / suggestions amis · scan code-barres · progression / complétion.
 
 ---
 
-## 4. Idées neuves (à trancher **quand** on travaille la cat)
+## 4. Idées (au fil du smoke)
 
-Pas de backlog figé ici : on invente au moment du chantier catégorie.
-
-Exemples possibles :
-- JV : sessions / heures (≠ scores JdS)
-- Films : vu / à voir / support
-- TCG : trade / desiderata amis
-- Lego : % monté
-- Restos : « où manger ce soir »
-- Tech : notif fin de garantie
+- JV : sessions / heures · Films : vu / à voir  
+- Miniatures : listes d’armée / points  
+- Sneakers : alertes prix (plus tard)  
+- Spiritueux : carnet de dégustation  
 
 ---
 
 ## 5. Matrice gaps (focus)
 
-| | JdS | Livres | Cartes | Films | JV | Media | Lego |
-|--|-----|--------|--------|-------|-----|-------|------|
-| Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Import | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
-| Market | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| Stats dédiées | ◐ | ◐ | ✅ | ❌ | ✅ | ❌ | ❌ |
+| | JdS | Livres | Cartes | Films | JV | Media | Lego | Mini |
+|--|-----|--------|--------|-------|-----|-------|------|------|
+| Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Import | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Market | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Métier fort | ✅ | ✅ | ✅ | ◐ | ◐ | ✅ | ✅ | ✅ |
 
 ---
 
-## 6. Où on en est (stratégie)
+## 6. Où on en est
 
 | Chantier | État |
 |----------|------|
-| Paquet A imports (ZIP, reprise, prompts) | **Fait** |
-| Scale client P0 (cache, fetch cat, range, caps) | **Fait** (largement) |
-| Features prêts / listes / soirée / Échos polish | **Fait** |
-| Doublons post-import | **Fait** (écran + offre post-import + drawer / hub) |
-| Suggestions wishlist hors JdS | **Fait** (films / media / JV / livres + bannière wishlist livres) |
-| Profil ami utile (diff / wishlist commune) | **Fait** (commun / discover / wishlist croisée / à prêter) |
-| Smoke Cartes (suggestions amis + complétion → set) | **Fait** (pack 1) |
-| Desiderata TCG (chase / prêts amis, ids catalogue) | **Fait** |
-| Smoke Lego (% monté + file À monter) | **Fait** (pack 1) |
-| Lego montage vivant (tuiles + fiche) | **Fait** |
-| Parité Cartes / Lego niveau Livres | Desiderata + montage OK ; import bulk plus tard |
-| Scale hard (CDN, imports serveur, push OS, i18n, monétisation) | Plus tard |
+| Features prêts / listes / soirée / Échos / doublons | **Fait** |
+| Desiderata TCG + Lego montage | **Fait** |
+| Nouvelles cats (mini / sneaker / perfume / spirit / figure) | **Fait** (pack fondation) |
+| SQL contrainte `category` | À exécuter côté Supabase |
+| Catalogues API / imports bulk nouvelles cats | Plus tard |
+| Scale hard | Plus tard |
 
-**Principe :** nouvelles features métier → **au fil du smoke d’une catégorie**, pas en avance spéculative.
+**Principe :** nouvelles features métier → **au fil du smoke d’une catégorie**.
+**Ops :** exécuter `supabase/schema_new_categories_2026_12.sql` avant d’ajouter des objets dans les nouvelles cats.

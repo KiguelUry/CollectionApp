@@ -4,7 +4,11 @@ import 'collection_category.dart';
 import '../utils/tech_warranty.dart';
 import 'book_subcategory.dart';
 import 'card_subcategory.dart';
+import 'figure_line.dart';
+import 'miniature_system.dart';
+import 'paint_status.dart';
 import 'pokemon_card_lang.dart';
+import 'spirit_kind.dart';
 import 'tech_subcategory.dart';
 import 'collection_item.dart';
 
@@ -242,6 +246,51 @@ class CategoryMetadata {
         );
         if (warranty != null) parts.add(warranty);
         return parts.isEmpty ? null : parts.join(' · ');
+      case CollectionCategory.miniature:
+        final parts = <String>[];
+        if (item.subcategory != null) {
+          parts.add(MiniatureSystem.fromDbValue(item.subcategory).shortLabel);
+        }
+        final faction = item.metadata?['faction']?.toString();
+        if (faction != null && faction.isNotEmpty) parts.add(faction);
+        parts.add(
+          PaintStatus.fromDbValue(item.metadata?['paint_status']?.toString())
+              .shortLabel,
+        );
+        return parts.join(' · ');
+      case CollectionCategory.sneaker:
+        final brand = item.metadata?['brand']?.toString();
+        final size = item.metadata?['size_eu']?.toString();
+        final parts = <String>[
+          if (brand != null && brand.isNotEmpty) brand,
+          if (size != null && size.isNotEmpty) 'EU $size',
+        ];
+        return parts.isEmpty ? null : parts.join(' · ');
+      case CollectionCategory.perfume:
+        final brand = item.metadata?['brand']?.toString();
+        final conc = item.metadata?['concentration']?.toString();
+        final parts = <String>[
+          if (brand != null && brand.isNotEmpty) brand,
+          if (conc != null && conc.isNotEmpty) conc.toUpperCase(),
+        ];
+        return parts.isEmpty ? null : parts.join(' · ');
+      case CollectionCategory.spirit:
+        final parts = <String>[];
+        if (item.subcategory != null) {
+          parts.add(SpiritKind.fromDbValue(item.subcategory).label);
+        }
+        final dist = item.metadata?['distillery']?.toString();
+        if (dist != null && dist.isNotEmpty) parts.add(dist);
+        if (item.metadata?['opened'] == true) parts.add('Ouverte');
+        return parts.isEmpty ? null : parts.join(' · ');
+      case CollectionCategory.figure:
+        final parts = <String>[];
+        if (item.subcategory != null) {
+          parts.add(FigureLine.fromDbValue(item.subcategory).label);
+        }
+        final character = item.metadata?['character']?.toString();
+        if (character != null && character.isNotEmpty) parts.add(character);
+        return parts.isEmpty ? null : parts.join(' · ');
       case CollectionCategory.custom:
         return item.metadata?['custom_type_name']?.toString();
       default:
@@ -460,6 +509,90 @@ class CategoryMetadata {
             warrantySubtitle(m['warranty_end'].toString()) ??
                 m['warranty_end'].toString(),
           ));
+        }
+        break;
+      case CollectionCategory.miniature:
+        if (item.subcategory != null) {
+          rows.add(MapEntry(
+            'Univers',
+            MiniatureSystem.fromDbValue(item.subcategory).label,
+          ));
+        }
+        if ((m['faction'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Faction', m['faction'].toString()));
+        }
+        if ((m['unit_type'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Type', m['unit_type'].toString()));
+        }
+        rows.add(MapEntry(
+          'Peinture',
+          PaintStatus.fromDbValue(m['paint_status']?.toString()).label,
+        ));
+        break;
+      case CollectionCategory.sneaker:
+        if ((m['brand'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Marque', m['brand'].toString()));
+        }
+        if ((m['model'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Modèle', m['model'].toString()));
+        }
+        if ((m['colorway'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Colorway', m['colorway'].toString()));
+        }
+        if ((m['size_eu'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Pointure EU', m['size_eu'].toString()));
+        }
+        break;
+      case CollectionCategory.perfume:
+        if ((m['brand'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Maison', m['brand'].toString()));
+        }
+        if ((m['concentration'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry(
+            'Concentration',
+            m['concentration'].toString().toUpperCase(),
+          ));
+        }
+        if (m['size_ml'] != null) {
+          rows.add(MapEntry('Volume', '${m['size_ml']} ml'));
+        }
+        if ((m['notes'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Notes', m['notes'].toString()));
+        }
+        break;
+      case CollectionCategory.spirit:
+        if (item.subcategory != null) {
+          rows.add(MapEntry(
+            'Type',
+            SpiritKind.fromDbValue(item.subcategory).label,
+          ));
+        }
+        if ((m['distillery'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Distillerie', m['distillery'].toString()));
+        }
+        if (m['age_years'] != null) {
+          rows.add(MapEntry('Âge', '${m['age_years']} ans'));
+        }
+        if (m['abv'] != null) {
+          rows.add(MapEntry('ABV', '${m['abv']} %'));
+        }
+        rows.add(MapEntry('Ouverte', m['opened'] == true ? 'Oui' : 'Non'));
+        break;
+      case CollectionCategory.figure:
+        if (item.subcategory != null) {
+          rows.add(MapEntry(
+            'Ligne',
+            FigureLine.fromDbValue(item.subcategory).label,
+          ));
+        }
+        if ((m['character'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Personnage', m['character'].toString()));
+        }
+        if ((m['scale'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Échelle', m['scale'].toString()));
+        }
+        if ((m['manufacturer'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Fabricant', m['manufacturer'].toString()));
         }
         break;
       default:

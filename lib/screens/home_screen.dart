@@ -84,6 +84,8 @@ import 'book_wishlist_tab.dart';
 import 'cards_collection_screen.dart';
 import 'lego_build_queue_screen.dart';
 import 'lego_collection_screen.dart';
+import 'manual_category_hub_screen.dart';
+import 'miniature_paint_queue_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
 import 'tech_collection_screen.dart';
@@ -112,6 +114,8 @@ class HomeScreen extends StatefulWidget {
   final bool bookWishlistOnly;
   /// Ouvre directement l'onglet Wishlist (films, JV…).
   final bool initialWishlistTab;
+  /// Lance le flux d’ajout manuel après le premier frame.
+  final bool openAddOnLaunch;
 
   const HomeScreen({
     super.key,
@@ -129,6 +133,7 @@ class HomeScreen extends StatefulWidget {
     this.pendingCatalogHit,
     this.bookWishlistOnly = false,
     this.initialWishlistTab = false,
+    this.openAddOnLaunch = false,
   });
 
   @override
@@ -207,6 +212,11 @@ class _HomeScreenState extends State<HomeScreen>
     if (widget.pendingCatalogHit != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _openFromCatalogHit(widget.pendingCatalogHit!);
+      });
+    }
+    if (widget.openAddOnLaunch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showManualAddFlow());
       });
     }
     if (widget.category == CollectionCategory.boardgame) {
@@ -1769,6 +1779,56 @@ class _HomeScreenState extends State<HomeScreen>
           onTap: _showManualAddFlow,
         ),
       ],
+      CollectionCategory.miniature => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const ManualCategoryHubScreen(
+                category: CollectionCategory.miniature,
+              ),
+            ),
+          ),
+        ),
+        CategoryQuickAction(
+          label: 'Ajouter',
+          icon: Icons.add_rounded,
+          onTap: _showManualAddFlow,
+        ),
+        CategoryQuickAction(
+          label: 'À peindre',
+          icon: Icons.brush_outlined,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const MiniaturePaintQueueScreen(),
+            ),
+          ),
+        ),
+      ],
+      CollectionCategory.sneaker ||
+      CollectionCategory.perfume ||
+      CollectionCategory.spirit ||
+      CollectionCategory.figure =>
+        [
+          CategoryQuickAction(
+            label: 'Découvrir',
+            icon: Icons.auto_awesome,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ManualCategoryHubScreen(category: widget.category),
+              ),
+            ),
+          ),
+          CategoryQuickAction(
+            label: 'Ajouter',
+            icon: Icons.add_rounded,
+            onTap: _showManualAddFlow,
+          ),
+        ],
       _ => const <CategoryQuickAction>[],
     };
     if (!ImportDuplicateService.importCategories.contains(widget.category)) {

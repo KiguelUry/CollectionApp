@@ -552,6 +552,11 @@ String _categoryEmoji(CollectionCategory category) {
     CollectionCategory.wildlife => '🐾',
     CollectionCategory.restaurant => '🍽️',
     CollectionCategory.tech => '💻',
+    CollectionCategory.miniature => '⚔️',
+    CollectionCategory.sneaker => '👟',
+    CollectionCategory.perfume => '🧴',
+    CollectionCategory.spirit => '🥃',
+    CollectionCategory.figure => '🗿',
     CollectionCategory.custom => '📦',
   };
 }

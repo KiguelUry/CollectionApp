@@ -15,6 +15,11 @@ enum CollectionCategory {
   wildlife,
   restaurant,
   tech,
+  miniature,
+  sneaker,
+  perfume,
+  spirit,
+  figure,
   custom;
 
   /// Valeur stockée en base (`animal` pour la catégorie Nature / Pokédex).
@@ -38,6 +43,11 @@ enum CollectionCategory {
         CollectionCategory.wildlife => 'Animaux observés',
         CollectionCategory.restaurant => 'Restaurants',
         CollectionCategory.tech => 'High-Tech',
+        CollectionCategory.miniature => 'Warhammer & miniatures',
+        CollectionCategory.sneaker => 'Sneakers',
+        CollectionCategory.perfume => 'Parfums',
+        CollectionCategory.spirit => 'Spiritueux',
+        CollectionCategory.figure => 'Figurines & statues',
         CollectionCategory.custom => 'Collection perso',
       };
 
@@ -56,6 +66,11 @@ enum CollectionCategory {
         CollectionCategory.wildlife => 'Carnet Pokédex · iNaturalist',
         CollectionCategory.restaurant => 'Journal culinaire & carte',
         CollectionCategory.tech => 'Audio, gaming, GSM, TV & garanties',
+        CollectionCategory.miniature => '40k, AoS, peinture, armées',
+        CollectionCategory.sneaker => 'Marques, pointures, colorways',
+        CollectionCategory.perfume => 'Flacons, concentrations, notes',
+        CollectionCategory.spirit => 'Whisky, rhum, gin, dégustations',
+        CollectionCategory.figure => 'Hot Toys, Nendoroid, statues…',
         CollectionCategory.custom => 'Type personnalisé',
       };
 
@@ -74,6 +89,11 @@ enum CollectionCategory {
         CollectionCategory.wildlife => Icons.pets,
         CollectionCategory.restaurant => Icons.restaurant,
         CollectionCategory.tech => Icons.devices_other_rounded,
+        CollectionCategory.miniature => Icons.sports_martial_arts_outlined,
+        CollectionCategory.sneaker => Icons.directions_walk_rounded,
+        CollectionCategory.perfume => Icons.spa_outlined,
+        CollectionCategory.spirit => Icons.liquor_outlined,
+        CollectionCategory.figure => Icons.toys_outlined,
         CollectionCategory.custom => Icons.folder_special_outlined,
       };
 
@@ -92,6 +112,11 @@ enum CollectionCategory {
         CollectionCategory.wildlife => const Color(0xFF39FF14),
         CollectionCategory.restaurant => const Color(0xFFD84315),
         CollectionCategory.tech => const Color(0xFF3949AB),
+        CollectionCategory.miniature => const Color(0xFF2E7D32),
+        CollectionCategory.sneaker => const Color(0xFF1565C0),
+        CollectionCategory.perfume => const Color(0xFF8E24AA),
+        CollectionCategory.spirit => const Color(0xFF6D4C41),
+        CollectionCategory.figure => const Color(0xFFC62828),
         CollectionCategory.custom => Colors.blueGrey,
       };
 
@@ -111,7 +136,12 @@ enum CollectionCategory {
         CollectionCategory.movie ||
         CollectionCategory.wildlife ||
         CollectionCategory.restaurant ||
-        CollectionCategory.tech =>
+        CollectionCategory.tech ||
+        CollectionCategory.miniature ||
+        CollectionCategory.sneaker ||
+        CollectionCategory.perfume ||
+        CollectionCategory.spirit ||
+        CollectionCategory.figure =>
           true,
         _ => false,
       };
@@ -129,7 +159,6 @@ enum CollectionCategory {
   }
 
   /// Masquées du menu principal (données existantes conservées en base).
-  /// Catégories « retirées » — pas destinées au hub public.
   static const Set<CollectionCategory> hiddenFromMenu = {
     CollectionCategory.car,
     CollectionCategory.stamp,
@@ -137,9 +166,7 @@ enum CollectionCategory {
     CollectionCategory.custom,
   };
 
-  /// Lab : code conservé, maturité à rattraper plus tard.
-  /// Masquées par défaut du hub (réactivables dans Gestion des collections).
-  /// Focus public actuel : jeux de société (+ livres, cartes, JV, médias, lego, films).
+  /// Lab : réactivables dans Gestion des collections.
   static const Set<CollectionCategory> labCategories = {
     CollectionCategory.watch,
     CollectionCategory.tech,
@@ -156,10 +183,9 @@ enum CollectionCategory {
   static List<CollectionCategory> get focusMenuValues =>
       menuValues.where((c) => !labCategories.contains(c)).toList();
 
-  /// Catégories actives par défaut (hub « focus ») : base des stats et tirages.
+  /// Catégories actives par défaut (hub « focus »).
   static Set<CollectionCategory> get defaultActive => focusMenuValues.toSet();
 
-  /// Libellé court pour les totaux (ex. « 5 jeux », « 1 livre »).
   String countSummary(int total) {
     if (total == 0) return 'Vide';
     final unit = switch (this) {
@@ -173,12 +199,17 @@ enum CollectionCategory {
       CollectionCategory.lego => ('set', 'sets'),
       CollectionCategory.watch => ('montre', 'montres'),
       CollectionCategory.videogame => ('jeu vidéo', 'jeux vidéo'),
-        CollectionCategory.movie => ('film', 'films'),
-        CollectionCategory.wildlife => ('espèce', 'espèces'),
-        CollectionCategory.restaurant => ('resto', 'restos'),
-        CollectionCategory.tech => ('appareil', 'appareils'),
-        CollectionCategory.custom => ('objet', 'objets'),
-      };
+      CollectionCategory.movie => ('film', 'films'),
+      CollectionCategory.wildlife => ('espèce', 'espèces'),
+      CollectionCategory.restaurant => ('resto', 'restos'),
+      CollectionCategory.tech => ('appareil', 'appareils'),
+      CollectionCategory.miniature => ('miniature', 'miniatures'),
+      CollectionCategory.sneaker => ('paire', 'paires'),
+      CollectionCategory.perfume => ('flacon', 'flacons'),
+      CollectionCategory.spirit => ('bouteille', 'bouteilles'),
+      CollectionCategory.figure => ('figurine', 'figurines'),
+      CollectionCategory.custom => ('objet', 'objets'),
+    };
     if (total == 1) return '1 ${unit.$1}';
     return '$total ${unit.$2}';
   }
