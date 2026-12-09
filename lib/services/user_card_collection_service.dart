@@ -4,6 +4,7 @@ import '../models/card_subcategory.dart';
 import '../models/collection_category.dart';
 import '../models/pokemon_card_lang.dart';
 import '../models/tcg_set_info.dart';
+import 'inventory_service.dart';
 import 'supabase_read_cache.dart';
 
 /// Cartes déjà dans la collection (pour badges « possédé »).
@@ -61,19 +62,17 @@ class UserCardCollectionService {
     return SupabaseReadCache.getOrFetch<List<Map<String, dynamic>>>(
       key: 'card_meta:$userId:${sub.dbValue}:$wishlist',
       loader: () async {
-        var query = _client
-            .from('collection_items')
-            .select('id, metadata')
-            .eq('category', CollectionCategory.card.dbValue)
-            .eq('subcategory', sub.dbValue)
-            .eq('is_wishlist', wishlist);
-        query = wishlist
-            ? query.eq('added_by', userId)
-            : query.or('added_by.eq.$userId,location_user_id.eq.$userId');
-        final rows = await query;
+        final rows = await InventoryService().fetchRows(
+          category: CollectionCategory.card.dbValue,
+        );
         return [
-          for (final row in rows as List)
-            Map<String, dynamic>.from(row as Map),
+          for (final row in rows)
+            if (row['subcategory']?.toString() == sub.dbValue &&
+                (row['is_wishlist'] == true) == wishlist)
+              {
+                'id': row['id'],
+                'metadata': row['metadata'],
+              },
         ];
       },
     );

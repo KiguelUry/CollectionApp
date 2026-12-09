@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_scope.dart';
 import '../utils/supabase_embeds.dart';
+import 'inventory_service.dart';
 
 class LoanService {
   final _client = Supabase.instance.client;
@@ -14,17 +15,23 @@ class LoanService {
     final userId = CollectionItemScope.currentUserId;
     if (userId == null) return [];
 
-    final rows = await CollectionItemScope.ownedByUser(
-      _client
-          .from('collection_items')
-          .select(_select)
-          .or('loaned_to_id.not.is.null,loaned_to_name.not.is.null'),
-      userId: userId,
-    ).order('loaned_at', ascending: false);
-
-    return (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .toList();
+    // Réutilise le cache inventaire (0 SQL si le hub a déjà chargé).
+    final items = await InventoryService().fetchOwnedItems();
+    return items
+        .where(
+          (i) =>
+              (i.loanedToId != null && i.loanedToId!.isNotEmpty) ||
+              (i.loanedToName != null && i.loanedToName!.trim().isNotEmpty),
+        )
+        .toList()
+      ..sort((a, b) {
+        final aa = a.loanedAt;
+        final bb = b.loanedAt;
+        if (aa == null && bb == null) return 0;
+        if (aa == null) return 1;
+        if (bb == null) return -1;
+        return bb.compareTo(aa);
+      });
   }
 
   Future<CollectionItem> lendToFriend({

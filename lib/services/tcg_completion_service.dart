@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/card_subcategory.dart';
 import '../models/collection_category.dart';
 import '../models/tcg_completion_summary.dart';
-import '../utils/collection_item_scope.dart';
+import 'inventory_service.dart';
 
 /// Agrège la progression TCG depuis la collection locale (pas d’API catalogue).
 class TcgCompletionService {
@@ -15,20 +15,15 @@ class TcgCompletionService {
     final userId = _userId;
     if (userId == null) return [];
 
-    final rows = await CollectionItemScope.ownedByUser(
-      _client
-          .from('collection_items')
-          .select('subcategory, metadata')
-          .eq('category', CollectionCategory.card.dbValue)
-          .eq('is_wishlist', false),
-      userId: userId,
+    final rows = await InventoryService().fetchRows(
+      category: CollectionCategory.card.dbValue,
     );
 
     final ownedBySub = <String, int>{};
     final setCounts = <String, Map<String, _SetAgg>>{};
 
-    for (final raw in rows as List) {
-      final map = Map<String, dynamic>.from(raw as Map);
+    for (final map in rows) {
+      if (map['is_wishlist'] == true) continue;
       final sub = map['subcategory']?.toString() ?? '';
       if (sub.isEmpty) continue;
 
