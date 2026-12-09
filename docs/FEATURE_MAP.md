@@ -38,8 +38,8 @@ BGG search · discover · extensions · **parties + scores** · shake / finger p
 ### Livres ★★★★ (référence)
 Séries / volumes · ISBN · Open Library / Google Books · AniList / MangaDex · pile / trous · discover · lu/non lu · import AniList.
 
-### Cartes / TCG ★★★
-Multi-API · sets · complétion · **Desiderata amis** · suggestions wishlist.
+### Cartes / TCG ★★★★
+Multi-API · sets · complétion · **Desiderata amis** · **import CSV** (Dragon Shield / TCGPlayer…) · suggestions wishlist.
 
 ### Films ★★★★
 TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file hub) · discover.
@@ -58,7 +58,7 @@ Hub · **filtre univers réel** · faction · **points datasheet** · **listes d
 SQL cats : `schema_new_categories_2026_12.sql` · listes : `schema_user_lists.sql`.
 
 ### Sneakers ★★ (nouveau)
-Hub · **filtre marque réel** (Nike/Jordan, Adidas/Yeezy, autres) · **usure DS/VNDS/portée** (tuiles + fiche) · pointure / colorway.
+Hub · **filtre marque réel** · **usure DS/VNDS/portée** · **file Rotation** · pointure / colorway.
 
 ### Parfums ★★ (nouveau)
 Hub · **filtre concentration** (extrait / EDP·EDT / décants) · notes olfactives · volume.
@@ -104,7 +104,7 @@ Voitures, timbres, monnaies · metadata only.
 | | JdS | Livres | Cartes | Films | JV | Media | Lego | Mini |
 |--|-----|--------|--------|-------|-----|-------|------|------|
 | Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Import | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Import | ✅ | ✅ | ✅ CSV | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Market | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
 | Métier fort | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -117,7 +117,7 @@ Voitures, timbres, monnaies · metadata only.
 | Features prêts / listes / soirée / Échos / doublons | **Fait** |
 | Desiderata TCG + Lego montage | **Fait** |
 | Nouvelles cats (mini / sneaker / perfume / spirit / figure) | **Fait** + deepen hubs/filtres |
-| SQL contrainte `category` | À exécuter côté Supabase |
+| SQL contrainte `category` + user_lists | **Fait** (côté Supabase) |
 | Catalogues API / imports bulk nouvelles cats | Plus tard |
 | Scale hard | Plus tard |
 

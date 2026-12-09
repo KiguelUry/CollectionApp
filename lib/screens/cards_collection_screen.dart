@@ -15,6 +15,7 @@ import '../utils/card_quick_add.dart';
 import '../widgets/card_search_dialog.dart';
 import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
+import '../widgets/tcg_csv_import_sheet.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'tcg/pokemon_series_blocks_screen.dart';
@@ -351,6 +352,13 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
             context,
             MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
           ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Import CSV',
+          description: 'Dragon Shield / TCGPlayer…',
+          icon: Icons.upload_file_rounded,
+          color: Colors.indigo.shade600,
+          onTap: () => showTcgCsvImportSheet(context),
         ),
         for (final sub in CardSubcategory.hubOrder)
           CategoryTypeHubItem(

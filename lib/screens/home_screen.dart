@@ -80,6 +80,7 @@ import '../widgets/bgg_category_import_prompt.dart';
 import '../widgets/collection_import_sheets.dart';
 import '../widgets/external_import_prompt.dart';
 import '../widgets/letterboxd_import_sheet.dart';
+import '../widgets/tcg_csv_import_sheet.dart';
 import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
 import 'book/book_collection_screen.dart';
@@ -93,6 +94,7 @@ import 'miniature_paint_queue_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
 import 'movie_watch_queue_screen.dart';
+import 'sneaker_rotation_queue_screen.dart';
 import 'tech_collection_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
@@ -1712,6 +1714,11 @@ class _HomeScreenState extends State<HomeScreen>
             MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
           ),
         ),
+        CategoryQuickAction(
+          label: 'Import CSV',
+          icon: Icons.upload_file_rounded,
+          onTap: () => showTcgCsvImportSheet(context),
+        ),
       ],
       CollectionCategory.media => [
         CategoryQuickAction(
@@ -1897,7 +1904,35 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
       ],
-      CollectionCategory.sneaker ||
+      CollectionCategory.sneaker => [
+        CategoryQuickAction(
+          label: 'Découvrir',
+          icon: Icons.auto_awesome,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const ManualCategoryHubScreen(
+                category: CollectionCategory.sneaker,
+              ),
+            ),
+          ),
+        ),
+        CategoryQuickAction(
+          label: 'Ajouter',
+          icon: Icons.add_rounded,
+          onTap: _showManualAddFlow,
+        ),
+        CategoryQuickAction(
+          label: 'Rotation',
+          icon: Icons.directions_walk_outlined,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const SneakerRotationQueueScreen(),
+            ),
+          ),
+        ),
+      ],
       CollectionCategory.perfume ||
       CollectionCategory.spirit ||
       CollectionCategory.figure =>
@@ -1973,6 +2008,18 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Rechercher',
           icon: Icons.menu_book_rounded,
           onPressed: _showBookSearchDialog,
+        ),
+      ],
+      CollectionCategory.card => [
+        CategoryEmptyAction(
+          label: 'Import CSV',
+          icon: Icons.upload_file_rounded,
+          onPressed: () => showTcgCsvImportSheet(context),
+        ),
+        CategoryEmptyAction(
+          label: 'Chercher une carte',
+          icon: Icons.search_rounded,
+          onPressed: _showCardAddChooser,
         ),
       ],
       _ => const <CategoryEmptyAction>[],

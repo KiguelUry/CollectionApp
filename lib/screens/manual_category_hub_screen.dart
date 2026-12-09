@@ -12,6 +12,7 @@ import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'miniature_army_lists_screen.dart';
 import 'miniature_paint_queue_screen.dart';
+import 'sneaker_rotation_queue_screen.dart';
 import 'spirit_opened_queue_screen.dart';
 
 /// Hub générique pour les cats saisie / metadata (Warhammer, sneakers…).
@@ -119,6 +120,18 @@ class ManualCategoryHubScreen extends StatelessWidget {
             ),
         ],
       CollectionCategory.sneaker => [
+          CategoryTypeHubItem(
+            label: 'Rotation',
+            description: 'VNDS & portées',
+            icon: Icons.directions_walk_outlined,
+            color: Colors.orange.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const SneakerRotationQueueScreen(),
+              ),
+            ),
+          ),
           for (final fam in SneakerBrandFamily.values)
             CategoryTypeHubItem(
               label: fam.label,
