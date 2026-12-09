@@ -40,7 +40,8 @@ class WishlistSuggestionService {
       category == CollectionCategory.media ||
       category == CollectionCategory.videogame ||
       category == CollectionCategory.book ||
-      category == CollectionCategory.card;
+      category == CollectionCategory.card ||
+      category == CollectionCategory.lego;
 
   Future<List<WishlistSuggestion>> fetchSuggestions(
     CollectionCategory category, {
@@ -50,8 +51,9 @@ class WishlistSuggestionService {
     if (category == CollectionCategory.boardgame) {
       return fetchBoardgameSuggestions(limit: limit);
     }
-    if (category == CollectionCategory.card) {
-      // Les cartes sont rarement notées : on part des collections amis.
+    if (category == CollectionCategory.card ||
+        category == CollectionCategory.lego) {
+      // Cartes / Lego rarement notés : collections amis.
       return _friendRatedSuggestions(category, limit: limit, minRating: 0);
     }
 

@@ -74,6 +74,8 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
         'Lectures bien notées chez tes amis, ou mangas tendance',
       CollectionCategory.card =>
         'Cartes que tes amis ont déjà — idées d’échange ou de chase',
+      CollectionCategory.lego =>
+        'Sets que tes amis ont déjà — idées à choper',
       _ => 'Idées à choper',
     };
   }

@@ -4,6 +4,7 @@ import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/lego_build_kind.dart';
 import '../models/collection_category.dart';
+import '../utils/lego_build_progress.dart';
 
 /// Formulaire des champs spécifiques par catégorie (stockés dans `metadata`).
 class CategoryMetadataFields extends StatefulWidget {
@@ -67,7 +68,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
       widget.initialLegoKind ?? LegoBuildKind.lego;
   final _setNumberController = TextEditingController();
   final _pieceCountController = TextEditingController();
-  bool _isBuilt = false;
+  double _buildProgress = 0;
   bool _boxIncluded = true;
 
   // Montres
@@ -192,7 +193,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             'set_number': _setNumberController.text.trim(),
           if (_pieceCountController.text.trim().isNotEmpty)
             'piece_count': int.tryParse(_pieceCountController.text.trim()),
-          'is_built': _isBuilt,
+          ...legoBuildMetadataPatch(_buildProgress.round()),
           'box_included': _boxIncluded,
         };
       case CollectionCategory.watch:
@@ -442,11 +443,16 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           decoration: const InputDecoration(labelText: 'Nombre de pièces'),
         ),
         const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Modèle monté'),
-          value: _isBuilt,
-          onChanged: (v) => setState(() => _isBuilt = v),
+        Text(
+          'Progression montage · ${_buildProgress.round()} %',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        Slider(
+          value: _buildProgress,
+          max: 100,
+          divisions: 20,
+          label: '${_buildProgress.round()} %',
+          onChanged: (v) => setState(() => _buildProgress = v),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

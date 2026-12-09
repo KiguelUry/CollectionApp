@@ -8,6 +8,7 @@ import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
+import 'lego_build_queue_screen.dart';
 
 /// Hub Lego & maquettes — même DA que Jeux de société.
 class LegoCollectionScreen extends StatelessWidget {
@@ -100,6 +101,16 @@ class LegoCollectionScreen extends StatelessWidget {
             context,
             openWishlist: true,
             screenTitle: 'Wishlist Lego',
+          ),
+        ),
+        CategoryTypeHubItem(
+          label: 'À monter',
+          description: 'Progression % des sets / maquettes',
+          icon: Icons.handyman_outlined,
+          color: Colors.amber.shade800,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LegoBuildQueueScreen()),
           ),
         ),
         for (final kind in LegoBuildKind.values)

@@ -1,4 +1,5 @@
 import '../utils/boardgame_display.dart';
+import '../utils/lego_build_progress.dart';
 import 'collection_category.dart';
 import '../utils/tech_warranty.dart';
 import 'book_subcategory.dart';
@@ -184,11 +185,19 @@ class CategoryMetadata {
         }
         return fmtLabel;
       case CollectionCategory.lego:
+        final parts = <String>[];
         final kind = item.metadata?['lego_kind']?.toString();
-        if (kind == 'maquette') return 'Maquette';
-        final setNum = item.metadata?['set_number']?.toString();
-        if (setNum != null && setNum.isNotEmpty) return 'Set $setNum';
-        return null;
+        if (kind == 'maquette') {
+          parts.add('Maquette');
+        } else {
+          final setNum = item.metadata?['set_number']?.toString();
+          if (setNum != null && setNum.isNotEmpty) parts.add('Set $setNum');
+        }
+        final build = legoBuildProgress(item.metadata);
+        if (build != null) {
+          parts.add(build >= 100 ? 'Monté' : 'Monté $build %');
+        }
+        return parts.isEmpty ? null : parts.join(' · ');
       case CollectionCategory.watch:
         final brand = item.metadata?['brand']?.toString();
         final model = item.metadata?['model']?.toString();
@@ -362,7 +371,15 @@ class CategoryMetadata {
         if (m['piece_count'] != null) {
           rows.add(MapEntry('Pièces', m['piece_count'].toString()));
         }
-        rows.add(MapEntry('Monté', m['is_built'] == true ? 'Oui' : 'Non'));
+        final progress = m['build_progress'];
+        final progressInt = progress is num
+            ? progress.round()
+            : int.tryParse('$progress');
+        if (progressInt != null) {
+          rows.add(MapEntry('Monté', '$progressInt %'));
+        } else {
+          rows.add(MapEntry('Monté', m['is_built'] == true ? 'Oui' : 'Non'));
+        }
         rows.add(MapEntry('Boîte', m['box_included'] == true ? 'Oui' : 'Non'));
         break;
       case CollectionCategory.watch:

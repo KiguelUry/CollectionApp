@@ -82,6 +82,7 @@ import 'book/book_collection_screen.dart';
 import 'import_duplicates_screen.dart';
 import 'book_wishlist_tab.dart';
 import 'cards_collection_screen.dart';
+import 'lego_build_queue_screen.dart';
 import 'lego_collection_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
@@ -1719,6 +1720,14 @@ class _HomeScreenState extends State<HomeScreen>
           label: 'Chercher un set',
           icon: Icons.search_rounded,
           onTap: _showLegoAddChooser,
+        ),
+        CategoryQuickAction(
+          label: 'À monter',
+          icon: Icons.handyman_outlined,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LegoBuildQueueScreen()),
+          ),
         ),
       ],
       CollectionCategory.watch => [

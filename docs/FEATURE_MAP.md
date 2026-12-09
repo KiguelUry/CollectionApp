@@ -101,7 +101,7 @@ Exemples possibles :
 
 | | JdS | Livres | Cartes | Films | JV | Media | Lego |
 |--|-----|--------|--------|-------|-----|-------|------|
-| Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ |
+| Discover | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Import | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Market | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Stats dédiées | ◐ | ◐ | ✅ | ❌ | ✅ | ❌ | ❌ |
@@ -119,7 +119,8 @@ Exemples possibles :
 | Suggestions wishlist hors JdS | **Fait** (films / media / JV / livres + bannière wishlist livres) |
 | Profil ami utile (diff / wishlist commune) | **Fait** (commun / discover / wishlist croisée / à prêter) |
 | Smoke Cartes (suggestions amis + complétion → set) | **Fait** (pack 1) |
-| Parité Cartes / Lego niveau Livres | En cours (Cartes pack 1) ; Lego plus tard |
+| Smoke Lego (% monté + file À monter) | **Fait** (pack 1) |
+| Parité Cartes / Lego niveau Livres | Packs smoke en cours ; import bulk plus tard |
 | Scale hard (CDN, imports serveur, push OS, i18n, monétisation) | Plus tard |
 
 **Principe :** nouvelles features métier → **au fil du smoke d’une catégorie**, pas en avance spéculative.
