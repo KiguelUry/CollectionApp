@@ -1152,7 +1152,7 @@ class _HomeScreenState extends State<HomeScreen>
     final inserted = await client
         .from('collection_items')
         .insert(payload)
-        .select()
+        .select(InventoryService.hubSelect)
         .single();
     final savedItem = CollectionItem.fromJson(
       Map<String, dynamic>.from(inserted as Map),

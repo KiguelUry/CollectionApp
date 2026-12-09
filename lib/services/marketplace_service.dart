@@ -52,7 +52,8 @@ class MarketplaceService {
         )
         .inFilter('added_by', peers.toList())
         .eq('is_sold', false)
-        .eq('is_wishlist', false);
+        .eq('is_wishlist', false)
+        .limit(500);
 
     final listings = <MarketplaceListing>[];
     for (final row in rows as List) {

@@ -16,16 +16,28 @@ abstract final class SupabaseEmbeds {
   static const loanedToProfile =
       'profiles!collection_items_loaned_to_id_fkey(username)';
 
+  /// Colonnes hub (pas de `*`) — listes, inventaire, prêts, marketplace.
+  static const collectionItemColumns =
+      'id, title, quantity, category, subcategory, is_wishlist, is_sold, '
+      'is_for_sale, is_read, is_expansion, parent_game_id, added_by, group_id, '
+      'location_id, location_user_id, loaned_to_id, loaned_to_name, loaned_at, '
+      'image_url, metadata, games_played, purchase_price, min_players, '
+      'max_players, playing_time, rating, review, condition, personal_rules, '
+      'series_id, volume_id, created_at';
+
   /// Objet + localisation + groupe principal + détenteur (listes / grilles).
   static const collectionItemList =
-      '*, $locationsLabel, $groupsName, location_holder:$locationHolderProfile, '
-      'added_by_profile:$addedByProfileUsername';
+      '$collectionItemColumns, $locationsLabel, $groupsName, '
+      'location_holder:$locationHolderProfile, '
+      'added_by_profile:$addedByProfileUsername, '
+      'loaned_to:$loanedToProfile';
 
   /// Objet + localisation + groupe principal.
   static const collectionItem =
-      '*, $locationsLabel, $groupsName, added_by_profile:$addedByProfileUsername';
+      '$collectionItemColumns, $locationsLabel, $groupsName, '
+      'added_by_profile:$addedByProfileUsername';
 
-  /// Fiche détail complète.
+  /// Fiche détail complète (une ligne : `*` OK).
   static const collectionItemDetail =
       '*, $locationsLabel, $groupsName, '
       'location_holder:$locationHolderProfile, '
@@ -35,7 +47,8 @@ abstract final class SupabaseEmbeds {
 
   /// Prêts actifs.
   static const collectionItemWithLoan =
-      '*, $locationsLabel, $groupsName, loaned_to:$loanedToProfile';
+      '$collectionItemColumns, $locationsLabel, $groupsName, '
+      'loaned_to:$loanedToProfile';
 
   static const groupWantedAuthorProfile =
       'profiles!group_wanted_posts_author_id_fkey(username)';

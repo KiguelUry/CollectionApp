@@ -20,21 +20,14 @@ class InventoryService {
 
   /// Une lecture pour le hub et les grilles de catégorie.
   ///
-  /// Colonnes explicites (pas de `*`) : tout ce que [CollectionItem.fromJson]
-  /// lit, plus les jointures déjà utilisées par les listes
-  /// (`locations`, `groups`, détenteur, auteur, emprunteur).
-  static const hubSelect =
-      'id, title, quantity, category, subcategory, is_wishlist, is_sold, '
-      'is_for_sale, is_read, is_expansion, parent_game_id, added_by, group_id, '
-      'location_id, location_user_id, loaned_to_id, loaned_to_name, loaned_at, '
-      'image_url, metadata, games_played, purchase_price, min_players, '
-      'max_players, playing_time, rating, review, condition, personal_rules, '
-      'series_id, volume_id, created_at, '
-      '${SupabaseEmbeds.locationsLabel}, '
-      '${SupabaseEmbeds.groupsName}, '
-      'location_holder:${SupabaseEmbeds.locationHolderProfile}, '
-      'added_by_profile:${SupabaseEmbeds.addedByProfileUsername}, '
-      'loaned_to:${SupabaseEmbeds.loanedToProfile}';
+  /// Colonnes explicites (pas de `*`) : voir [SupabaseEmbeds.collectionItemList].
+  static const hubSelect = SupabaseEmbeds.collectionItemList;
+
+  /// Taille d’une page PostgREST (range inclusif).
+  static const _pageSize = 400;
+
+  /// Garde-fou : évite une boucle infinie sur un compte monstrueux.
+  static const _maxRows = 8000;
 
   static const _ttl = Duration(minutes: 10);
 
@@ -171,17 +164,13 @@ class InventoryService {
         : '${CollectionItemScope.personalOrFilter(userId)},'
             'group_id.in.(${groupIds.join(',')})';
 
-    final rows = await _client
-        .from('collection_items')
-        .select(hubSelect)
-        .eq('category', category)
-        .or(filter);
+    final rows = await _pagedHubRows(orFilter: filter, category: category);
 
     final seen = <String>{};
     final raw = <Map<String, dynamic>>[];
-    for (final row in rows as List) {
+    for (final row in rows) {
       try {
-        final map = Map<String, dynamic>.from(row as Map);
+        final map = Map<String, dynamic>.from(row);
         final id = map['id']?.toString() ?? '';
         if (id.isNotEmpty && !seen.add(id)) continue;
         raw.add(map);
@@ -190,6 +179,29 @@ class InventoryService {
     _catRaw[category] = raw;
     _catAt[category] = DateTime.now();
     return raw;
+  }
+
+  /// Charge l’inventaire par pages `.range` (évite un seul GET géant).
+  Future<List<Map<String, dynamic>>> _pagedHubRows({
+    required String orFilter,
+    String? category,
+  }) async {
+    final out = <Map<String, dynamic>>[];
+    var from = 0;
+    while (from < _maxRows) {
+      final to = from + _pageSize - 1;
+      var query = _client.from('collection_items').select(hubSelect);
+      if (category != null && category.isNotEmpty) {
+        query = query.eq('category', category);
+      }
+      final chunk = await query.or(orFilter).range(from, to) as List;
+      for (final row in chunk) {
+        out.add(Map<String, dynamic>.from(row as Map));
+      }
+      if (chunk.length < _pageSize) break;
+      from += _pageSize;
+    }
+    return out;
   }
 
   Future<List<CollectionItem>> _fetchAll({bool force = false}) async {
@@ -217,17 +229,14 @@ class InventoryService {
           : '${CollectionItemScope.personalOrFilter(userId)},'
               'group_id.in.(${groupIds.join(',')})';
 
-      final rows = await _client
-          .from('collection_items')
-          .select(hubSelect)
-          .or(filter);
+      final rows = await _pagedHubRows(orFilter: filter);
 
       final seen = <String>{};
       final raw = <Map<String, dynamic>>[];
       final parsed = <CollectionItem>[];
-      for (final row in rows as List) {
+      for (final row in rows) {
         try {
-          final map = Map<String, dynamic>.from(row as Map);
+          final map = Map<String, dynamic>.from(row);
           final id = map['id']?.toString() ?? '';
           if (id.isNotEmpty && !seen.add(id)) continue;
           raw.add(map);
