@@ -10,6 +10,7 @@ import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
+import 'miniature_army_lists_screen.dart';
 import 'miniature_paint_queue_screen.dart';
 import 'spirit_opened_queue_screen.dart';
 
@@ -89,6 +90,18 @@ class ManualCategoryHubScreen extends StatelessWidget {
               context,
               MaterialPageRoute(
                 builder: (_) => const MiniaturePaintQueueScreen(),
+              ),
+            ),
+          ),
+          CategoryTypeHubItem(
+            label: 'Listes d’armée',
+            description: 'Composition & points',
+            icon: Icons.military_tech_outlined,
+            color: Colors.green.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const MiniatureArmyListsScreen(),
               ),
             ),
           ),

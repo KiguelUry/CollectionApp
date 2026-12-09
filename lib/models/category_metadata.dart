@@ -269,6 +269,11 @@ class CategoryMetadata {
         }
         final faction = item.metadata?['faction']?.toString();
         if (faction != null && faction.isNotEmpty) parts.add(faction);
+        final pts = item.metadata?['points'];
+        final ptsInt = pts is num
+            ? pts.round()
+            : int.tryParse(pts?.toString() ?? '');
+        if (ptsInt != null && ptsInt > 0) parts.add('$ptsInt pts');
         parts.add(
           PaintStatus.fromDbValue(item.metadata?['paint_status']?.toString())
               .shortLabel,
@@ -557,6 +562,13 @@ class CategoryMetadata {
         }
         if ((m['unit_type'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Type', m['unit_type'].toString()));
+        }
+        final pts = m['points'];
+        final ptsInt = pts is num
+            ? pts.round()
+            : int.tryParse(pts?.toString() ?? '');
+        if (ptsInt != null && ptsInt > 0) {
+          rows.add(MapEntry('Points', '$ptsInt'));
         }
         rows.add(MapEntry(
           'Peinture',

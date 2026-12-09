@@ -3235,6 +3235,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final status = PaintStatus.fromDbValue(
       _item.metadata?['paint_status']?.toString(),
     );
+    final ptsRaw = _item.metadata?['points'];
+    final pts = ptsRaw is num
+        ? ptsRaw.round()
+        : int.tryParse(ptsRaw?.toString() ?? '');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3253,45 +3257,70 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   if (v == null) return;
                   final meta = Map<String, dynamic>.from(_item.metadata ?? {});
                   meta['paint_status'] = v.dbValue;
-                  setState(() => _item = _item.copyWith(metadata: meta));
-                  try {
-                    await Supabase.instance.client
-                        .from('collection_items')
-                        .update({'metadata': meta})
-                        .eq('id', _item.id);
-                    InventoryService.patchRow(
-                      _item.id,
-                      (row) => row['metadata'] = meta,
-                    );
-                    CollectionRefresh.instance.bump();
-                  } catch (e) {
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Enregistrement impossible : $e')),
-                    );
-                  }
+                  await _persistItemMetadata(meta);
                 },
         ),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Points datasheet'),
+          subtitle: Text(pts == null ? 'Non renseigné' : '$pts pts'),
+          trailing: ro
+              ? null
+              : TextButton(
+                  onPressed: () async {
+                    final ctrl = TextEditingController(
+                      text: pts == null ? '' : '$pts',
+                    );
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Points'),
+                        content: TextField(
+                          controller: ctrl,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Points',
+                            hintText: '85',
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Annuler'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                    );
+                    final raw = ctrl.text.trim();
+                    ctrl.dispose();
+                    if (ok != true || !mounted) return;
+                    final meta =
+                        Map<String, dynamic>.from(_item.metadata ?? {});
+                    final parsed = int.tryParse(raw);
+                    if (parsed == null || parsed <= 0) {
+                      meta.remove('points');
+                    } else {
+                      meta['points'] = parsed;
+                    }
+                    await _persistItemMetadata(meta);
+                  },
+                  child: const Text('Modifier'),
+                ),
+        ),
         if (!ro && status != PaintStatus.finished) ...[
-          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               onPressed: () async {
                 final meta = Map<String, dynamic>.from(_item.metadata ?? {});
                 meta['paint_status'] = PaintStatus.finished.dbValue;
-                setState(() => _item = _item.copyWith(metadata: meta));
-                try {
-                  await Supabase.instance.client
-                      .from('collection_items')
-                      .update({'metadata': meta})
-                      .eq('id', _item.id);
-                  InventoryService.patchRow(
-                    _item.id,
-                    (row) => row['metadata'] = meta,
-                  );
-                  CollectionRefresh.instance.bump();
-                } catch (_) {}
+                await _persistItemMetadata(meta);
               },
               icon: const Icon(Icons.check_circle_outline, size: 18),
               label: const Text('Marquer peint'),

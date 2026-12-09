@@ -136,6 +136,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   PaintStatus _paintStatus = PaintStatus.unassembled;
   final _factionController = TextEditingController();
   final _unitTypeController = TextEditingController();
+  final _pointsController = TextEditingController();
 
   // Sneakers
   late final TextEditingController _sneakerBrandController =
@@ -201,6 +202,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
     _techScreenController.dispose();
     _factionController.dispose();
     _unitTypeController.dispose();
+    _pointsController.dispose();
     _sneakerBrandController.dispose();
     _sneakerModelController.dispose();
     _sneakerColorwayController.dispose();
@@ -355,6 +357,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             'faction': _factionController.text.trim(),
           if (_unitTypeController.text.trim().isNotEmpty)
             'unit_type': _unitTypeController.text.trim(),
+          if (_pointsController.text.trim().isNotEmpty)
+            'points': int.tryParse(_pointsController.text.trim()),
         };
       case CollectionCategory.sneaker:
         return {
@@ -648,6 +652,15 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           decoration: const InputDecoration(
             labelText: 'Type d’unité',
             hintText: 'Infanterie, véhicule, héros…',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _pointsController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Points (datasheet)',
+            hintText: '85',
           ),
         ),
         const SizedBox(height: 12),

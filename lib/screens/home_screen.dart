@@ -88,6 +88,7 @@ import 'cards_collection_screen.dart';
 import 'lego_build_queue_screen.dart';
 import 'lego_collection_screen.dart';
 import 'manual_category_hub_screen.dart';
+import 'miniature_army_lists_screen.dart';
 import 'miniature_paint_queue_screen.dart';
 import 'media_collection_screen.dart';
 import 'movie_collection_screen.dart';
@@ -1871,6 +1872,16 @@ class _HomeScreenState extends State<HomeScreen>
             context,
             MaterialPageRoute(
               builder: (_) => const MiniaturePaintQueueScreen(),
+            ),
+          ),
+        ),
+        CategoryQuickAction(
+          label: 'Armées',
+          icon: Icons.military_tech_outlined,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const MiniatureArmyListsScreen(),
             ),
           ),
         ),

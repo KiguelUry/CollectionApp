@@ -1,7 +1,9 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/user_list.dart';
+import '../utils/army_list_metadata.dart';
 import 'inventory_service.dart';
 import 'profile_service.dart';
 
@@ -81,6 +83,8 @@ class UserListService {
     required String name,
     String? description,
     String colorHex = '#00A896',
+    String iconKey = 'playlist_play',
+    Map<String, dynamic> metadata = const {},
   }) async {
     await ProfileService().ensureCurrentUserProfile();
     final row = await _client
@@ -90,10 +94,17 @@ class UserListService {
           'name': name.trim(),
           'description': description?.trim(),
           'color_hex': colorHex,
+          'icon_key': iconKey,
+          'metadata': metadata,
         })
         .select()
         .single();
     return UserList.fromJson(row);
+  }
+
+  Future<List<UserListWithItems>> fetchArmyLists() async {
+    final all = await fetchAllWithPreviewItems();
+    return all.where((b) => isArmyList(b.list)).toList();
   }
 
   Future<void> update(UserList list) async {
@@ -161,7 +172,10 @@ class UserListService {
     }
   }
 
-  Future<List<CollectionItem>> fetchAddableItems(String listId) async {
+  Future<List<CollectionItem>> fetchAddableItems(
+    String listId, {
+    CollectionCategory? category,
+  }) async {
     final bundle = await fetchWithItems(listId);
     final existing = bundle.items.map((i) => i.id).toSet();
 
@@ -169,7 +183,9 @@ class UserListService {
     return items
         .where((i) =>
             !i.isSold &&
+            !i.isWishlist &&
             !existing.contains(i.id) &&
+            (category == null || i.category == category) &&
             (i.addedBy == _userId || i.locationUserId == _userId))
         .toList()
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));

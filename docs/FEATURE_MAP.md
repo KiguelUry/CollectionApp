@@ -53,9 +53,9 @@ Discogs · imports · discover.
 ### Lego ★★
 Rebrickable · **% monté** · file À monter · suggestions amis.
 
-### Warhammer & miniatures ★★ (nouveau)
-Hub · **filtre univers réel** · faction · **statut peinture** (tuiles + fiche + file À peindre) · suggestions amis.  
-SQL : `supabase/schema_new_categories_2026_12.sql` (à exécuter côté Supabase).
+### Warhammer & miniatures ★★★ (nouveau)
+Hub · **filtre univers réel** · faction · **points datasheet** · **listes d’armée** (limite + total) · **statut peinture** (tuiles + fiche + file) · suggestions amis.  
+SQL cats : `schema_new_categories_2026_12.sql` · listes : `schema_user_lists.sql`.
 
 ### Sneakers ★★ (nouveau)
 Hub · **filtre marque réel** (Nike/Jordan, Adidas/Yeezy, autres) · **usure DS/VNDS/portée** (tuiles + fiche) · pointure / colorway.
@@ -83,7 +83,7 @@ Voitures, timbres, monnaies · metadata only.
 | Séries / volumes / ISBN | Livres |
 | Complétion sets + Desiderata | TCG |
 | % monté | Lego |
-| Statut peinture / armée | Miniatures |
+| Statut peinture · listes d’armée / points | Miniatures |
 | Vu / à voir | Films |
 | Heures / sessions | JV |
 | Garanties | Tech |
@@ -93,7 +93,7 @@ Voitures, timbres, monnaies · metadata only.
 ## 4. Idées (au fil du smoke)
 
 - JV : sessions / heures ✅ · Films : vu / à voir ✅  
-- Miniatures : listes d’armée / points  
+- Miniatures : listes d’armée / points ✅  
 - Sneakers : alertes prix (plus tard)  
 - Spiritueux : carnet dégustation ✅ (file ouvertes)  
 
