@@ -116,7 +116,7 @@ Exemples possibles :
 | Scale client P0 (cache, fetch cat, range, caps) | **Fait** (largement) |
 | Features prêts / listes / soirée / Échos polish | **Fait** |
 | Doublons post-import | **Fait** (écran + offre post-import + drawer / hub) |
-| Suggestions wishlist hors JdS | À faire |
+| Suggestions wishlist hors JdS | **Fait** (films / media / JV / livres + bannière wishlist livres) |
 | Profil ami utile (diff / wishlist commune) | Partiel → à enrichir |
 | Parité Cartes / Lego niveau Livres | Gros chantier découpé |
 | Scale hard (CDN, imports serveur, push OS, i18n, monétisation) | Plus tard |

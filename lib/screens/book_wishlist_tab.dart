@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../constants/book_accent.dart';
 import '../models/book_series.dart';
 import '../models/book_volume.dart';
+import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/book_series_service.dart';
+import '../services/collection_refresh.dart';
 import '../utils/book_series_normalizer.dart';
 import '../widgets/book_series_tile.dart';
 import '../widgets/collection_cover_image.dart';
+import '../widgets/wishlist_suggestions_banner.dart';
 import 'book_series_detail_screen.dart';
 
 /// Wishlist livres : séries entières + électrons libres (tomes précis).
@@ -27,7 +30,18 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
   @override
   void initState() {
     super.initState();
+    CollectionRefresh.instance.addListener(_onCollectionRefresh);
     _load();
+  }
+
+  @override
+  void dispose() {
+    CollectionRefresh.instance.removeListener(_onCollectionRefresh);
+    super.dispose();
+  }
+
+  void _onCollectionRefresh() {
+    if (mounted) _load();
   }
 
   Future<void> _load() async {
@@ -102,15 +116,25 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_series.isEmpty && _electrons.isEmpty) {
-      return const Center(child: Text('Wishlist vide'));
-    }
+    final empty = _series.isEmpty && _electrons.isEmpty;
     return RefreshIndicator(
       onRefresh: _load,
       color: BookAccent.primary,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
         children: [
+          const WishlistSuggestionsBanner(category: CollectionCategory.book),
+          if (empty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 24, 8, 8),
+              child: Center(
+                child: Text(
+                  'Wishlist vide — ajoute une série, un tome, ou une suggestion.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
           if (_series.isNotEmpty) ...[
             const Text(
               'Séries en wishlist',
