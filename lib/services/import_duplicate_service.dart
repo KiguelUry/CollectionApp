@@ -47,7 +47,9 @@ abstract final class ImportDuplicateService {
     CollectionCategory.media,
     CollectionCategory.videogame,
     CollectionCategory.boardgame,
+    CollectionCategory.book,
     CollectionCategory.lego,
+    CollectionCategory.card,
   };
 
   static String normalizeTitle(String raw) {
@@ -75,6 +77,15 @@ abstract final class ImportDuplicateService {
       'rawg_id',
       'rebrickable_id',
       'itunes_id',
+      'anilist_id',
+      'openlibrary_id',
+      'isbn',
+      'isbn13',
+      'scryfall_id',
+      'tcgdex_id',
+      'ygoprodeck_id',
+      'lorcast_id',
+      'riftscribe_id',
     ];
     for (final k in keys) {
       final v = m[k]?.toString().trim();
@@ -208,7 +219,7 @@ abstract final class ImportDuplicateService {
       'quantity': qty,
       'metadata': meta,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
-      if (rating != null) 'personal_rating': rating,
+      if (rating case final r?) 'rating': r,
     }).eq('id', keeper.id);
 
     for (final d in discard) {

@@ -77,7 +77,9 @@ import '../widgets/external_import_prompt.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
+import '../services/import_duplicate_service.dart';
 import 'book/book_collection_screen.dart';
+import 'import_duplicates_screen.dart';
 import 'book_wishlist_tab.dart';
 import 'cards_collection_screen.dart';
 import 'lego_collection_screen.dart';
@@ -1552,7 +1554,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   List<CategoryQuickAction> _quickActions() {
-    return switch (widget.category) {
+    final actions = switch (widget.category) {
       CollectionCategory.boardgame => [
         CategoryQuickAction(
           label: 'Découvrir',
@@ -1751,6 +1753,20 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       _ => const <CategoryQuickAction>[],
     };
+    if (!ImportDuplicateService.importCategories.contains(widget.category)) {
+      return actions;
+    }
+    return [
+      ...actions,
+      CategoryQuickAction(
+        label: 'Doublons',
+        icon: Icons.control_point_duplicate_rounded,
+        onTap: () => showImportDuplicatesScreen(
+          context,
+          category: widget.category,
+        ),
+      ),
+    ];
   }
 
   List<CategoryEmptyAction> _emptyImportActions() {

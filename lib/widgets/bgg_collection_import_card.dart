@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../models/collection_category.dart';
 import '../services/bgg_collection_import_service.dart';
+import 'import_duplicate_offer.dart';
 
 /// Import de la collection BoardGameGeek (Paramètres, réutilisable à
 /// l'onboarding). L'import tourne en fond : on peut quitter l'écran.
@@ -23,6 +25,7 @@ class _BggCollectionImportCardState extends State<BggCollectionImportCard> {
   late final _controller = TextEditingController(
     text: widget.initialUsername ?? '',
   );
+  bool _cleanupOffered = false;
 
   BggCollectionImportService get _service =>
       widget.service ?? BggCollectionImportService.instance;
@@ -31,6 +34,22 @@ class _BggCollectionImportCardState extends State<BggCollectionImportCard> {
   void initState() {
     super.initState();
     if (widget.initialUsername == null) _prefill();
+    _service.progress.addListener(_onProgress);
+  }
+
+  void _onProgress() {
+    final p = _service.progress.value;
+    if (p.phase != BggImportPhase.done || p.inserted <= 0) return;
+    if (_cleanupOffered || !mounted) return;
+    _cleanupOffered = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      maybeOfferDuplicateCleanup(
+        context,
+        category: CollectionCategory.boardgame,
+        imported: p.inserted,
+      );
+    });
   }
 
   Future<void> _prefill() async {
@@ -41,12 +60,14 @@ class _BggCollectionImportCardState extends State<BggCollectionImportCard> {
 
   @override
   void dispose() {
+    _service.progress.removeListener(_onProgress);
     _controller.dispose();
     super.dispose();
   }
 
   void _start() {
     FocusScope.of(context).unfocus();
+    _cleanupOffered = false;
     _service.start(_controller.text);
   }
 

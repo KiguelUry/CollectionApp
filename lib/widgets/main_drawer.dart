@@ -6,6 +6,7 @@ import '../screens/friend_collection_screen.dart';
 import '../screens/all_collection_screen.dart';
 import '../screens/book/user_lists_hub_screen.dart';
 import '../screens/exchanges_screen.dart';
+import '../screens/import_duplicates_screen.dart';
 import '../screens/loans_screen.dart';
 import '../screens/stats_screen.dart';
 import '../services/auth_service.dart';
@@ -241,6 +242,14 @@ class _MainDrawerState extends State<MainDrawer> {
                     label: 'Échanges',
                     badgeCount: _exchangesBadge,
                     onTap: () => _closeAndPush(const ExchangesScreen()),
+                  ),
+                  _item(
+                    icon: Icons.control_point_duplicate_rounded,
+                    label: 'Doublons d’import',
+                    onTap: () {
+                      Navigator.pop(context);
+                      showImportDuplicatesScreen(context);
+                    },
                   ),
                   const Divider(height: 20),
                   _item(

@@ -115,7 +115,7 @@ Exemples possibles :
 | Paquet A imports (ZIP, reprise, prompts) | **Fait** |
 | Scale client P0 (cache, fetch cat, range, caps) | **Fait** (largement) |
 | Features prêts / listes / soirée / Échos polish | **Fait** |
-| Doublons post-import | À faire |
+| Doublons post-import | **Fait** (écran + offre post-import + drawer / hub) |
 | Suggestions wishlist hors JdS | À faire |
 | Profil ami utile (diff / wishlist commune) | Partiel → à enrichir |
 | Parité Cartes / Lego niveau Livres | Gros chantier découpé |
