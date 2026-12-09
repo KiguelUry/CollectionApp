@@ -59,6 +59,7 @@ import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
 import '../utils/lego_build_progress.dart';
+import '../models/paint_status.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansion_flow.dart';
@@ -1038,6 +1039,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final isTech = _item.category == CollectionCategory.tech;
     final isVideogame = _item.category == CollectionCategory.videogame;
     final isLego = _item.category == CollectionCategory.lego;
+    final isMiniature = _item.category == CollectionCategory.miniature;
     final cardSetName = _item.metadata?['set_name']?.toString().trim();
     final canOpenSet =
         isCard &&
@@ -1721,6 +1723,23 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               _expandedBento == 'lego_build' ? null : 'lego_build',
                         ),
                         child: _buildLegoBuildPanel(ro),
+                      ),
+                    ],
+                    if (!isWishlist && isMiniature) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.brush_outlined,
+                        title: 'Peinture',
+                        subtitle: PaintStatus.fromDbValue(
+                          _item.metadata?['paint_status']?.toString(),
+                        ).label,
+                        accent: CollectionCategory.miniature.color,
+                        expanded: _expandedBento == 'paint',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'paint' ? null : 'paint',
+                        ),
+                        child: _buildMiniaturePaintPanel(ro),
                       ),
                     ],
                     if ((!isWishlist || isTech) && !isBoardgame) ...[
@@ -2957,6 +2976,77 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             },
             icon: const Icon(Icons.open_in_new),
             label: const Text('Voir sur BoardGameGeek'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMiniaturePaintPanel(bool ro) {
+    final status = PaintStatus.fromDbValue(
+      _item.metadata?['paint_status']?.toString(),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<PaintStatus>(
+          initialValue: status,
+          decoration: const InputDecoration(
+            labelText: 'Statut',
+            border: OutlineInputBorder(),
+          ),
+          items: PaintStatus.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
+          onChanged: ro
+              ? null
+              : (v) async {
+                  if (v == null) return;
+                  final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                  meta['paint_status'] = v.dbValue;
+                  setState(() => _item = _item.copyWith(metadata: meta));
+                  try {
+                    await Supabase.instance.client
+                        .from('collection_items')
+                        .update({'metadata': meta})
+                        .eq('id', _item.id);
+                    InventoryService.patchRow(
+                      _item.id,
+                      (row) => row['metadata'] = meta,
+                    );
+                    CollectionRefresh.instance.bump();
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Enregistrement impossible : $e')),
+                    );
+                  }
+                },
+        ),
+        if (!ro && status != PaintStatus.finished) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () async {
+                final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                meta['paint_status'] = PaintStatus.finished.dbValue;
+                setState(() => _item = _item.copyWith(metadata: meta));
+                try {
+                  await Supabase.instance.client
+                      .from('collection_items')
+                      .update({'metadata': meta})
+                      .eq('id', _item.id);
+                  InventoryService.patchRow(
+                    _item.id,
+                    (row) => row['metadata'] = meta,
+                  );
+                  CollectionRefresh.instance.bump();
+                } catch (_) {}
+              },
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: const Text('Marquer peint'),
+            ),
           ),
         ],
       ],

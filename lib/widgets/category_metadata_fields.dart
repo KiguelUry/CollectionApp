@@ -16,9 +16,11 @@ class CategoryMetadataFields extends StatefulWidget {
   final CardSubcategory? initialCardSubcategory;
   final MediaFormat? initialMediaFormat;
   final LegoBuildKind? initialLegoKind;
+  final MiniatureSystem? initialMiniatureSystem;
   final bool lockCardSubcategory;
   final bool lockMediaFormat;
   final bool lockLegoKind;
+  final bool lockMiniatureSystem;
 
   final TechSubcategory? initialTechSubcategory;
   final bool lockTechSubcategory;
@@ -29,10 +31,12 @@ class CategoryMetadataFields extends StatefulWidget {
     this.initialCardSubcategory,
     this.initialMediaFormat,
     this.initialLegoKind,
+    this.initialMiniatureSystem,
     this.initialTechSubcategory,
     this.lockCardSubcategory = false,
     this.lockMediaFormat = false,
     this.lockLegoKind = false,
+    this.lockMiniatureSystem = false,
     this.lockTechSubcategory = false,
   });
 
@@ -105,7 +109,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   bool _techNoiseCancelling = false;
 
   // Miniatures / Warhammer
-  MiniatureSystem _miniSystem = MiniatureSystem.wh40k;
+  late MiniatureSystem _miniSystem =
+      widget.initialMiniatureSystem ?? MiniatureSystem.wh40k;
   PaintStatus _paintStatus = PaintStatus.unassembled;
   final _factionController = TextEditingController();
   final _unitTypeController = TextEditingController();
@@ -571,14 +576,20 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
       ];
 
   List<Widget> _miniatureFields() => [
-        DropdownButtonFormField<MiniatureSystem>(
-          initialValue: _miniSystem,
-          decoration: const InputDecoration(labelText: 'Univers'),
-          items: MiniatureSystem.values
-              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
-              .toList(),
-          onChanged: (v) => setState(() => _miniSystem = v ?? _miniSystem),
-        ),
+        if (widget.lockMiniatureSystem)
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Univers'),
+            child: Text(_miniSystem.label),
+          )
+        else
+          DropdownButtonFormField<MiniatureSystem>(
+            initialValue: _miniSystem,
+            decoration: const InputDecoration(labelText: 'Univers'),
+            items: MiniatureSystem.values
+                .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+                .toList(),
+            onChanged: (v) => setState(() => _miniSystem = v ?? _miniSystem),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _factionController,

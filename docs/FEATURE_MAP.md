@@ -48,8 +48,8 @@ TMDB / RAWG / Discogs · imports · discover.
 Rebrickable · **% monté** · file À monter · suggestions amis.
 
 ### Warhammer & miniatures ★★ (nouveau)
-Hub · univers (40k / AoS / Necromunda / HH / Kill Team) · faction · **statut peinture** · file À peindre · suggestions amis.  
-SQL : `supabase/schema_new_categories_2026_12.sql`.
+Hub · **filtre univers réel** · faction · **statut peinture** (tuiles + fiche + file À peindre) · suggestions amis.  
+SQL : `supabase/schema_new_categories_2026_12.sql` (à exécuter côté Supabase).
 
 ### Sneakers ★ · Parfums ★ · Spiritueux ★ · Figurines ★ (nouveaux)
 Hubs saisie · metadata métier (pointure, concentration, distillerie, ligne Hot Toys…) · wishlist suggestions amis.  

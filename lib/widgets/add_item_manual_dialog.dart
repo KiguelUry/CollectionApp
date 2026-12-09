@@ -4,6 +4,7 @@ import '../models/book_subcategory.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
+import '../models/miniature_system.dart';
 import '../models/tech_subcategory.dart';
 import 'category_metadata_fields.dart';
 
@@ -13,6 +14,7 @@ class AddItemManualDialog extends StatefulWidget {
   final CardSubcategory? initialCardSubcategory;
   final MediaFormat? initialMediaFormat;
   final LegoBuildKind? initialLegoKind;
+  final MiniatureSystem? initialMiniatureSystem;
   final TechSubcategory? initialTechSubcategory;
   final bool lockSubcategory;
 
@@ -23,6 +25,7 @@ class AddItemManualDialog extends StatefulWidget {
     this.initialCardSubcategory,
     this.initialMediaFormat,
     this.initialLegoKind,
+    this.initialMiniatureSystem,
     this.initialTechSubcategory,
     this.lockSubcategory = false,
   });
@@ -98,6 +101,7 @@ class _AddItemManualDialogState extends State<AddItemManualDialog> {
                   initialCardSubcategory: widget.initialCardSubcategory,
                   initialMediaFormat: widget.initialMediaFormat,
                   initialLegoKind: widget.initialLegoKind,
+                  initialMiniatureSystem: widget.initialMiniatureSystem,
                   initialTechSubcategory: widget.initialTechSubcategory,
                   lockCardSubcategory: widget.lockSubcategory &&
                       widget.category == CollectionCategory.card,
@@ -105,6 +109,8 @@ class _AddItemManualDialogState extends State<AddItemManualDialog> {
                       widget.category == CollectionCategory.media,
                   lockLegoKind: widget.lockSubcategory &&
                       widget.category == CollectionCategory.lego,
+                  lockMiniatureSystem: widget.lockSubcategory &&
+                      widget.category == CollectionCategory.miniature,
                   lockTechSubcategory: widget.lockSubcategory &&
                       widget.category == CollectionCategory.tech,
                 ),

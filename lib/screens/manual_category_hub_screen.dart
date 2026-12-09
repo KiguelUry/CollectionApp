@@ -22,6 +22,7 @@ class ManualCategoryHubScreen extends StatelessWidget {
     BuildContext context, {
     String? screenTitle,
     bool openWishlist = false,
+    MiniatureSystem? miniatureSystem,
   }) {
     Navigator.push(
       context,
@@ -32,12 +33,17 @@ class ManualCategoryHubScreen extends StatelessWidget {
               (openWishlist ? 'Wishlist ${category.label}' : category.label),
           initialWishlistTab: openWishlist,
           accentOverride: _accent,
+          fixedMiniatureSystem: miniatureSystem,
         ),
       ),
     );
   }
 
-  void _openAdd(BuildContext context, {String? screenTitle}) {
+  void _openAdd(
+    BuildContext context, {
+    String? screenTitle,
+    MiniatureSystem? miniatureSystem,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -46,6 +52,7 @@ class ManualCategoryHubScreen extends StatelessWidget {
           screenTitle: screenTitle ?? category.label,
           accentOverride: _accent,
           openAddOnLaunch: true,
+          fixedMiniatureSystem: miniatureSystem,
         ),
       ),
     );
@@ -75,6 +82,7 @@ class ManualCategoryHubScreen extends StatelessWidget {
               onTap: () => _openHome(
                 context,
                 screenTitle: sys.label,
+                miniatureSystem: sys,
               ),
             ),
         ],
