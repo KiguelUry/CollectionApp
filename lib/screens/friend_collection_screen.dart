@@ -40,6 +40,8 @@ enum FriendQuickFilter {
   discover,
   /// Wishlist ami : tu le possèdes déjà (prêt / cadeau possible).
   youOwn,
+  /// Collection ami : tu l’as en wishlist (candidat prêt / cadeau).
+  onYourWishlist,
   groups,
 }
 
@@ -457,6 +459,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         return kind == FriendOverlapKind.none;
       case FriendQuickFilter.youOwn:
         return kind == FriendOverlapKind.inCollection;
+      case FriendQuickFilter.onYourWishlist:
+        return kind == FriendOverlapKind.inWishlist;
     }
   }
 
@@ -547,6 +551,21 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     return _overlap.countIn(
       _wishlistItems.where((i) => !i.isExpansion).toList(),
       FriendOverlapKind.inWishlist,
+    );
+  }
+
+  /// Il possède · toi en wishlist → bon candidat prêt.
+  int get _onYourWishlistCount => _overlap.countIn(
+        hubOwnedItems(_collectionItems, active: _activeCategories),
+        FriendOverlapKind.inWishlist,
+      );
+
+  /// Sa wishlist · toi possèdes → tu peux prêter / offrir.
+  int get _youCanLendCount {
+    if (_wishlistShared != true) return 0;
+    return _overlap.countIn(
+      _wishlistItems.where((i) => !i.isExpansion).toList(),
+      FriendOverlapKind.inCollection,
     );
   }
 
@@ -987,6 +1006,23 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
                         quick: FriendQuickFilter.common,
                       ),
                     ),
+                  if (_onYourWishlistCount > 0)
+                    _InsightChip(
+                      icon: Icons.handshake_outlined,
+                      label: '$_onYourWishlistCount sur ta wishlist',
+                      onTap: () => _openFriendCollection(
+                        quick: FriendQuickFilter.onYourWishlist,
+                      ),
+                    ),
+                  if (_youCanLendCount > 0)
+                    _InsightChip(
+                      icon: Icons.card_giftcard_rounded,
+                      label: '$_youCanLendCount à lui prêter',
+                      onTap: () => _openFriendCollection(
+                        wishlist: true,
+                        quick: FriendQuickFilter.youOwn,
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -1167,6 +1203,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       if (!_mine && !_showWishlist) ...[
         (FriendQuickFilter.common, 'En commun'),
         (FriendQuickFilter.discover, 'Il a · toi pas'),
+        (FriendQuickFilter.onYourWishlist, 'Sur ta wishlist'),
       ],
       if (!_mine && _showWishlist) ...[
         (FriendQuickFilter.common, 'Wishlist commune'),
@@ -1179,6 +1216,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     if (!_mine &&
         _showWishlist &&
         (_quick == FriendQuickFilter.groups ||
+            _quick == FriendQuickFilter.onYourWishlist ||
             !quickFilters.any((e) => e.$1 == _quick))) {
       _quick = FriendQuickFilter.all;
     }
@@ -1401,6 +1439,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         FriendQuickFilter.common => 'Aucun objet en commun ici.',
         FriendQuickFilter.youOwn =>
           'Rien de sa wishlist que tu possèdes déjà.',
+        FriendQuickFilter.onYourWishlist =>
+          'Rien chez lui qui soit déjà sur ta wishlist.',
         FriendQuickFilter.discover when _showWishlist =>
           'Tout ce qu’il wish, tu l’as déjà ou tu le wish aussi.',
         FriendQuickFilter.discover => 'Tu as déjà tout ce qu’il a ici !',

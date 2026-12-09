@@ -117,7 +117,7 @@ Exemples possibles :
 | Features prêts / listes / soirée / Échos polish | **Fait** |
 | Doublons post-import | **Fait** (écran + offre post-import + drawer / hub) |
 | Suggestions wishlist hors JdS | **Fait** (films / media / JV / livres + bannière wishlist livres) |
-| Profil ami utile (diff / wishlist commune) | Partiel → à enrichir |
+| Profil ami utile (diff / wishlist commune) | **Fait** (commun / discover / wishlist croisée / à prêter) |
 | Parité Cartes / Lego niveau Livres | Gros chantier découpé |
 | Scale hard (CDN, imports serveur, push OS, i18n, monétisation) | Plus tard |
 
