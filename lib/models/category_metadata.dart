@@ -5,6 +5,7 @@ import '../utils/tech_warranty.dart';
 import 'book_subcategory.dart';
 import 'card_subcategory.dart';
 import 'figure_line.dart';
+import 'sneaker_wear.dart';
 import 'miniature_system.dart';
 import 'paint_status.dart';
 import 'pokemon_card_lang.dart';
@@ -261,9 +262,13 @@ class CategoryMetadata {
       case CollectionCategory.sneaker:
         final brand = item.metadata?['brand']?.toString();
         final size = item.metadata?['size_eu']?.toString();
+        final wear = SneakerWear.fromDbValue(
+          item.metadata?['wear']?.toString(),
+        );
         final parts = <String>[
           if (brand != null && brand.isNotEmpty) brand,
           if (size != null && size.isNotEmpty) 'EU $size',
+          wear.shortLabel,
         ];
         return parts.isEmpty ? null : parts.join(' · ');
       case CollectionCategory.perfume:
@@ -282,6 +287,8 @@ class CategoryMetadata {
         final dist = item.metadata?['distillery']?.toString();
         if (dist != null && dist.isNotEmpty) parts.add(dist);
         if (item.metadata?['opened'] == true) parts.add('Ouverte');
+        final score = (item.metadata?['tasting_score'] as num?)?.toInt();
+        if (score != null && score > 0) parts.add('$score/5');
         return parts.isEmpty ? null : parts.join(' · ');
       case CollectionCategory.figure:
         final parts = <String>[];
@@ -542,6 +549,10 @@ class CategoryMetadata {
         if ((m['size_eu'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Pointure EU', m['size_eu'].toString()));
         }
+        rows.add(MapEntry(
+          'Usure',
+          SneakerWear.fromDbValue(m['wear']?.toString()).label,
+        ));
         break;
       case CollectionCategory.perfume:
         if ((m['brand'] as String?)?.isNotEmpty == true) {
@@ -577,6 +588,13 @@ class CategoryMetadata {
           rows.add(MapEntry('ABV', '${m['abv']} %'));
         }
         rows.add(MapEntry('Ouverte', m['opened'] == true ? 'Oui' : 'Non'));
+        final tastingScore = (m['tasting_score'] as num?)?.toInt();
+        if (tastingScore != null && tastingScore > 0) {
+          rows.add(MapEntry('Dégustation', '$tastingScore/5'));
+        }
+        if ((m['tasting_notes'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Notes dégustation', m['tasting_notes'].toString()));
+        }
         break;
       case CollectionCategory.figure:
         if (item.subcategory != null) {

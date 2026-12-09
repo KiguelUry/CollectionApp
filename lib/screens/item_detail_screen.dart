@@ -60,6 +60,7 @@ import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
 import '../utils/lego_build_progress.dart';
 import '../models/paint_status.dart';
+import '../models/sneaker_wear.dart';
 import '../utils/boardgame_display.dart';
 import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansion_flow.dart';
@@ -1040,6 +1041,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final isVideogame = _item.category == CollectionCategory.videogame;
     final isLego = _item.category == CollectionCategory.lego;
     final isMiniature = _item.category == CollectionCategory.miniature;
+    final isSneaker = _item.category == CollectionCategory.sneaker;
+    final isSpirit = _item.category == CollectionCategory.spirit;
     final cardSetName = _item.metadata?['set_name']?.toString().trim();
     final canOpenSet =
         isCard &&
@@ -1740,6 +1743,38 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               _expandedBento == 'paint' ? null : 'paint',
                         ),
                         child: _buildMiniaturePaintPanel(ro),
+                      ),
+                    ],
+                    if (!isWishlist && isSneaker) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.directions_walk_outlined,
+                        title: 'Usure',
+                        subtitle: SneakerWear.fromDbValue(
+                          _item.metadata?['wear']?.toString(),
+                        ).label,
+                        accent: CollectionCategory.sneaker.color,
+                        expanded: _expandedBento == 'wear',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'wear' ? null : 'wear',
+                        ),
+                        child: _buildSneakerWearPanel(ro),
+                      ),
+                    ],
+                    if (!isWishlist && isSpirit) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.local_bar_outlined,
+                        title: 'Dégustation',
+                        subtitle: _spiritTastingSubtitle(),
+                        accent: CollectionCategory.spirit.color,
+                        expanded: _expandedBento == 'tasting',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'tasting' ? null : 'tasting',
+                        ),
+                        child: _buildSpiritTastingPanel(ro),
                       ),
                     ],
                     if ((!isWishlist || isTech) && !isBoardgame) ...[
@@ -2978,6 +3013,157 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             label: const Text('Voir sur BoardGameGeek'),
           ),
         ],
+      ],
+    );
+  }
+
+  String _spiritTastingSubtitle() {
+    final opened = _item.metadata?['opened'] == true;
+    final score = (_item.metadata?['tasting_score'] as num?)?.toInt();
+    final parts = <String>[
+      opened ? 'Ouverte' : 'Fermée',
+      if (score != null && score > 0) '$score/5',
+    ];
+    return parts.join(' · ');
+  }
+
+  Future<void> _persistItemMetadata(Map<String, dynamic> meta) async {
+    setState(() => _item = _item.copyWith(metadata: meta));
+    try {
+      await Supabase.instance.client
+          .from('collection_items')
+          .update({'metadata': meta})
+          .eq('id', _item.id);
+      InventoryService.patchRow(
+        _item.id,
+        (row) => row['metadata'] = meta,
+      );
+      CollectionRefresh.instance.bump();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Enregistrement impossible : $e')),
+      );
+    }
+  }
+
+  Widget _buildSneakerWearPanel(bool ro) {
+    final wear = SneakerWear.fromDbValue(_item.metadata?['wear']?.toString());
+    return DropdownButtonFormField<SneakerWear>(
+      initialValue: wear,
+      decoration: const InputDecoration(
+        labelText: 'État',
+        border: OutlineInputBorder(),
+      ),
+      items: SneakerWear.values
+          .map((w) => DropdownMenuItem(value: w, child: Text(w.label)))
+          .toList(),
+      onChanged: ro
+          ? null
+          : (v) async {
+              if (v == null) return;
+              final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+              meta['wear'] = v.dbValue;
+              await _persistItemMetadata(meta);
+            },
+    );
+  }
+
+  Future<void> _editSpiritTastingNotes() async {
+    final ctrl = TextEditingController(
+      text: _item.metadata?['tasting_notes']?.toString() ?? '',
+    );
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Notes de dégustation'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 5,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Nez / bouche / finale…',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved == null || !mounted) return;
+    final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+    if (saved.isEmpty) {
+      meta.remove('tasting_notes');
+    } else {
+      meta['tasting_notes'] = saved;
+    }
+    await _persistItemMetadata(meta);
+  }
+
+  Widget _buildSpiritTastingPanel(bool ro) {
+    final opened = _item.metadata?['opened'] == true;
+    final score = (_item.metadata?['tasting_score'] as num?)?.toInt() ?? 0;
+    final notes = _item.metadata?['tasting_notes']?.toString() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Bouteille ouverte'),
+          value: opened,
+          onChanged: ro
+              ? null
+              : (v) async {
+                  final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+                  meta['opened'] = v;
+                  await _persistItemMetadata(meta);
+                },
+        ),
+        Row(
+          children: [
+            const Text('Note /5'),
+            const SizedBox(width: 8),
+            for (var s = 1; s <= 5; s++)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: ro
+                    ? null
+                    : () async {
+                        final meta =
+                            Map<String, dynamic>.from(_item.metadata ?? {});
+                        meta['tasting_score'] = score == s ? 0 : s;
+                        await _persistItemMetadata(meta);
+                      },
+                icon: Icon(
+                  s <= score ? Icons.star : Icons.star_border,
+                  color: Colors.amber.shade800,
+                ),
+              ),
+          ],
+        ),
+        if (notes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(notes, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        if (!ro)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _editSpiritTastingNotes,
+              icon: const Icon(Icons.edit_note, size: 18),
+              label: Text(notes.isEmpty ? 'Ajouter des notes' : 'Modifier'),
+            ),
+          ),
       ],
     );
   }

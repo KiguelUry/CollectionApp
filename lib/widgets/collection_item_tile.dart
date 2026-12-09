@@ -11,6 +11,7 @@ import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/lego_build_progress.dart';
 import '../models/paint_status.dart';
+import '../models/sneaker_wear.dart';
 import '../utils/holder_label_utils.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/item_group_count.dart';
@@ -362,6 +363,23 @@ class CollectionItemTile extends StatelessWidget {
             bottom: 4,
             left: 4,
             child: _miniaturePaintBadge(),
+          ),
+        if (category == CollectionCategory.sneaker &&
+            !item.isWishlist &&
+            !item.isSold)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _sneakerWearBadge(),
+          ),
+        if (category == CollectionCategory.spirit &&
+            !item.isWishlist &&
+            !item.isSold &&
+            item.metadata?['opened'] == true)
+          Positioned(
+            bottom: 4,
+            left: 4,
+            child: _badge('Ouverte', Colors.brown.shade700),
           ),
       ],
     );
@@ -1041,6 +1059,16 @@ class CollectionItemTile extends StatelessWidget {
       PaintStatus.unassembled => Colors.brown.shade600,
     };
     return _badge(status.shortLabel, color);
+  }
+
+  Widget _sneakerWearBadge() {
+    final wear = SneakerWear.fromDbValue(item.metadata?['wear']?.toString());
+    final color = switch (wear) {
+      SneakerWear.deadstock => Colors.green.shade700,
+      SneakerWear.vnds => Colors.teal.shade700,
+      SneakerWear.worn => Colors.orange.shade800,
+    };
+    return _badge(wear.shortLabel, color);
   }
 
   Widget _badge(String label, Color color) {

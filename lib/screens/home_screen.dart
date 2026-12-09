@@ -56,7 +56,11 @@ import '../widgets/card_search_dialog.dart' show showCardSearch;
 import '../widgets/media_search_dialog.dart' show showMediaSearch;
 import '../widgets/ui/add_option_tile.dart';
 import '../models/lego_build_kind.dart';
+import '../models/figure_line.dart';
 import '../models/miniature_system.dart';
+import '../models/perfume_concentration_bucket.dart';
+import '../models/sneaker_brand_family.dart';
+import '../models/spirit_kind.dart';
 import '../models/tech_subcategory.dart';
 import '../models/videogame_platform.dart';
 import '../services/lego_catalog_service.dart';
@@ -109,6 +113,10 @@ class HomeScreen extends StatefulWidget {
   final MoviePhysicalFormat? fixedMovieFormat;
   /// Filtre / préremplissage Warhammer (40k, AoS…).
   final MiniatureSystem? fixedMiniatureSystem;
+  final SneakerBrandFamily? fixedSneakerBrandFamily;
+  final PerfumeConcentrationBucket? fixedPerfumeBucket;
+  final SpiritKind? fixedSpiritKind;
+  final FigureLine? fixedFigureLine;
   final Map<String, String>? pendingCatalogHit;
 
   /// Wishlist seule (évite la liste plate collection livres).
@@ -132,6 +140,10 @@ class HomeScreen extends StatefulWidget {
     this.fixedVideogamePlatform,
     this.fixedMovieFormat,
     this.fixedMiniatureSystem,
+    this.fixedSneakerBrandFamily,
+    this.fixedPerfumeBucket,
+    this.fixedSpiritKind,
+    this.fixedFigureLine,
     this.pendingCatalogHit,
     this.bookWishlistOnly = false,
     this.initialWishlistTab = false,
@@ -1057,6 +1069,36 @@ class _HomeScreenState extends State<HomeScreen>
     if (miniSys != null) {
       return items.where((i) => i.subcategory == miniSys.dbValue).toList();
     }
+    final sneakerFam = widget.fixedSneakerBrandFamily;
+    if (sneakerFam != null) {
+      return items
+          .where(
+            (i) => SneakerBrandFamily.matches(
+              i.metadata?['brand']?.toString(),
+              sneakerFam,
+            ),
+          )
+          .toList();
+    }
+    final perfumeBucket = widget.fixedPerfumeBucket;
+    if (perfumeBucket != null) {
+      return items
+          .where(
+            (i) => PerfumeConcentrationBucket.matches(
+              i.metadata?['concentration']?.toString(),
+              perfumeBucket,
+            ),
+          )
+          .toList();
+    }
+    final spiritKind = widget.fixedSpiritKind;
+    if (spiritKind != null) {
+      return items.where((i) => i.subcategory == spiritKind.dbValue).toList();
+    }
+    final figureLine = widget.fixedFigureLine;
+    if (figureLine != null) {
+      return items.where((i) => i.subcategory == figureLine.dbValue).toList();
+    }
     return items;
   }
 
@@ -1076,12 +1118,20 @@ class _HomeScreenState extends State<HomeScreen>
         initialLegoKind: legoKind ?? widget.fixedLegoKind,
         initialMiniatureSystem: widget.fixedMiniatureSystem,
         initialTechSubcategory: techSubcategory ?? widget.fixedTechSubcategory,
+        initialSneakerBrandFamily: widget.fixedSneakerBrandFamily,
+        initialPerfumeBucket: widget.fixedPerfumeBucket,
+        initialSpiritKind: widget.fixedSpiritKind,
+        initialFigureLine: widget.fixedFigureLine,
         lockSubcategory:
             widget.fixedCardSubcategory != null ||
             widget.fixedMediaFormat != null ||
             widget.fixedLegoKind != null ||
             widget.fixedTechSubcategory != null ||
-            widget.fixedMiniatureSystem != null,
+            widget.fixedMiniatureSystem != null ||
+            widget.fixedSneakerBrandFamily != null ||
+            widget.fixedPerfumeBucket != null ||
+            widget.fixedSpiritKind != null ||
+            widget.fixedFigureLine != null,
       ),
     );
     if (draft == null || !mounted) return;

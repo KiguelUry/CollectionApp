@@ -4,7 +4,11 @@ import '../models/book_subcategory.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
+import '../models/figure_line.dart';
 import '../models/miniature_system.dart';
+import '../models/perfume_concentration_bucket.dart';
+import '../models/sneaker_brand_family.dart';
+import '../models/spirit_kind.dart';
 import '../models/tech_subcategory.dart';
 import 'category_metadata_fields.dart';
 
@@ -16,6 +20,10 @@ class AddItemManualDialog extends StatefulWidget {
   final LegoBuildKind? initialLegoKind;
   final MiniatureSystem? initialMiniatureSystem;
   final TechSubcategory? initialTechSubcategory;
+  final SneakerBrandFamily? initialSneakerBrandFamily;
+  final PerfumeConcentrationBucket? initialPerfumeBucket;
+  final SpiritKind? initialSpiritKind;
+  final FigureLine? initialFigureLine;
   final bool lockSubcategory;
 
   const AddItemManualDialog({
@@ -27,6 +35,10 @@ class AddItemManualDialog extends StatefulWidget {
     this.initialLegoKind,
     this.initialMiniatureSystem,
     this.initialTechSubcategory,
+    this.initialSneakerBrandFamily,
+    this.initialPerfumeBucket,
+    this.initialSpiritKind,
+    this.initialFigureLine,
     this.lockSubcategory = false,
   });
 
@@ -103,6 +115,10 @@ class _AddItemManualDialogState extends State<AddItemManualDialog> {
                   initialLegoKind: widget.initialLegoKind,
                   initialMiniatureSystem: widget.initialMiniatureSystem,
                   initialTechSubcategory: widget.initialTechSubcategory,
+                  initialSneakerBrandFamily: widget.initialSneakerBrandFamily,
+                  initialPerfumeBucket: widget.initialPerfumeBucket,
+                  initialSpiritKind: widget.initialSpiritKind,
+                  initialFigureLine: widget.initialFigureLine,
                   lockCardSubcategory: widget.lockSubcategory &&
                       widget.category == CollectionCategory.card,
                   lockMediaFormat: widget.lockSubcategory &&
@@ -113,6 +129,14 @@ class _AddItemManualDialogState extends State<AddItemManualDialog> {
                       widget.category == CollectionCategory.miniature,
                   lockTechSubcategory: widget.lockSubcategory &&
                       widget.category == CollectionCategory.tech,
+                  lockSneakerBrandFamily: widget.lockSubcategory &&
+                      widget.category == CollectionCategory.sneaker,
+                  lockPerfumeBucket: widget.lockSubcategory &&
+                      widget.category == CollectionCategory.perfume,
+                  lockSpiritKind: widget.lockSubcategory &&
+                      widget.category == CollectionCategory.spirit,
+                  lockFigureLine: widget.lockSubcategory &&
+                      widget.category == CollectionCategory.figure,
                 ),
               ],
             ],

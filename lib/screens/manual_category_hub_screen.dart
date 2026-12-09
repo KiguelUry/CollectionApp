@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../models/collection_category.dart';
 import '../models/figure_line.dart';
 import '../models/miniature_system.dart';
+import '../models/perfume_concentration_bucket.dart';
+import '../models/sneaker_brand_family.dart';
 import '../models/spirit_kind.dart';
 import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'miniature_paint_queue_screen.dart';
+import 'spirit_opened_queue_screen.dart';
 
 /// Hub générique pour les cats saisie / metadata (Warhammer, sneakers…).
 class ManualCategoryHubScreen extends StatelessWidget {
@@ -23,6 +26,10 @@ class ManualCategoryHubScreen extends StatelessWidget {
     String? screenTitle,
     bool openWishlist = false,
     MiniatureSystem? miniatureSystem,
+    SneakerBrandFamily? sneakerFamily,
+    PerfumeConcentrationBucket? perfumeBucket,
+    SpiritKind? spiritKind,
+    FigureLine? figureLine,
   }) {
     Navigator.push(
       context,
@@ -34,6 +41,10 @@ class ManualCategoryHubScreen extends StatelessWidget {
           initialWishlistTab: openWishlist,
           accentOverride: _accent,
           fixedMiniatureSystem: miniatureSystem,
+          fixedSneakerBrandFamily: sneakerFamily,
+          fixedPerfumeBucket: perfumeBucket,
+          fixedSpiritKind: spiritKind,
+          fixedFigureLine: figureLine,
         ),
       ),
     );
@@ -43,6 +54,10 @@ class ManualCategoryHubScreen extends StatelessWidget {
     BuildContext context, {
     String? screenTitle,
     MiniatureSystem? miniatureSystem,
+    SneakerBrandFamily? sneakerFamily,
+    PerfumeConcentrationBucket? perfumeBucket,
+    SpiritKind? spiritKind,
+    FigureLine? figureLine,
   }) {
     Navigator.push(
       context,
@@ -53,6 +68,10 @@ class ManualCategoryHubScreen extends StatelessWidget {
           accentOverride: _accent,
           openAddOnLaunch: true,
           fixedMiniatureSystem: miniatureSystem,
+          fixedSneakerBrandFamily: sneakerFamily,
+          fixedPerfumeBucket: perfumeBucket,
+          fixedSpiritKind: spiritKind,
+          fixedFigureLine: figureLine,
         ),
       ),
     );
@@ -87,59 +106,75 @@ class ManualCategoryHubScreen extends StatelessWidget {
             ),
         ],
       CollectionCategory.sneaker => [
-          CategoryTypeHubItem(
-            label: 'Nike / Jordan',
-            description: 'Swoosh & jumps',
-            icon: Icons.sports_basketball_outlined,
-            color: Colors.orange.shade800,
-            onTap: () => _openHome(context, screenTitle: 'Nike / Jordan'),
-          ),
-          CategoryTypeHubItem(
-            label: 'Adidas / Yeezy',
-            description: '3 stripes & boost',
-            icon: Icons.directions_run,
-            color: Colors.blueGrey.shade800,
-            onTap: () => _openHome(context, screenTitle: 'Adidas / Yeezy'),
-          ),
-          CategoryTypeHubItem(
-            label: 'New Balance & co',
-            description: 'Autres marques',
-            icon: Icons.hiking,
-            color: Colors.teal.shade700,
-            onTap: () => _openHome(context, screenTitle: 'Autres marques'),
-          ),
+          for (final fam in SneakerBrandFamily.values)
+            CategoryTypeHubItem(
+              label: fam.label,
+              description: 'Filtre marque réel',
+              icon: switch (fam) {
+                SneakerBrandFamily.nikeJordan =>
+                  Icons.sports_basketball_outlined,
+                SneakerBrandFamily.adidasYeezy => Icons.directions_run,
+                SneakerBrandFamily.other => Icons.hiking,
+              },
+              color: switch (fam) {
+                SneakerBrandFamily.nikeJordan => Colors.orange.shade800,
+                SneakerBrandFamily.adidasYeezy => Colors.blueGrey.shade800,
+                SneakerBrandFamily.other => Colors.teal.shade700,
+              },
+              onTap: () => _openHome(
+                context,
+                screenTitle: fam.label,
+                sneakerFamily: fam,
+              ),
+            ),
         ],
       CollectionCategory.perfume => [
-          CategoryTypeHubItem(
-            label: 'Parfum / Extrait',
-            description: 'Concentrations fortes',
-            icon: Icons.auto_awesome,
-            color: const Color(0xFF6A1B9A),
-            onTap: () => _openHome(context, screenTitle: 'Parfum'),
-          ),
-          CategoryTypeHubItem(
-            label: 'EDP / EDT',
-            description: 'Quotidien',
-            icon: Icons.opacity,
-            color: const Color(0xFF8E24AA),
-            onTap: () => _openHome(context, screenTitle: 'EDP / EDT'),
-          ),
-          CategoryTypeHubItem(
-            label: 'Décants & samples',
-            description: 'Petits formats',
-            icon: Icons.science_outlined,
-            color: Colors.deepPurple.shade300,
-            onTap: () => _openHome(context, screenTitle: 'Décants'),
-          ),
+          for (final bucket in PerfumeConcentrationBucket.values)
+            CategoryTypeHubItem(
+              label: bucket.label,
+              description: 'Filtre concentration',
+              icon: switch (bucket) {
+                PerfumeConcentrationBucket.extrait => Icons.auto_awesome,
+                PerfumeConcentrationBucket.edpEdt => Icons.opacity,
+                PerfumeConcentrationBucket.decant => Icons.science_outlined,
+              },
+              color: switch (bucket) {
+                PerfumeConcentrationBucket.extrait => const Color(0xFF6A1B9A),
+                PerfumeConcentrationBucket.edpEdt => const Color(0xFF8E24AA),
+                PerfumeConcentrationBucket.decant =>
+                  Colors.deepPurple.shade300,
+              },
+              onTap: () => _openHome(
+                context,
+                screenTitle: bucket.label,
+                perfumeBucket: bucket,
+              ),
+            ),
         ],
       CollectionCategory.spirit => [
+          CategoryTypeHubItem(
+            label: 'Bouteilles ouvertes',
+            description: 'Carnet de dégustation',
+            icon: Icons.local_bar_outlined,
+            color: Colors.brown.shade700,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const SpiritOpenedQueueScreen(),
+              ),
+            ),
+          ),
           for (final kind in SpiritKind.values)
             CategoryTypeHubItem(
               label: kind.label,
               description: 'Collection ${kind.label.toLowerCase()}',
               icon: kind.icon,
               color: kind.color,
-              onTap: () => _openHome(context, screenTitle: kind.label),
+              onTap: () => _openHome(
+                context,
+                screenTitle: kind.label,
+                spiritKind: kind,
+              ),
             ),
         ],
       CollectionCategory.figure => [
@@ -149,7 +184,11 @@ class ManualCategoryHubScreen extends StatelessWidget {
               description: 'Ligne ${line.label}',
               icon: line.icon,
               color: line.color,
-              onTap: () => _openHome(context, screenTitle: line.label),
+              onTap: () => _openHome(
+                context,
+                screenTitle: line.label,
+                figureLine: line,
+              ),
             ),
         ],
       _ => const [],

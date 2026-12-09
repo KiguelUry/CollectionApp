@@ -6,6 +6,9 @@ import '../models/figure_line.dart';
 import '../models/lego_build_kind.dart';
 import '../models/miniature_system.dart';
 import '../models/paint_status.dart';
+import '../models/perfume_concentration_bucket.dart';
+import '../models/sneaker_brand_family.dart';
+import '../models/sneaker_wear.dart';
 import '../models/spirit_kind.dart';
 import '../models/collection_category.dart';
 import '../utils/lego_build_progress.dart';
@@ -24,6 +27,14 @@ class CategoryMetadataFields extends StatefulWidget {
 
   final TechSubcategory? initialTechSubcategory;
   final bool lockTechSubcategory;
+  final SneakerBrandFamily? initialSneakerBrandFamily;
+  final PerfumeConcentrationBucket? initialPerfumeBucket;
+  final SpiritKind? initialSpiritKind;
+  final FigureLine? initialFigureLine;
+  final bool lockSneakerBrandFamily;
+  final bool lockPerfumeBucket;
+  final bool lockSpiritKind;
+  final bool lockFigureLine;
 
   const CategoryMetadataFields({
     super.key,
@@ -33,11 +44,19 @@ class CategoryMetadataFields extends StatefulWidget {
     this.initialLegoKind,
     this.initialMiniatureSystem,
     this.initialTechSubcategory,
+    this.initialSneakerBrandFamily,
+    this.initialPerfumeBucket,
+    this.initialSpiritKind,
+    this.initialFigureLine,
     this.lockCardSubcategory = false,
     this.lockMediaFormat = false,
     this.lockLegoKind = false,
     this.lockMiniatureSystem = false,
     this.lockTechSubcategory = false,
+    this.lockSneakerBrandFamily = false,
+    this.lockPerfumeBucket = false,
+    this.lockSpiritKind = false,
+    this.lockFigureLine = false,
   });
 
   @override
@@ -116,26 +135,35 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   final _unitTypeController = TextEditingController();
 
   // Sneakers
-  final _sneakerBrandController = TextEditingController();
+  late final TextEditingController _sneakerBrandController =
+      TextEditingController(
+    text: widget.initialSneakerBrandFamily?.hintBrand ?? '',
+  );
   final _sneakerModelController = TextEditingController();
   final _sneakerColorwayController = TextEditingController();
   final _sneakerSizeController = TextEditingController();
+  SneakerWear _sneakerWear = SneakerWear.deadstock;
 
   // Parfums
   final _perfumeBrandController = TextEditingController();
   final _perfumeNotesController = TextEditingController();
   final _perfumeSizeController = TextEditingController();
-  String _perfumeConcentration = 'edp';
+  late String _perfumeConcentration =
+      widget.initialPerfumeBucket?.defaultConcentration ?? 'edp';
 
   // Spiritueux
-  SpiritKind _spiritKind = SpiritKind.whisky;
+  late SpiritKind _spiritKind =
+      widget.initialSpiritKind ?? SpiritKind.whisky;
   final _distilleryController = TextEditingController();
   final _spiritAgeController = TextEditingController();
   final _abvController = TextEditingController();
+  final _tastingNotesController = TextEditingController();
   bool _spiritOpened = false;
+  int _tastingScore = 0;
 
   // Figurines
-  FigureLine _figureLine = FigureLine.hotToys;
+  late FigureLine _figureLine =
+      widget.initialFigureLine ?? FigureLine.hotToys;
   final _figureCharacterController = TextEditingController();
   final _figureScaleController = TextEditingController();
   final _figureMakerController = TextEditingController();
@@ -179,6 +207,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
     _distilleryController.dispose();
     _spiritAgeController.dispose();
     _abvController.dispose();
+    _tastingNotesController.dispose();
     _figureCharacterController.dispose();
     _figureScaleController.dispose();
     _figureMakerController.dispose();
@@ -328,6 +357,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             'colorway': _sneakerColorwayController.text.trim(),
           if (_sneakerSizeController.text.trim().isNotEmpty)
             'size_eu': _sneakerSizeController.text.trim(),
+          'wear': _sneakerWear.dbValue,
         };
       case CollectionCategory.perfume:
         return {
@@ -346,8 +376,13 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           if (_spiritAgeController.text.trim().isNotEmpty)
             'age_years': int.tryParse(_spiritAgeController.text.trim()),
           if (_abvController.text.trim().isNotEmpty)
-            'abv': double.tryParse(_abvController.text.trim().replaceAll(',', '.')),
+            'abv': double.tryParse(
+              _abvController.text.trim().replaceAll(',', '.'),
+            ),
           'opened': _spiritOpened,
+          if (_tastingNotesController.text.trim().isNotEmpty)
+            'tasting_notes': _tastingNotesController.text.trim(),
+          if (_tastingScore > 0) 'tasting_score': _tastingScore,
         };
       case CollectionCategory.figure:
         return {
@@ -620,6 +655,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   List<Widget> _sneakerFields() => [
         TextField(
           controller: _sneakerBrandController,
+          readOnly: widget.lockSneakerBrandFamily &&
+              (widget.initialSneakerBrandFamily?.hintBrand.isNotEmpty ?? false),
           decoration: const InputDecoration(labelText: 'Marque'),
         ),
         const SizedBox(height: 12),
@@ -638,6 +675,15 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'Pointure EU'),
         ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<SneakerWear>(
+          initialValue: _sneakerWear,
+          decoration: const InputDecoration(labelText: 'Usure'),
+          items: SneakerWear.values
+              .map((w) => DropdownMenuItem(value: w, child: Text(w.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _sneakerWear = v ?? _sneakerWear),
+        ),
       ];
 
   List<Widget> _perfumeFields() => [
@@ -646,19 +692,32 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           decoration: const InputDecoration(labelText: 'Maison / marque'),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _perfumeConcentration,
-          decoration: const InputDecoration(labelText: 'Concentration'),
-          items: const [
-            DropdownMenuItem(value: 'extrait', child: Text('Extrait / Parfum')),
-            DropdownMenuItem(value: 'edp', child: Text('Eau de Parfum')),
-            DropdownMenuItem(value: 'edt', child: Text('Eau de Toilette')),
-            DropdownMenuItem(value: 'edc', child: Text('Cologne / EDC')),
-            DropdownMenuItem(value: 'other', child: Text('Autre / décan')),
-          ],
-          onChanged: (v) =>
-              setState(() => _perfumeConcentration = v ?? _perfumeConcentration),
-        ),
+        if (widget.lockPerfumeBucket)
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Concentration'),
+            child: Text(
+              PerfumeConcentrationBucket.fromConcentration(_perfumeConcentration)
+                  .label,
+            ),
+          )
+        else
+          DropdownButtonFormField<String>(
+            initialValue: _perfumeConcentration,
+            decoration: const InputDecoration(labelText: 'Concentration'),
+            items: const [
+              DropdownMenuItem(
+                value: 'extrait',
+                child: Text('Extrait / Parfum'),
+              ),
+              DropdownMenuItem(value: 'edp', child: Text('Eau de Parfum')),
+              DropdownMenuItem(value: 'edt', child: Text('Eau de Toilette')),
+              DropdownMenuItem(value: 'edc', child: Text('Cologne / EDC')),
+              DropdownMenuItem(value: 'other', child: Text('Autre / décan')),
+            ],
+            onChanged: (v) => setState(
+              () => _perfumeConcentration = v ?? _perfumeConcentration,
+            ),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _perfumeSizeController,
@@ -677,14 +736,20 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
       ];
 
   List<Widget> _spiritFields() => [
-        DropdownButtonFormField<SpiritKind>(
-          initialValue: _spiritKind,
-          decoration: const InputDecoration(labelText: 'Type'),
-          items: SpiritKind.values
-              .map((k) => DropdownMenuItem(value: k, child: Text(k.label)))
-              .toList(),
-          onChanged: (v) => setState(() => _spiritKind = v ?? _spiritKind),
-        ),
+        if (widget.lockSpiritKind)
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Type'),
+            child: Text(_spiritKind.label),
+          )
+        else
+          DropdownButtonFormField<SpiritKind>(
+            initialValue: _spiritKind,
+            decoration: const InputDecoration(labelText: 'Type'),
+            items: SpiritKind.values
+                .map((k) => DropdownMenuItem(value: k, child: Text(k.label)))
+                .toList(),
+            onChanged: (v) => setState(() => _spiritKind = v ?? _spiritKind),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _distilleryController,
@@ -710,17 +775,53 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           value: _spiritOpened,
           onChanged: (v) => setState(() => _spiritOpened = v),
         ),
+        TextField(
+          controller: _tastingNotesController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Notes de dégustation',
+            hintText: 'Nez / bouche / finale…',
+          ),
+        ),
+        const SizedBox(height: 8),
+        InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Note dégustation /5',
+            border: OutlineInputBorder(),
+          ),
+          child: Row(
+            children: [
+              for (var s = 1; s <= 5; s++)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(
+                    () => _tastingScore = _tastingScore == s ? 0 : s,
+                  ),
+                  icon: Icon(
+                    s <= _tastingScore ? Icons.star : Icons.star_border,
+                    color: Colors.amber.shade800,
+                  ),
+                ),
+            ],
+          ),
+        ),
       ];
 
   List<Widget> _figureFields() => [
-        DropdownButtonFormField<FigureLine>(
-          initialValue: _figureLine,
-          decoration: const InputDecoration(labelText: 'Ligne'),
-          items: FigureLine.values
-              .map((l) => DropdownMenuItem(value: l, child: Text(l.label)))
-              .toList(),
-          onChanged: (v) => setState(() => _figureLine = v ?? _figureLine),
-        ),
+        if (widget.lockFigureLine)
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Ligne'),
+            child: Text(_figureLine.label),
+          )
+        else
+          DropdownButtonFormField<FigureLine>(
+            initialValue: _figureLine,
+            decoration: const InputDecoration(labelText: 'Ligne'),
+            items: FigureLine.values
+                .map((l) => DropdownMenuItem(value: l, child: Text(l.label)))
+                .toList(),
+            onChanged: (v) => setState(() => _figureLine = v ?? _figureLine),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _figureCharacterController,

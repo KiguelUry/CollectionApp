@@ -51,9 +51,17 @@ Rebrickable · **% monté** · file À monter · suggestions amis.
 Hub · **filtre univers réel** · faction · **statut peinture** (tuiles + fiche + file À peindre) · suggestions amis.  
 SQL : `supabase/schema_new_categories_2026_12.sql` (à exécuter côté Supabase).
 
-### Sneakers ★ · Parfums ★ · Spiritueux ★ · Figurines ★ (nouveaux)
-Hubs saisie · metadata métier (pointure, concentration, distillerie, ligne Hot Toys…) · wishlist suggestions amis.  
-Catalogue API = plus tard ; saisie solide dès maintenant.
+### Sneakers ★★ (nouveau)
+Hub · **filtre marque réel** (Nike/Jordan, Adidas/Yeezy, autres) · **usure DS/VNDS/portée** (tuiles + fiche) · pointure / colorway.
+
+### Parfums ★★ (nouveau)
+Hub · **filtre concentration** (extrait / EDP·EDT / décants) · notes olfactives · volume.
+
+### Spiritueux ★★ (nouveau)
+Hub · **filtre type** · **bouteilles ouvertes** + **carnet dégustation** (notes + /5, fiche + file).
+
+### Figurines ★★ (nouveau)
+Hub · **filtre ligne** (Hot Toys, Nendoroid…) · personnage / échelle.
 
 ### High-Tech / Montres ★ Lab · Animaux / Restos ★ Lab
 ### Masquées
@@ -79,7 +87,7 @@ Voitures, timbres, monnaies · metadata only.
 - JV : sessions / heures · Films : vu / à voir  
 - Miniatures : listes d’armée / points  
 - Sneakers : alertes prix (plus tard)  
-- Spiritueux : carnet de dégustation  
+- Spiritueux : carnet dégustation ✅ (file ouvertes)  
 
 ---
 
@@ -100,7 +108,7 @@ Voitures, timbres, monnaies · metadata only.
 |----------|------|
 | Features prêts / listes / soirée / Échos / doublons | **Fait** |
 | Desiderata TCG + Lego montage | **Fait** |
-| Nouvelles cats (mini / sneaker / perfume / spirit / figure) | **Fait** (pack fondation) |
+| Nouvelles cats (mini / sneaker / perfume / spirit / figure) | **Fait** + deepen hubs/filtres |
 | SQL contrainte `category` | À exécuter côté Supabase |
 | Catalogues API / imports bulk nouvelles cats | Plus tard |
 | Scale hard | Plus tard |
