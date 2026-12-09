@@ -78,7 +78,7 @@ async function fetchMangaDexImage(url: string): Promise<Response | null> {
     const upstream = await fetch(url, {
       headers: {
         Accept: "image/*,*/*;q=0.8",
-        "User-Agent": "Collectingo/1.2",
+        "User-Agent": "Paloma/1.2",
       },
       redirect: "follow",
     });
@@ -227,7 +227,7 @@ Deno.serve(async (req) => {
     const upstream = await fetch(target.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "Collectingo/1.2",
+        "User-Agent": "Paloma/1.2",
       },
       redirect: "follow",
     });

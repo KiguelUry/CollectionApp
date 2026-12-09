@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Correctif RLS PROD (à exécuter UNE FOIS dans Supabase → SQL Editor)
--- Basé sur l'export pg_policies du projet Collectingo.
+-- Basé sur l'export pg_policies du projet Paloma.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------

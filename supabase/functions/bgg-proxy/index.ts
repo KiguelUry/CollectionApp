@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   });
 
   const headers: Record<string, string> = {
-    "User-Agent": "Collectingo/1.1",
+    "User-Agent": "Paloma/1.1",
     "Accept": "application/xml",
     Authorization: `Bearer ${token}`,
   };

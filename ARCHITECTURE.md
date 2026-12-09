@@ -1,4 +1,4 @@
-# Collectingo — Cartographie architecturale
+# Paloma — Cartographie architecturale
 
 > **Audit technique** — lecture seule, généré le 2 juin 2026.  
 > Application Flutter multi-collections (jeux de société, livres, TCG, médias, nature, restaurants…) avec backend **Supabase** (PostgreSQL + Auth + Storage + Edge Functions) et catalogues externes (BGG, Open Library, Discogs, iNaturalist, etc.).
@@ -351,7 +351,7 @@ Légende dépendances : **↑** appelants typiques, **↓** dépendances princip
 | `pokemon_set_labels_fr.dart` | Labels FR sets Pokémon | ↑ écrans Pokémon |
 | `search_relevance.dart` | Score pertinence titre | ↑ `BggService` |
 | `shake_pick_filters.dart` | Filtres shake-pick | ↑ `ShakePickScreen` |
-| `splash_audio.dart` | Son splash + fade | ↑ `CollectingoSplash` |
+| `splash_audio.dart` | Son splash + fade | ↑ `PalomaSplash` |
 | `supabase_embeds.dart` | Chaînes select PostgREST (joins) | ↑ requêtes items |
 | `tcg_bulk_add.dart` | Add bulk TCG + wishlist toggle | ↑ TCG screens |
 | `tcg_card_display.dart` | Affichage sous-titre cartes | ↑ tiles TCG |
@@ -547,7 +547,7 @@ Regroupés par sous-dossier. Fichiers **MORT** marqués.
 
 | Fichier | Rôle |
 |---------|------|
-| `collectingo_splash.dart` | Animation splash branding |
+| `paloma_splash.dart` | Animation splash branding |
 
 #### `widgets/tcg/` (2)
 

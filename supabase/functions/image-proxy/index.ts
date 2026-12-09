@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
   // Pas de Referer (critique pour uploads.mangadex.org).
   const res = await fetch(target.toString(), {
     headers: {
-      "User-Agent": "Collectingo/1.1",
+      "User-Agent": "Paloma/1.1",
       Accept: "image/*,*/*",
     },
     redirect: "follow",

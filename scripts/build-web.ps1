@@ -29,7 +29,7 @@ if ([string]::IsNullOrWhiteSpace($supabaseAnon)) {
     Write-Error 'SUPABASE_ANON_KEY manquant dans .env'
 }
 
-Write-Host 'Collectingo - build Web release (Vercel)' -ForegroundColor Cyan
+Write-Host 'Paloma - build Web release (Vercel)' -ForegroundColor Cyan
 & $flutter pub get
 & $flutter build web --release --pwa-strategy=none `
     "--dart-define=SUPABASE_URL=$supabaseUrl" `

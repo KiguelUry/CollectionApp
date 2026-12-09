@@ -6,4 +6,4 @@ Fichiers audio du splash :
 
 Sans fichier, l'app retombe sur un bip système.
 
-Ancien splash visuel (violet / orbite) : voir git history ou `collectingo_splash.dart` avant refonte juin 2026.
+Ancien splash visuel (violet / orbite) : voir git history ou `paloma_splash.dart` avant refonte juin 2026.

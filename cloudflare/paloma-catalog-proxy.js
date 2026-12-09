@@ -85,7 +85,7 @@ async function fetchMangaDexImage(url) {
     const upstream = await fetch(url, {
       headers: {
         Accept: "image/*,*/*;q=0.8",
-        "User-Agent": "Collectingo/1.3-cf",
+        "User-Agent": "Paloma/1.3-cf",
       },
       redirect: "follow",
     });
@@ -257,7 +257,7 @@ export default {
         Accept: isBggXml
           ? "application/xml, text/xml, */*"
           : "application/json",
-        "User-Agent": "Collectingo/1.3-cf",
+        "User-Agent": "Paloma/1.3-cf",
       };
       // Token BGG injecté côté Worker (jamais exposé au navigateur / pas de preflight).
       if (isBggXml || isBggApi) {

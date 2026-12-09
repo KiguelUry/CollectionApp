@@ -1,4 +1,4 @@
-# Collectingo — State of Project (handoff tour → portable)
+# Paloma — State of Project (handoff tour → portable)
 
 > **Pour Cursor sur le portable :** lis ce fichier en premier, puis `docs/NOV10_CHECKLIST.md`.  
 > Dernière MAJ : **2026-11-08** · HEAD attendu : `bbb09d2` (+ commit de ce fichier) · branche `main`.
@@ -154,7 +154,7 @@ npx supabase link --project-ref jfudrneoblsiingjqsio
 ### Prompt Cursor portable (copier-coller)
 ```
 Lis docs/STATE_OF_PROJECT.md et docs/NOV10_CHECKLIST.md.
-On reprend Collectingo sur portable. Ne committe jamais .env.
+On reprend Paloma sur portable. Ne committe jamais .env.
 État : quota Supabase Egress bloqué jusqu’au ~10 nov 2026 ; Worker CF déjà en place.
 Propose la prochaine tâche utile offline (tests, UI, dette écrans orphelins) ou smoke post-reset.
 ```

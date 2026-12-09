@@ -1,6 +1,6 @@
-# Collectingo — Inventaire complet du projet
+# Paloma — Inventaire complet du projet
 
-> Document généré pour recenser l’ensemble des fonctionnalités, collections, APIs et infrastructure de **Collectingo** (`collection_app` v1.1.0+2).  
+> Document généré pour recenser l’ensemble des fonctionnalités, collections, APIs et infrastructure de **Paloma** (`collection_app` v1.1.0+2).  
 > Stack : **Flutter** (SDK ^3.10.7) + **Supabase** (auth, Postgres, storage, edge functions) + catalogues externes.
 
 ---
@@ -21,7 +21,7 @@
 
 ## 1. Vue d’ensemble
 
-**Collectingo** est une application de gestion de collections personnelles (et partagées) avec :
+**Paloma** est une application de gestion de collections personnelles (et partagées) avec :
 
 - **12 catégories** d’objets (8 visibles au menu principal, 4 masquées ou personnalisées)
 - **Catalogues externes** pour enrichir les ajouts (BGG, Open Library, TCGdex, Discogs, TMDB, RAWG, Rebrickable…)

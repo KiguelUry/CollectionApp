@@ -463,7 +463,7 @@ async function fetchGeekItemExtras(
       `https://boardgamegeek.com/api/geekitems?objectid=${id}&objecttype=thing`,
       {
         headers: {
-          "User-Agent": "Collectingo/1.1",
+          "User-Agent": "Paloma/1.1",
           Accept: "application/json",
         },
       },
@@ -598,7 +598,7 @@ async function fetchBgg(path: string, params: Record<string, string>): Promise<s
   }
 
   const headers: Record<string, string> = {
-    "User-Agent": "Collectingo/1.1",
+    "User-Agent": "Paloma/1.1",
     Accept: "application/xml",
     Authorization: `Bearer ${token}`,
   };
@@ -1047,7 +1047,7 @@ async function handleImages(id: string): Promise<Response> {
     const res = await fetch(target.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "Mozilla/5.0 (compatible; Collectingo/1.1)",
+        "User-Agent": "Mozilla/5.0 (compatible; Paloma/1.1)",
         Referer: `https://boardgamegeek.com/boardgame/${id}`,
       },
     });
@@ -1186,7 +1186,7 @@ async function handleCollection(username: string): Promise<Response> {
   target.searchParams.set("own", "1");
   target.searchParams.set("stats", "1");
   const headers: Record<string, string> = {
-    "User-Agent": "Collectingo/1.1",
+    "User-Agent": "Paloma/1.1",
     Accept: "application/xml",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -1219,7 +1219,7 @@ async function handlePrices(eid: string): Promise<Response> {
   pricesUrl.searchParams.set("eid", id);
   pricesUrl.searchParams.set("currency", "EUR");
   pricesUrl.searchParams.set("destination", "FR");
-  pricesUrl.searchParams.set("sitename", "collectingo.app");
+  pricesUrl.searchParams.set("sitename", "Paloma.app");
   pricesUrl.searchParams.set("locale", "fr");
   pricesUrl.searchParams.set("sort", "CHEAP2");
   const res = await fetch(pricesUrl.toString(), {
@@ -1244,7 +1244,7 @@ async function fetchGeekMarketEur(id: string): Promise<unknown | null> {
     `https://api.geekdo.com/api/geekmarket/products?objecttype=thing&objectid=${id}&pageid=1&currency=EUR`;
   try {
     const res = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": "Collectingo/1.1" },
+      headers: { Accept: "application/json", "User-Agent": "Paloma/1.1" },
     });
     if (!res.ok) return null;
     const data = await res.json();

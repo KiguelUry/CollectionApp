@@ -4,13 +4,13 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
-Write-Host "Collectingo — build APK release (1.1.0+2)" -ForegroundColor Cyan
+Write-Host "Paloma — build APK release (1.1.0+2)" -ForegroundColor Cyan
 flutter pub get
 flutter build apk --release
 
 $apk = "build\app\outputs\flutter-apk\app-release.apk"
 if (Test-Path $apk) {
-    $dest = "dist\Collectingo-1.1.0.apk"
+    $dest = "dist\Paloma-1.1.0.apk"
     New-Item -ItemType Directory -Force -Path dist | Out-Null
     Copy-Item $apk $dest -Force
     Write-Host ""

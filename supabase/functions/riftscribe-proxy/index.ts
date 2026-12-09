@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
 
   const res = await fetch(target.toString(), {
     headers: {
-      "User-Agent": "Collectingo/1.1",
+      "User-Agent": "Paloma/1.1",
       Accept: "application/json",
     },
   });
