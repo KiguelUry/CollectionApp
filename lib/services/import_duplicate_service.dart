@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../utils/collection_item_filters.dart';
 import 'collection_refresh.dart';
 import 'inventory_service.dart';
 
@@ -98,8 +99,10 @@ abstract final class ImportDuplicateService {
     CollectionCategory? category,
   }) async {
     final all = await InventoryService().fetchOwnedItems();
+    // Aligné sur la grille collection : hors wishlist / vendu / qty 0.
+    // Sinon une fiche « fantôme » (qty 0) + la vraie copie = faux doublon.
     final scoped = all.where((i) {
-      if (i.isWishlist || i.isSold) return false;
+      if (!isActiveCollectionItem(i) || i.isSold) return false;
       if (category != null) return i.category == category;
       return importCategories.contains(i.category);
     }).toList();
@@ -110,6 +113,11 @@ abstract final class ImportDuplicateService {
     final byExt = <String, List<CollectionItem>>{};
     final byTitle = <String, List<CollectionItem>>{};
     final claimed = <String>{};
+    // Défense en profondeur : ignore qty 0 / wishlist même si l’appelant rate le filtre.
+    items = [
+      for (final i in items)
+        if (isActiveCollectionItem(i) && !i.isSold) i,
+    ];
 
     for (final item in items) {
       final ext = _externalKey(item);

@@ -66,4 +66,24 @@ void main() {
     ]);
     expect(groups, isEmpty);
   });
+
+  test('ignore fiche fantôme qty 0 (pas un vrai doublon)', () {
+    final groups = ImportDuplicateService.findInList([
+      _item(
+        id: '1',
+        title: 'The Vale of Eternity',
+        category: CollectionCategory.boardgame,
+        metadata: {'bgg_id': '99'},
+        quantity: 1,
+      ),
+      _item(
+        id: '2',
+        title: 'The Vale of Eternity',
+        category: CollectionCategory.boardgame,
+        metadata: {'bgg_id': '99'},
+        quantity: 0,
+      ),
+    ]);
+    expect(groups, isEmpty);
+  });
 }

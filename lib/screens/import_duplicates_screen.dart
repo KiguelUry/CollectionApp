@@ -130,8 +130,11 @@ class _ImportDuplicatesScreenState extends State<ImportDuplicatesScreen> {
                         itemBuilder: (context, index) {
                           if (index == 0) {
                             return Text(
-                              '${_groups.length} groupe${_groups.length > 1 ? 's' : ''} suspect${_groups.length > 1 ? 's' : ''}. '
-                              'Choisis la fiche à garder : les autres sont retirées.',
+                              '${_groups.length} groupe${_groups.length > 1 ? 's' : ''} suspect${_groups.length > 1 ? 's' : ''} '
+                              '(plusieurs fiches distinctes pour le même jeu — '
+                              'pas juste une quantité ×2).\n'
+                              '« Suggéré » = fiche la plus complète. '
+                              'Tape Garder pour fusionner ; l’autre est supprimée.',
                               style: TextStyle(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -258,7 +261,13 @@ class _GroupCard extends StatelessWidget {
                 subtitle: Text(
                   [
                     item.category.label,
-                    if (item.rating != null) '★ ${item.rating!.toStringAsFixed(1)}',
+                    '×${item.quantity < 1 ? 0 : item.quantity}',
+                    if (item.groupName != null && item.groupName!.isNotEmpty)
+                      item.groupName!
+                    else
+                      'Perso',
+                    if (item.rating != null)
+                      '★ ${item.rating!.toStringAsFixed(1)}',
                     if (item.id == suggested.id) 'suggéré',
                   ].join(' · '),
                 ),
