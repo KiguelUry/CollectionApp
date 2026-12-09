@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/collection_item.dart';
 import '../../services/collection_refresh.dart';
 import '../../services/inventory_service.dart';
-import '../../utils/picked_image_bytes.dart';
 import '../../utils/wishlist_market_metadata.dart';
+import 'price_sighting_editor.dart';
 
-/// Panel inline : liste / ajout / suppression des « Vu à… ».
+/// Panel inline : liste / ajout / édition / suppression des « Vu à… ».
 class WishlistSightingsPanel extends StatefulWidget {
   final CollectionItem item;
   final bool readOnly;
@@ -55,193 +54,28 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
     widget.onItemUpdated?.call(next);
   }
 
-  Future<void> addSighting() => _addSighting();
+  Future<void> addSighting() => _addOrEditSighting();
 
-  Future<void> _addSighting() async {
+  Future<void> _addOrEditSighting([PriceSighting? existing]) async {
     if (widget.readOnly || _item.id.isEmpty) return;
-    final priceCtrl = TextEditingController();
-    final placeCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
-    String? photoUrl;
-    String condition = 'occasion';
-
+    final edited = await showPriceSightingEditor(
+      context,
+      itemId: _item.id,
+      initial: existing,
+    );
+    if (edited == null || !mounted) return;
+    final next = upsertPriceSighting(
+      priceSightingsFromMetadata(_item.metadata),
+      edited,
+    );
     try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: const Text('Vu à…'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: priceCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Prix (€)',
-                      hintText: '24.90',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: placeCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Où ?',
-                      hintText: 'Philibert, Vinted, Fnac…',
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final p in const [
-                        'Vinted',
-                        'Philibert',
-                        'Fnac',
-                        'Leboncoin',
-                        'Magasin',
-                        'Ami',
-                      ])
-                        ActionChip(
-                          label: Text(p, style: const TextStyle(fontSize: 12)),
-                          onPressed: () => setLocal(() => placeCtrl.text = p),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: condition,
-                    decoration: const InputDecoration(
-                      labelText: 'État',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'neuf', child: Text('Neuf')),
-                      DropdownMenuItem(
-                        value: 'scelle',
-                        child: Text('Scellé'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'occasion',
-                        child: Text('Occasion'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'abime',
-                        child: Text('Abîmé'),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setLocal(() => condition = v);
-                    },
-                  ),
-                  TextField(
-                    controller: urlCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'URL annonce (optionnel)',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      try {
-                        final picked = await ImagePicker().pickImage(
-                          source: ImageSource.gallery,
-                          maxWidth: 1600,
-                        );
-                        if (picked == null) return;
-                        final bytes = await readPickedImageBytes(picked);
-                        final userId =
-                            Supabase.instance.client.auth.currentUser?.id;
-                        if (userId == null) return;
-                        final path =
-                            '$userId/price_sightings/${_item.id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
-                        await Supabase.instance.client.storage
-                            .from('avatars')
-                            .uploadBinary(
-                              path,
-                              bytes,
-                              fileOptions: const FileOptions(
-                                contentType: 'image/jpeg',
-                              ),
-                            );
-                        photoUrl = Supabase.instance.client.storage
-                            .from('avatars')
-                            .getPublicUrl(path);
-                        setLocal(() {});
-                      } catch (_) {}
-                    },
-                    icon: Icon(
-                      photoUrl == null
-                          ? Icons.add_photo_alternate_outlined
-                          : Icons.check_circle,
-                    ),
-                    label: Text(
-                      photoUrl == null
-                          ? 'Photo / capture d\'annonce'
-                          : 'Photo ajoutée',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Annuler'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Enregistrer'),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      if (saved != true || !mounted) return;
-      final price = double.tryParse(
-        priceCtrl.text.replaceAll(',', '.').replaceAll('EUR', '').trim(),
-      );
-      final place = placeCtrl.text.trim();
-      final url = urlCtrl.text.trim();
-      if (price == null || price <= 0 || place.isEmpty) {
+      await _persist(metadataWithPriceSightings(_item.metadata, next));
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Prix et lieu sont obligatoires')),
+          SnackBar(content: Text('Erreur : $e')),
         );
-        return;
       }
-
-      final sightings = [
-        PriceSighting(
-          id: '${DateTime.now().millisecondsSinceEpoch}',
-          priceEur: price,
-          place: place,
-          url: url.isEmpty ? null : url,
-          photoUrl: photoUrl,
-          seenAt: DateTime.now(),
-          condition: condition,
-        ),
-        ...priceSightingsFromMetadata(_item.metadata),
-      ];
-      try {
-        await _persist(metadataWithPriceSightings(_item.metadata, sightings));
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Erreur : $e')),
-          );
-        }
-      }
-    } finally {
-      priceCtrl.dispose();
-      placeCtrl.dispose();
-      urlCtrl.dispose();
     }
   }
 
@@ -289,6 +123,7 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
               padding: const EdgeInsets.only(bottom: 6),
               child: ListTile(
                 dense: true,
+                onTap: widget.readOnly ? null : () => _addOrEditSighting(s),
                 tileColor:
                     scheme.surfaceContainerHighest.withValues(alpha: 0.45),
                 shape: RoundedRectangleBorder(
@@ -319,6 +154,7 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
                   [
                     if (s.conditionLabel.isNotEmpty) s.conditionLabel,
                     if (s.url != null) s.url!,
+                    if (!widget.readOnly) 'Appuyer pour modifier',
                   ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -344,7 +180,7 @@ class _WishlistSightingsPanelState extends State<WishlistSightingsPanel> {
         if (!widget.readOnly) ...[
           const SizedBox(height: 4),
           FilledButton.tonalIcon(
-            onPressed: _addSighting,
+            onPressed: () => _addOrEditSighting(),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Vu à … €'),
           ),

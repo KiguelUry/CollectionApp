@@ -211,6 +211,28 @@ class PriceSighting {
     this.condition,
   });
 
+  PriceSighting copyWith({
+    String? id,
+    double? priceEur,
+    String? place,
+    String? url,
+    String? photoUrl,
+    DateTime? seenAt,
+    String? condition,
+    bool clearUrl = false,
+    bool clearPhotoUrl = false,
+  }) {
+    return PriceSighting(
+      id: id ?? this.id,
+      priceEur: priceEur ?? this.priceEur,
+      place: place ?? this.place,
+      url: clearUrl ? null : (url ?? this.url),
+      photoUrl: clearPhotoUrl ? null : (photoUrl ?? this.photoUrl),
+      seenAt: seenAt ?? this.seenAt,
+      condition: condition ?? this.condition,
+    );
+  }
+
   String get conditionLabel => switch (condition) {
         'neuf' => 'Neuf',
         'occasion' => 'Occasion',
@@ -289,10 +311,21 @@ List<PriceSighting> priceSightingsFromMetadata(Map<String, dynamic>? metadata) {
       .where((e) => e.priceEur > 0 && e.place.trim().isNotEmpty)
       .toList()
     ..sort((a, b) {
+      final byPrice = a.priceEur.compareTo(b.priceEur);
+      if (byPrice != 0) return byPrice;
       final aAt = a.seenAt ?? DateTime.fromMillisecondsSinceEpoch(0);
       final bAt = b.seenAt ?? DateTime.fromMillisecondsSinceEpoch(0);
       return bAt.compareTo(aAt);
     });
+}
+
+/// Remplace une observation (même `id`) ou l’ajoute en tête de liste.
+List<PriceSighting> upsertPriceSighting(
+  List<PriceSighting> current,
+  PriceSighting sighting,
+) {
+  final without = current.where((s) => s.id != sighting.id).toList();
+  return [sighting, ...without];
 }
 
 Map<String, dynamic> metadataWithPriceSightings(
