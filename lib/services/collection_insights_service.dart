@@ -2,8 +2,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_insight.dart';
+import '../services/inventory_service.dart';
 import '../services/tcg_completion_service.dart';
-import '../utils/collection_item_scope.dart';
 import '../utils/tech_warranty.dart';
 
 /// Alertes utiles agrégées depuis la collection (une passe DB).
@@ -17,20 +17,15 @@ class CollectionInsightsService {
 
     final insights = <CollectionInsight>[];
 
-    final rows = await CollectionItemScope.ownedByUser(
-      _client.from('collection_items').select(
-        'category, title, metadata, loaned_to_id, loaned_to_name, loaned_at',
-      ),
-      userId: userId,
-    );
+    // Réutilise le cache inventaire (0 SQL si le hub a déjà chargé).
+    final rows = await InventoryService().fetchRows();
 
     var warrantySoon = 0;
     var warrantyExpired = 0;
     var oldLoans = 0;
     final now = DateTime.now();
 
-    for (final raw in rows as List) {
-      final map = Map<String, dynamic>.from(raw as Map);
+    for (final map in rows) {
       final cat = CollectionCategory.fromDbValue(
         map['category']?.toString() ?? '',
       );

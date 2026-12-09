@@ -559,7 +559,8 @@ class FriendService {
               )
               .inFilter('added_by', sorted)
               .eq('is_wishlist', false)
-              .filter('group_id', 'is', null);
+              .filter('group_id', 'is', null)
+              .limit(5000);
           final byFriend = <String, List<Map<String, dynamic>>>{};
           for (final r in rows as List) {
             final m = Map<String, dynamic>.from(r as Map);

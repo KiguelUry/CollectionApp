@@ -146,7 +146,7 @@ class BoardgameExpansionService {
   Future<CollectionItem?> findBaseByItemId(String parentGameId) async {
     final row = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .eq('id', parentGameId)
         .maybeSingle();
     if (row == null) return null;
@@ -369,28 +369,25 @@ class BoardgameExpansionService {
   ) async {
     final rows = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .eq('parent_game_id', parentId)
         .eq('is_expansion', true);
 
     for (final row in rows as List) {
-      final item = CollectionItem.fromJson(row as Map<String, dynamic>);
+      final item = CollectionItem.fromJson(
+        Map<String, dynamic>.from(row as Map),
+      );
       if (item.metadata?['bgg_id']?.toString() == expansionBggId) {
         return item;
       }
     }
 
-    final userId = _userId;
-    if (userId == null) return null;
-    final standalone = await _client
-        .from('collection_items')
-        .select()
-        .eq('category', CollectionCategory.boardgame.dbValue)
-        .eq('is_wishlist', false)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId');
-
-    for (final row in standalone as List) {
-      final item = CollectionItem.fromJson(row as Map<String, dynamic>);
+    final standalone = await InventoryService().fetchRows(
+      category: CollectionCategory.boardgame.dbValue,
+    );
+    for (final row in standalone) {
+      if (row['is_wishlist'] == true) continue;
+      final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
       if (item.metadata?['bgg_id']?.toString() != expansionBggId) continue;
       if (item.id == parentId) continue;
       return item;

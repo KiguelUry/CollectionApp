@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_item.dart';
 import '../models/user_list.dart';
+import 'inventory_service.dart';
 import 'profile_service.dart';
 
 class UserListService {
@@ -50,7 +51,7 @@ class UserListService {
     final ids = links.map((r) => r['item_id'] as String).toList();
     final itemRows = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .inFilter('id', ids);
 
     final byId = {
@@ -164,9 +165,8 @@ class UserListService {
     final bundle = await fetchWithItems(listId);
     final existing = bundle.items.map((i) => i.id).toSet();
 
-    final rows = await _client.from('collection_items').select();
-    return List<Map<String, dynamic>>.from(rows)
-        .map(CollectionItem.fromJson)
+    final items = await InventoryService().fetchOwnedItems();
+    return items
         .where((i) =>
             !i.isSold &&
             !existing.contains(i.id) &&

@@ -7,6 +7,7 @@ import '../utils/collection_item_scope.dart';
 import '../utils/supabase_embeds.dart';
 import 'friend_ratings_service.dart';
 import 'friend_service.dart';
+import 'inventory_service.dart';
 
 class Recommendation {
   final String title;
@@ -35,15 +36,10 @@ class RecommendationService {
     final userId = CollectionItemScope.currentUserId;
     if (userId == null) return [];
 
-    final mineRows = await CollectionItemScope.ownedByUser(
-      _client.from('collection_items').select(
-        'title, category, rating, metadata, is_wishlist, is_sold, is_for_sale',
-      ),
-      userId: userId,
-    );
+    final mineRows = await InventoryService().fetchRows();
 
     final ownedKeys = <String>{};
-    for (final row in mineRows as List) {
+    for (final row in mineRows) {
       final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
       if (!isActiveCollectionItem(item) && !(item.isWishlist)) continue;
       final key = FriendRatingsService.catalogKey(item);
@@ -61,7 +57,9 @@ class RecommendationService {
         )
         .inFilter('added_by', friendIds)
         .gte('rating', 4)
-        .eq('is_wishlist', false);
+        .eq('is_wishlist', false)
+        .order('rating', ascending: false)
+        .limit(300);
 
     final candidates = <Recommendation>[];
     final seen = <String>{};

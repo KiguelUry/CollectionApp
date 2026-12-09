@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_scope.dart';
+import 'inventory_service.dart';
 
 enum ShareExportKind { shared, savedToFile, copiedToClipboard }
 
@@ -27,24 +27,21 @@ class ShareExportResult {
 
 /// Export CSV pour assurance / inventaire / backup.
 class CollectionExportService {
-  final _client = Supabase.instance.client;
-
   Future<String> buildCsv({CollectionCategory? category}) async {
     final userId = CollectionItemScope.currentUserId;
     if (userId == null) throw Exception('Non connecté');
 
-    var query = CollectionItemScope.ownedByUser(
-      _client.from('collection_items').select(
-        'id, title, category, subcategory, quantity, purchase_price, rating, '
-        'review, condition, is_wishlist, is_for_sale, is_sold, metadata, '
-        'image_url, locations(label)',
-      ),
-      userId: userId,
+    final rows = await InventoryService().fetchRows(
+      category: category?.dbValue,
     );
-    if (category != null) {
-      query = query.eq('category', category.dbValue);
-    }
-    final rows = await query.order('category').order('title') as List;
+    rows.sort((a, b) {
+      final c = (a['category']?.toString() ?? '')
+          .compareTo(b['category']?.toString() ?? '');
+      if (c != 0) return c;
+      return (a['title']?.toString() ?? '')
+          .toLowerCase()
+          .compareTo((b['title']?.toString() ?? '').toLowerCase());
+    });
 
     final buffer = StringBuffer();
     buffer.writeln(
@@ -54,9 +51,8 @@ class CollectionExportService {
       'letterboxd_uri;anilist_id;import_source;année;image_url',
     );
 
-    for (final row in rows) {
-      final map = Map<String, dynamic>.from(row as Map);
-      final item = CollectionItem.fromJson(map);
+    for (final map in rows) {
+      final item = CollectionItem.fromJson(Map<String, dynamic>.from(map));
       if (category != null && item.category != category) continue;
       final loc = map['locations'];
       final locLabel = loc is Map ? loc['label'] as String? : null;
@@ -96,8 +92,7 @@ class CollectionExportService {
 
     var total = 0.0;
     var priced = 0;
-    for (final row in rows) {
-      final map = Map<String, dynamic>.from(row as Map);
+    for (final map in rows) {
       if (category != null && map['category']?.toString() != category.dbValue) {
         continue;
       }

@@ -4,28 +4,23 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/collection_item_filters.dart';
-import '../utils/collection_item_scope.dart';
 import 'collection_export_service.dart';
+import 'inventory_service.dart';
 
 /// Résumé lisible (texte / HTML) pour partager hors de l'app.
 class CollectionShareService {
   final _client = Supabase.instance.client;
 
   Future<List<CollectionItem>> _fetchItems() async {
-    final userId = CollectionItemScope.currentUserId;
-    if (userId == null) return [];
-
-    final rows = await CollectionItemScope.ownedByUser(
-      _client.from('collection_items').select(
-        'id, title, category, quantity, rating, is_wishlist, is_for_sale, '
-        'is_sold',
-      ),
-      userId: userId,
-    ).order('category').order('title');
-
-    return (rows as List)
-        .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
-        .toList();
+    final items = await InventoryService().fetchOwnedItems();
+    return items
+        .where(isActiveCollectionItem)
+        .toList()
+      ..sort((a, b) {
+        final c = a.category.dbValue.compareTo(b.category.dbValue);
+        if (c != 0) return c;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
   }
 
   Future<String> _username() async {
