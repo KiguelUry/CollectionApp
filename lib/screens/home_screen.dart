@@ -1831,20 +1831,9 @@ class _HomeScreenState extends State<HomeScreen>
         ],
       _ => const <CategoryQuickAction>[],
     };
-    if (!ImportDuplicateService.importCategories.contains(widget.category)) {
-      return actions;
-    }
-    return [
-      ...actions,
-      CategoryQuickAction(
-        label: 'Doublons',
-        icon: Icons.control_point_duplicate_rounded,
-        onTap: () => showImportDuplicatesScreen(
-          context,
-          category: widget.category,
-        ),
-      ),
-    ];
+    // Pas d’entrée « Doublons » ici : trop confus à côté de Découvrir / Parties.
+    // Nettoyage dispo après un import (prompt) + menu drawer « Doublons d’import ».
+    return actions;
   }
 
   List<CategoryEmptyAction> _emptyImportActions() {

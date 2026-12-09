@@ -245,7 +245,7 @@ class _MainDrawerState extends State<MainDrawer> {
                   ),
                   _item(
                     icon: Icons.control_point_duplicate_rounded,
-                    label: 'Doublons d’import',
+                    label: 'Nettoyer fiches en double',
                     onTap: () {
                       Navigator.pop(context);
                       showImportDuplicatesScreen(context);
