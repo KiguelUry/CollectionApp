@@ -215,11 +215,12 @@ abstract final class ImportDuplicateService {
       }
     }
 
+    final image = (imageUrl != null && imageUrl.isNotEmpty) ? imageUrl : null;
     await client.from('collection_items').update({
       'quantity': qty,
       'metadata': meta,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
-      if (rating case final r?) 'rating': r,
+      'image_url': ?image,
+      'rating': ?rating,
     }).eq('id', keeper.id);
 
     for (final d in discard) {
