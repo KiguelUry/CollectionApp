@@ -10,8 +10,11 @@ import '../utils/supabase_embeds.dart';
 
 /// Source unique de lecture `collection_items` (hub, drawer, prêts, social…).
 ///
-/// Un seul GET réseau + `inFlight` : les compteurs / wishlists / doublons /
+/// Un GET réseau + `inFlight` : les compteurs / wishlists / doublons /
 /// labels de lieux se dérivent en mémoire.
+///
+/// Les hubs catégorie peuvent charger **uniquement** leur catégorie si le
+/// cache global n’est pas encore chaud (moins d’egress à l’ouverture).
 class InventoryService {
   final _client = Supabase.instance.client;
 
@@ -41,6 +44,11 @@ class InventoryService {
   static String? _cacheUserId;
   static Future<List<CollectionItem>>? _inFlight;
 
+  /// Cache partiel par catégorie (ouverture hub sans GET global).
+  static final Map<String, List<Map<String, dynamic>>> _catRaw = {};
+  static final Map<String, DateTime> _catAt = {};
+  static final Map<String, Future<List<Map<String, dynamic>>>> _catInFlight = {};
+
   /// Invalide le cache (après vente / rendu prêt / mutation structurelle).
   static void invalidateCache() {
     _cache = null;
@@ -48,29 +56,48 @@ class InventoryService {
     _cacheAt = null;
     _cacheUserId = null;
     _inFlight = null;
+    _catRaw.clear();
+    _catAt.clear();
+    _catInFlight.clear();
   }
+
+  static bool _isFresh(DateTime? at) =>
+      at != null && DateTime.now().difference(at) < _ttl;
 
   /// Met à jour une ligne déjà en cache, sans nouveau SELECT.
   static void patchRow(String id, void Function(Map<String, dynamic> row) edit) {
-    final rows = _rawCache;
-    if (rows == null) return;
     final favoriteIds = {
       for (final item in _cache ?? const <CollectionItem>[])
         if (item.isFavorite) item.id,
     };
-    for (final row in rows) {
-      if (row['id']?.toString() == id) {
-        edit(row);
-        break;
+
+    void apply(List<Map<String, dynamic>> rows) {
+      for (final row in rows) {
+        if (row['id']?.toString() == id) {
+          edit(row);
+          break;
+        }
       }
     }
-    _cache = [
-      for (final row in rows)
-        () {
-          final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
-          return favoriteIds.contains(item.id) ? item.withFavorite(true) : item;
-        }(),
-    ];
+
+    final rows = _rawCache;
+    if (rows != null) {
+      apply(rows);
+      _cache = [
+        for (final row in rows)
+          () {
+            final item =
+                CollectionItem.fromJson(Map<String, dynamic>.from(row));
+            return favoriteIds.contains(item.id)
+                ? item.withFavorite(true)
+                : item;
+          }(),
+      ];
+    }
+
+    for (final catRows in _catRaw.values) {
+      apply(catRows);
+    }
   }
 
   /// Tous les objets perso + groupes (1 requête collection_items).
@@ -78,12 +105,91 @@ class InventoryService {
       _fetchAll(force: force);
 
   /// Même lecture, en maps, pour les grilles qui filtrent par catégorie.
-  Future<List<Map<String, dynamic>>> fetchRows({bool force = false}) async {
-    await _fetchAll(force: force);
-    return [
-      for (final row in _rawCache ?? const <Map<String, dynamic>>[])
-        Map<String, dynamic>.from(row),
-    ];
+  ///
+  /// Si [category] est fourni et que le cache global est froid, charge
+  /// uniquement cette catégorie (egress réduit à l’ouverture d’un hub).
+  Future<List<Map<String, dynamic>>> fetchRows({
+    bool force = false,
+    String? category,
+  }) async {
+    if (category == null || category.isEmpty) {
+      await _fetchAll(force: force);
+      return [
+        for (final row in _rawCache ?? const <Map<String, dynamic>>[])
+          Map<String, dynamic>.from(row),
+      ];
+    }
+
+    final userId = CollectionItemScope.currentUserId;
+    if (userId == null) return [];
+
+    if (!force &&
+        _rawCache != null &&
+        _cacheUserId == userId &&
+        _isFresh(_cacheAt)) {
+      return [
+        for (final row in _rawCache!)
+          if (row['category']?.toString() == category)
+            Map<String, dynamic>.from(row),
+      ];
+    }
+
+    if (!force &&
+        _cacheUserId == userId &&
+        _catRaw.containsKey(category) &&
+        _isFresh(_catAt[category])) {
+      return [
+        for (final row in _catRaw[category]!) Map<String, dynamic>.from(row),
+      ];
+    }
+
+    if (!force && _catInFlight.containsKey(category)) {
+      final rows = await _catInFlight[category]!;
+      return [for (final row in rows) Map<String, dynamic>.from(row)];
+    }
+
+    _cacheUserId = userId;
+    final future = _fetchCategory(userId, category);
+    _catInFlight[category] = future;
+    try {
+      final rows = await future;
+      return [for (final row in rows) Map<String, dynamic>.from(row)];
+    } finally {
+      if (identical(_catInFlight[category], future)) {
+        _catInFlight.remove(category);
+      }
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchCategory(
+    String userId,
+    String category,
+  ) async {
+    final groupIds = await CollectionItemScope.myGroupIds(userId);
+    final filter = groupIds.isEmpty
+        ? CollectionItemScope.personalOrFilter(userId)
+        : '${CollectionItemScope.personalOrFilter(userId)},'
+            'group_id.in.(${groupIds.join(',')})';
+
+    final rows = await _client
+        .from('collection_items')
+        .select(hubSelect)
+        .eq('category', category)
+        .or(filter);
+
+    final seen = <String>{};
+    final raw = <Map<String, dynamic>>[];
+    for (final row in rows as List) {
+      try {
+        final map = Map<String, dynamic>.from(row as Map);
+        final id = map['id']?.toString() ?? '';
+        if (id.isNotEmpty && !seen.add(id)) continue;
+        raw.add(map);
+      } catch (_) {}
+    }
+    _catRaw[category] = raw;
+    _catAt[category] = DateTime.now();
+    return raw;
   }
 
   Future<List<CollectionItem>> _fetchAll({bool force = false}) async {
@@ -133,6 +239,9 @@ class InventoryService {
       _cache = items;
       _cacheAt = DateTime.now();
       _cacheUserId = userId;
+      // Le global remplace les caches catégorie.
+      _catRaw.clear();
+      _catAt.clear();
       return items;
     }();
     _inFlight = future;

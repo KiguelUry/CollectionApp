@@ -364,10 +364,11 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _reloadItemsFromDb({bool force = false}) async {
     try {
-      final all = await InventoryService().fetchRows(force: force);
-      final rows = all
-          .where((r) => r['category']?.toString() == widget.category.dbValue)
-          .toList();
+      // GET scoped à la catégorie si le cache global est froid.
+      final rows = await InventoryService().fetchRows(
+        force: force,
+        category: widget.category.dbValue,
+      );
       if (!mounted) return;
       _syncedFromDb = true;
       final scoped = _filterAndScopeRows(rows);

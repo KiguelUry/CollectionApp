@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_category.dart';
 import '../services/friend_videogame_feed_service.dart';
+import '../services/inventory_service.dart';
 import '../services/rawg_service.dart';
 import '../services/videogame_catalog_service.dart';
 import '../utils/collection_grid_layout.dart';
@@ -65,17 +65,12 @@ class _VideogameCatalogGridScreenState
   }
 
   Future<void> _loadOwned() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
-    final rows = await Supabase.instance.client
-        .from('collection_items')
-        .select('title, metadata')
-        .eq('category', CollectionCategory.videogame.dbValue)
-        .or('added_by.eq.$userId,location_user_id.eq.$userId')
-        .eq('is_wishlist', false);
+    final rows = await InventoryService().fetchRows(
+      category: CollectionCategory.videogame.dbValue,
+    );
     final keys = <String>{};
-    for (final r in rows as List) {
-      final map = Map<String, dynamic>.from(r as Map);
+    for (final map in rows) {
+      if (map['is_wishlist'] == true) continue;
       final rawg = (map['metadata'] as Map?)?['rawg_id']?.toString();
       if (rawg != null && rawg.isNotEmpty) {
         keys.add('id:$rawg');

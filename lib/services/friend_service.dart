@@ -463,7 +463,8 @@ class FriendService {
         .select(InventoryService.hubSelect)
         .eq('added_by', friendProfileId)
         .eq('is_wishlist', false)
-        .order('title');
+        .order('title')
+        .limit(500);
 
     return (rows as List)
         .map((r) => CollectionItem.fromJson(Map<String, dynamic>.from(r)))
@@ -613,7 +614,8 @@ class FriendService {
         .select(InventoryService.hubSelect)
         .eq('added_by', friendProfileId)
         .eq('is_wishlist', true)
-        .order('title');
+        .order('title')
+        .limit(500);
 
     return dedupeCatalogItems(
       (rows as List)
