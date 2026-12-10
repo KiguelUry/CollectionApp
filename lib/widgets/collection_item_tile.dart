@@ -29,6 +29,7 @@ import 'boardgame_tile_sheets.dart';
 import 'bgg_network_image.dart';
 import 'favorite_heart_button.dart';
 import 'item_title_text.dart';
+import 'media_tile_meta_sheets.dart';
 import 'wishlist/wishlist_tile_meta_icons.dart';
 import '../utils/app_page_route.dart';
 
@@ -445,21 +446,23 @@ class CollectionItemTile extends StatelessWidget {
   Widget _buildMediaFooter(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final artist = _mediaArtist;
-    final extras = <String>[];
-    if (showDuplicateBadge && _ownedQty > 1) extras.add('×$_ownedQty');
-    if (item.rating != null) {
-      extras.add('★ ${item.rating!.toStringAsFixed(1)}');
-    }
-    if (item.isOnLoan) extras.add('Prêté');
-    if (item.isSold) extras.add('Vendu');
-    if (item.isForSale && !item.isSold) extras.add('À vendre');
+    final readOnly = boardgameQuickEditGroups == null;
+    final discColor = item.metadata?['disc_color']?.toString().trim();
+    final pressing = PressingType.fromDbValue(
+      item.metadata?['pressing']?.toString(),
+    );
+    final limited = item.metadata?['limited_edition'] == true;
+    final ratingLabel = item.rating != null
+        ? item.rating!.toStringAsFixed(1)
+        : '—';
+    final place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ItemTitleText(
           title: item.title,
-          maxLines: 2,
+          maxLines: 1,
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 12,
@@ -487,24 +490,58 @@ class CollectionItemTile extends StatelessWidget {
         Wrap(
           spacing: 4,
           runSpacing: 3,
-          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _mediaChip(
-              icon: _mediaFormat.icon,
-              label: _mediaFormat.label,
-              color: _mediaFormat.color,
-              onTap: onMediaFormatTap,
-            ),
-            for (final e in extras)
-              _mediaChip(
-                label: e,
-                color: Colors.blueGrey.shade600,
+              icon: Icons.star_rounded,
+              label: ratingLabel,
+              color: Colors.amber.shade800,
+              onTap: () => showBoardgameTileRatingSheet(
+                context,
+                item: item,
+                readOnly: readOnly,
               ),
-            if (_whereLine != null)
+            ),
+            _mediaChip(
+              icon: item.isOnLoan
+                  ? Icons.handshake_outlined
+                  : Icons.place_outlined,
+              label: place,
+              color: item.isOnLoan
+                  ? Colors.blue.shade600
+                  : Colors.deepOrange.shade400,
+              onTap: () => showBoardgameTileLocationSheet(
+                context,
+                item: item,
+                groups: boardgameQuickEditGroups ?? const [],
+                readOnly: readOnly,
+              ),
+            ),
+            _mediaChip(
+              icon: Icons.palette_outlined,
+              label: (discColor != null && discColor.isNotEmpty)
+                  ? discColor
+                  : 'Couleur',
+              color: Colors.purple.shade400,
+              onTap: () => showMediaDiscColorSheet(
+                context,
+                item: item,
+                readOnly: readOnly,
+              ),
+            ),
+            _mediaChip(
+              icon: Icons.album,
+              label: limited ? 'Éd. limitée' : pressing.label,
+              color: Colors.teal.shade700,
+              onTap: () => showMediaPressingSheet(
+                context,
+                item: item,
+                readOnly: readOnly,
+              ),
+            ),
+            if (showDuplicateBadge && _ownedQty > 1)
               _mediaChip(
-                icon: Icons.place_outlined,
-                label: _whereLine!,
-                color: Colors.deepOrange.shade400,
+                label: '×$_ownedQty',
+                color: Colors.blueGrey.shade600,
               ),
           ],
         ),
@@ -513,7 +550,7 @@ class CollectionItemTile extends StatelessWidget {
             padding: const EdgeInsets.only(top: 2),
             child: WishlistTileMetaIcons(
               item: item,
-              readOnly: boardgameQuickEditGroups == null,
+              readOnly: readOnly,
             ),
           ),
       ],

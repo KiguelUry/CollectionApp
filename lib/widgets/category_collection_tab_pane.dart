@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
+import '../models/media_format_ui.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
 import '../models/collection_list_filters.dart';
@@ -141,6 +142,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   /// Fenêtre UI : évite de monter des milliers de tuiles d’un coup.
   static const _pageSize = 72;
   int _visibleCount = _pageSize;
+  MediaFormat? _mediaFormatFilter;
 
   @override
   void initState() {
@@ -176,12 +178,13 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   }
 
   List<CollectionItem> _filteredItems() {
-    if (_cachedFiltered != null &&
-        identical(_filterItemsRef, widget.items) &&
-        identical(_filterFiltersRef, _filters)) {
-      return _cachedFiltered!;
+    var filtered = _filters.apply(widget.items);
+    final fmt = _mediaFormatFilter;
+    if (fmt != null && widget.category == CollectionCategory.media) {
+      filtered = filtered
+          .where((i) => i.metadata?['format']?.toString() == fmt.dbValue)
+          .toList();
     }
-    final filtered = _filters.apply(widget.items);
     _cachedFiltered = filtered;
     _filterItemsRef = widget.items;
     _filterFiltersRef = _filters;
@@ -452,7 +455,8 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
             showFavoriteHeart: !_selectionMode,
             groupNamesById: widget.groupNamesById,
             boardgameQuickEditGroups:
-                widget.category == CollectionCategory.boardgame &&
+                (widget.category == CollectionCategory.boardgame ||
+                        widget.category == CollectionCategory.media) &&
                     !_selectionMode
                 ? widget.boardgameGroups
                 : null,
@@ -507,7 +511,8 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
             totalQuantity: totalQuantity,
             ownedQuantity: ownedQuantityFor(item, ownedIndex),
             boardgameQuickEditGroups:
-                widget.category == CollectionCategory.boardgame &&
+                (widget.category == CollectionCategory.boardgame ||
+                        widget.category == CollectionCategory.media) &&
                     !_selectionMode
                 ? widget.boardgameGroups
                 : null,
@@ -694,16 +699,52 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
         if (widget.showWishlistSuggestions)
           WishlistSuggestionsBanner(category: widget.category),
         if (widget.category == CollectionCategory.media)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FilterChip(
-                label: const Text('Par artiste'),
-                selected: widget.mediaGroupByArtist,
-                onSelected: widget.onMediaGroupByArtistChanged,
-                avatar: const Icon(Icons.person_outline, size: 18),
-              ),
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('Par artiste'),
+                    selected: widget.mediaGroupByArtist,
+                    onSelected: widget.onMediaGroupByArtistChanged,
+                    avatar: const Icon(Icons.person_outline, size: 18),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('Tous'),
+                    selected: _mediaFormatFilter == null,
+                    showCheckmark: false,
+                    onSelected: (_) {
+                      setState(() {
+                        _mediaFormatFilter = null;
+                        _invalidateFilterCache();
+                      });
+                    },
+                  ),
+                ),
+                for (final f in MediaFormat.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(f.label),
+                      selected: _mediaFormatFilter == f,
+                      showCheckmark: false,
+                      avatar: Icon(f.icon, size: 16, color: f.color),
+                      onSelected: (_) {
+                        setState(() {
+                          _mediaFormatFilter = f;
+                          _invalidateFilterCache();
+                        });
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
         ?_buildBulkSelectionBar(filtered),

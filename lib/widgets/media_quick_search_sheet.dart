@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/category_metadata.dart';
 import '../models/media_format_ui.dart';
+import '../screens/media_artist_overview_screen.dart';
 import '../services/discogs_service.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/debounced_runner.dart';
@@ -44,9 +45,15 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   final _artistController = TextEditingController();
   final _titleController = TextEditingController();
   final _debounce = DebouncedRunner();
-  List<Map<String, String>> _results = [];
+  List<MediaAlbumGroup> _groups = [];
   bool _loading = false;
   bool _searched = false;
+
+  bool get _artistOnlyQuery {
+    final artist = _artistController.text.trim();
+    final title = _titleController.text.trim();
+    return artist.length >= 2 && title.isEmpty;
+  }
 
   @override
   void initState() {
@@ -68,7 +75,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     final title = _titleController.text.trim();
     if (artist.length < 2 && title.length < 2) {
       setState(() {
-        _results = [];
+        _groups = [];
         _searched = false;
         _loading = false;
       });
@@ -93,13 +100,13 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       );
       if (!mounted) return;
       setState(() {
-        _results = res;
+        _groups = DiscogsService.groupSearchHits(res);
         _loading = false;
       });
     } catch (_) {
       if (mounted) {
         setState(() {
-          _results = [];
+          _groups = [];
           _loading = false;
         });
       }
@@ -127,7 +134,6 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     if (code == null || !mounted) return;
 
     setState(() => _loading = true);
-    // Pas de filtre format : l’EAN détermine CD vs vinyle.
     final album = await MediaCatalogService.lookupByBarcode(code);
     if (!mounted) return;
     setState(() => _loading = false);
@@ -139,6 +145,54 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
         const SnackBar(content: Text('Aucun album pour ce code')),
       );
     }
+  }
+
+  Future<void> _openArtist() async {
+    final name = _artistController.text.trim();
+    if (name.length < 2) return;
+    final selected = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaArtistOverviewScreen(
+          initialQuery: name,
+          format: _format,
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      Navigator.pop(context, selected);
+    }
+  }
+
+  Future<void> _pickGroup(MediaAlbumGroup group) async {
+    if (group.pressingCount <= 1) {
+      await _returnHit(group.representative);
+      return;
+    }
+    final chosen = await showModalBottomSheet<Map<String, String>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => _PressingPickerSheet(
+        group: group,
+        format: _format,
+      ),
+    );
+    if (chosen != null && mounted) {
+      await _returnHit(chosen);
+    }
+  }
+
+  Future<void> _returnHit(Map<String, String> hit) async {
+    var enriched = hit;
+    if ((hit['discogs_release_id'] ?? '').isNotEmpty) {
+      enriched = await DiscogsService.enrichReleaseImages(
+        Map<String, String>.from(hit),
+      );
+    }
+    if (!mounted) return;
+    Navigator.pop(context, enriched);
   }
 
   @override
@@ -268,117 +322,343 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
         iconColor: _format.color,
       );
     }
-    if (_loading && _results.isEmpty) {
+    if (_loading && _groups.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_results.isEmpty) {
+
+    final showArtistEntry = _artistOnlyQuery;
+    if (_groups.isEmpty && !showArtistEntry) {
       return const EmptyState(
         icon: Icons.music_off_outlined,
         title: 'Aucun album',
         message: 'Essaie un autre titre, change de format, ou scanne.',
       );
     }
+
+    final extra = showArtistEntry ? 1 : 0;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      itemCount: _results.length,
+      itemCount: _groups.length + extra,
       separatorBuilder: (_, _) => const SizedBox(height: 6),
       itemBuilder: (context, i) {
-        final a = _results[i];
-        final img = a['image_url'];
-        final fmt = MediaCatalogService.resolvedFormat(a, _format);
-        final barcode = a['barcode'] ?? '';
-        final catno = a['catalog_number'] ?? '';
-        return Material(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(14),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () async {
-              // Enrichit la pochette Discogs avant d’ajouter.
-              var hit = a;
-              if ((hit['discogs_release_id'] ?? '').isNotEmpty) {
-                hit = await DiscogsService.enrichReleaseImages(
-                  Map<String, String>.from(hit),
-                );
-              }
-              if (!context.mounted) return;
-              Navigator.pop(context, hit);
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: img != null && img.isNotEmpty
-                        ? SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: BggNetworkImage(url: img),
-                          )
-                        : Container(
-                            width: 56,
-                            height: 56,
-                            color: fmt.color.withValues(alpha: 0.12),
-                            child: Icon(fmt.icon, color: fmt.color),
-                          ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          a['title'] ?? '',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          [
-                            if ((a['artist'] ?? '').isNotEmpty) a['artist']!,
-                            fmt.label,
-                            if ((a['year'] ?? '').isNotEmpty) a['year']!,
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (barcode.isNotEmpty || catno.isNotEmpty)
-                          Text(
-                            [
-                              if (barcode.isNotEmpty) 'EAN $barcode',
-                              if (catno.isNotEmpty) 'Cat. $catno',
-                            ].join(' · '),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant
-                                  .withValues(alpha: 0.9),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.add_circle_outline,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
-              ),
-            ),
-          ),
+        if (showArtistEntry && i == 0) {
+          return _ArtistEntryTile(
+            name: _artistController.text.trim(),
+            color: _format.color,
+            onTap: _openArtist,
+          );
+        }
+        final group = _groups[i - extra];
+        return _AlbumGroupTile(
+          group: group,
+          format: _format,
+          onTap: () => _pickGroup(group),
         );
       },
+    );
+  }
+}
+
+class _ArtistEntryTile extends StatelessWidget {
+  final String name;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ArtistEntryTile({
+    required this.name,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: color.withValues(alpha: 0.2),
+                child: Icon(Icons.person_rounded, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Voir l’artiste',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: color),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AlbumGroupTile extends StatelessWidget {
+  final MediaAlbumGroup group;
+  final MediaFormat format;
+  final VoidCallback onTap;
+
+  const _AlbumGroupTile({
+    required this.group,
+    required this.format,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = group.representative;
+    final img = a['image_url'];
+    final fmt = MediaCatalogService.resolvedFormat(a, format);
+    final barcode = a['barcode'] ?? '';
+    final catno = a['catalog_number'] ?? '';
+    final n = group.pressingCount;
+
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: img != null && img.isNotEmpty
+                    ? SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: BggNetworkImage(url: img),
+                      )
+                    : Container(
+                        width: 56,
+                        height: 56,
+                        color: fmt.color.withValues(alpha: 0.12),
+                        child: Icon(fmt.icon, color: fmt.color),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      a['title'] ?? '',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if ((a['artist'] ?? '').isNotEmpty) a['artist']!,
+                        if (n > 1)
+                          '$n pressages'
+                        else
+                          fmt.label,
+                        if ((a['year'] ?? '').isNotEmpty) a['year']!,
+                      ].join(' · '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (n == 1 && (barcode.isNotEmpty || catno.isNotEmpty))
+                      Text(
+                        [
+                          if (barcode.isNotEmpty) 'EAN $barcode',
+                          if (catno.isNotEmpty) 'Cat. $catno',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant
+                              .withValues(alpha: 0.9),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              Icon(
+                n > 1 ? Icons.layers_outlined : Icons.add_circle_outline,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PressingPickerSheet extends StatelessWidget {
+  final MediaAlbumGroup group;
+  final MediaFormat format;
+
+  const _PressingPickerSheet({
+    required this.group,
+    required this.format,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final head = group.representative;
+    final height = MediaQuery.sizeOf(context).height * 0.7;
+    return SizedBox(
+      height: height,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  head['title'] ?? 'Pressages',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                if ((head['artist'] ?? '').isNotEmpty)
+                  Text(
+                    head['artist']!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                Text(
+                  '${group.pressingCount} pressages / éditions',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              itemCount: group.variants.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, i) {
+                final a = group.variants[i];
+                final img = a['image_url'];
+                final fmt = MediaCatalogService.resolvedFormat(a, format);
+                final barcode = a['barcode'] ?? '';
+                final catno = a['catalog_number'] ?? '';
+                final country = a['country'] ?? '';
+                final pressing = a['pressing_format'] ?? '';
+                return Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => Navigator.pop(context, a),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: img != null && img.isNotEmpty
+                                ? SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: BggNetworkImage(url: img),
+                                  )
+                                : Container(
+                                    width: 48,
+                                    height: 48,
+                                    color: fmt.color.withValues(alpha: 0.12),
+                                    child: Icon(fmt.icon, color: fmt.color),
+                                  ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  [
+                                    fmt.label,
+                                    if ((a['year'] ?? '').isNotEmpty)
+                                      a['year']!,
+                                    if (country.isNotEmpty) country,
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (pressing.isNotEmpty ||
+                                    barcode.isNotEmpty ||
+                                    catno.isNotEmpty)
+                                  Text(
+                                    [
+                                      if (pressing.isNotEmpty) pressing,
+                                      if (barcode.isNotEmpty) 'EAN $barcode',
+                                      if (catno.isNotEmpty) 'Cat. $catno',
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.add_circle_outline,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

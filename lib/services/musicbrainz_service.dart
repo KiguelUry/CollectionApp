@@ -145,4 +145,126 @@ class MusicbrainzService {
       return null;
     }
   }
+
+  /// Recherche artiste MusicBrainz.
+  static Future<List<Map<String, String>>> searchArtists(
+    String query, {
+    int limit = 8,
+  }) async {
+    final q = query.trim();
+    if (q.length < 2) return [];
+    try {
+      final url = Uri.https('musicbrainz.org', '/ws/2/artist', {
+        'query': q,
+        'fmt': 'json',
+        'limit': '$limit',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final artists = data['artists'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in artists) {
+        if (raw is! Map) continue;
+        final id = raw['id']?.toString();
+        final name = raw['name']?.toString() ?? '';
+        if (id == null || name.isEmpty) continue;
+        final disambig = raw['disambiguation']?.toString() ?? '';
+        final type = raw['type']?.toString() ?? '';
+        final area = (raw['area'] is Map)
+            ? (raw['area'] as Map)['name']?.toString() ?? ''
+            : '';
+        out.add({
+          'musicbrainz_artist_id': id,
+          'name': name,
+          if (disambig.isNotEmpty) 'disambiguation': disambig,
+          if (type.isNotEmpty) 'artist_type': type,
+          if (area.isNotEmpty) 'area': area,
+          'source': 'musicbrainz',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('MusicBrainz artists: $e');
+      return [];
+    }
+  }
+
+  /// Bio courte (annotation) si dispo.
+  static Future<String?> fetchArtistBio(String artistId) async {
+    final id = artistId.trim();
+    if (id.isEmpty) return null;
+    try {
+      final url = Uri.https('musicbrainz.org', '/ws/2/artist/$id', {
+        'inc': 'annotation',
+        'fmt': 'json',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final annotation = data['annotation'];
+      if (annotation is Map) {
+        final text = annotation['text']?.toString().trim() ?? '';
+        if (text.isNotEmpty) {
+          return text.length > 480 ? '${text.substring(0, 477)}…' : text;
+        }
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('MusicBrainz artist bio: $e');
+      return null;
+    }
+  }
+
+  /// Albums distincts (release-groups) d’un artiste.
+  static Future<List<Map<String, String>>> fetchArtistReleaseGroups(
+    String artistId, {
+    int limit = 50,
+  }) async {
+    final id = artistId.trim();
+    if (id.isEmpty) return [];
+    try {
+      final url = Uri.https('musicbrainz.org', '/ws/2/release-group', {
+        'artist': id,
+        'type': 'album',
+        'fmt': 'json',
+        'limit': '$limit',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final groups = data['release-groups'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in groups) {
+        if (raw is! Map) continue;
+        final title = raw['title']?.toString() ?? '';
+        final rgId = raw['id']?.toString() ?? '';
+        if (title.isEmpty) continue;
+        final date = raw['first-release-date']?.toString() ?? '';
+        final year = date.length >= 4 ? date.substring(0, 4) : date;
+        final secondary = raw['secondary-types'] as List<dynamic>? ?? const [];
+        // Skip live / compilation noise when primary is Album + secondary Live.
+        final skip = secondary.any((t) {
+          final s = t.toString().toLowerCase();
+          return s.contains('live') || s.contains('compilation');
+        });
+        if (skip) continue;
+        out.add({
+          'title': title,
+          'year': year,
+          'musicbrainz_release_group_id': rgId,
+          'source': 'musicbrainz',
+        });
+      }
+      out.sort((a, b) {
+        final ya = int.tryParse(a['year'] ?? '') ?? 0;
+        final yb = int.tryParse(b['year'] ?? '') ?? 0;
+        return yb.compareTo(ya);
+      });
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('MusicBrainz release-groups: $e');
+      return [];
+    }
+  }
 }

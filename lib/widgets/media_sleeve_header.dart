@@ -88,8 +88,8 @@ class _MediaSleeveHeaderState extends State<MediaSleeveHeader>
                       animation: Listenable.merge([_slideAnim, _spin]),
                       builder: (context, _) {
                         final t = _slideAnim.value;
-                        // Sortie modérée (pas collé au bord droit de l’écran).
-                        final dx = coverSize * (0.28 + 0.22 * t);
+                        // Sortie un peu plus pour voir le label central.
+                        final dx = coverSize * (0.34 + 0.24 * t);
                         return Positioned(
                           left: dx,
                           top: (coverSize - discSize) / 2,

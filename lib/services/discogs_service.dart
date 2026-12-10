@@ -76,6 +76,7 @@ class DiscogsService {
     int? page,
     String? style,
     String? sort,
+    bool shuffle = true,
   }) async {
     if (!isConfigured) return [];
     try {
@@ -103,7 +104,7 @@ class DiscogsService {
         final mapped = _mapSearchResult(raw as Map<String, dynamic>);
         if (mapped != null) out.add(mapped);
       }
-      out.shuffle();
+      if (shuffle) out.shuffle();
       return out;
     } catch (e) {
       if (kDebugMode) debugPrint('Discogs discover: $e');
@@ -241,6 +242,7 @@ class DiscogsService {
 
     final barcodes = r['barcode'] as List<dynamic>? ?? const [];
     final barcode = barcodes.isNotEmpty ? barcodes.first.toString() : '';
+    final masterId = r['master_id']?.toString() ?? '';
 
     return {
       'title': title,
@@ -248,6 +250,7 @@ class DiscogsService {
       'year': year,
       'image_url': imageUrl,
       'discogs_release_id': '$id',
+      if (masterId.isNotEmpty) 'discogs_master_id': masterId,
       'format': detected.dbValue,
       if (label.isNotEmpty) 'label': label,
       if (catnos.isNotEmpty) 'catalog_number': catnos,
@@ -367,6 +370,169 @@ class DiscogsService {
 
   static String releaseUrl(int releaseId) =>
       'https://www.discogs.com/release/$releaseId';
+
+  /// Recherche artiste Discogs.
+  static Future<List<Map<String, String>>> searchArtists(
+    String query, {
+    int limit = 8,
+  }) async {
+    if (!isConfigured) return [];
+    final q = query.trim();
+    if (q.length < 2) return [];
+    try {
+      final url = Uri.https('api.discogs.com', '/database/search', {
+        'q': q,
+        'type': 'artist',
+        'per_page': '${limit.clamp(1, 25)}',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = data['results'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in results) {
+        if (raw is! Map) continue;
+        final id = raw['id']?.toString();
+        final title = raw['title']?.toString() ?? '';
+        if (id == null || title.isEmpty) continue;
+        out.add({
+          'discogs_artist_id': id,
+          'name': cleanDiscogsArtistName(title),
+          'image_url': (raw['cover_image'] ?? raw['thumb'])?.toString() ?? '',
+          'source': 'discogs',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs artists: $e');
+      return [];
+    }
+  }
+
+  /// Releases / masters d’un artiste Discogs.
+  static Future<List<Map<String, String>>> fetchArtistReleases(
+    String artistId, {
+    int limit = 50,
+  }) async {
+    if (!isConfigured) return [];
+    final id = artistId.trim();
+    if (id.isEmpty) return [];
+    try {
+      final url = Uri.https('api.discogs.com', '/artists/$id/releases', {
+        'sort': 'year',
+        'sort_order': 'desc',
+        'per_page': '${limit.clamp(1, 100)}',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final releases = data['releases'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      final seenTitles = <String>{};
+      for (final raw in releases) {
+        if (raw is! Map) continue;
+        final title = raw['title']?.toString() ?? '';
+        if (title.isEmpty) continue;
+        final role = raw['role']?.toString().toLowerCase() ?? '';
+        if (role.isNotEmpty &&
+            role != 'main' &&
+            !role.contains('main')) {
+          // Garde Main ; ignore Appearance trop bruités.
+          if (role == 'appearance' || role == 'unofficial') continue;
+        }
+        final key = title.toLowerCase();
+        if (seenTitles.contains(key)) continue;
+        seenTitles.add(key);
+        final type = raw['type']?.toString() ?? 'release';
+        final rid = raw['id']?.toString() ?? '';
+        out.add({
+          'title': title,
+          'year': raw['year']?.toString() ?? '',
+          'image_url': raw['thumb']?.toString() ?? '',
+          if (type == 'master') 'discogs_master_id': rid,
+          if (type != 'master') 'discogs_release_id': rid,
+          'artist': '',
+          'source': 'discogs',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs artist releases: $e');
+      return [];
+    }
+  }
+
+  /// Versions d’un master Discogs (pressages).
+  static Future<List<Map<String, String>>> fetchMasterVersions(
+    String masterId, {
+    int limit = 40,
+  }) async {
+    if (!isConfigured) return [];
+    final id = masterId.trim();
+    if (id.isEmpty) return [];
+    try {
+      final url = Uri.https(
+        'api.discogs.com',
+        '/masters/$id/versions',
+        {'per_page': '${limit.clamp(1, 100)}'},
+      );
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final versions = data['versions'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in versions) {
+        if (raw is! Map) continue;
+        final title = raw['title']?.toString() ?? '';
+        final rid = raw['id']?.toString() ?? '';
+        if (rid.isEmpty) continue;
+        final formats = raw['format']?.toString() ?? '';
+        final fmt = mediaFormatFromLabels([formats]);
+        out.add({
+          'title': title,
+          'year': raw['released']?.toString() ?? '',
+          'country': raw['country']?.toString() ?? '',
+          'label': raw['label']?.toString() ?? '',
+          'catalog_number': raw['catno']?.toString() ?? '',
+          'pressing_format': formats,
+          'format': fmt.dbValue,
+          'image_url': raw['thumb']?.toString() ?? '',
+          'discogs_release_id': rid,
+          'discogs_master_id': id,
+          'source': 'discogs',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs master versions: $e');
+      return [];
+    }
+  }
+
+  /// Groupe les hits recherche par master / artiste+titre.
+  static List<MediaAlbumGroup> groupSearchHits(List<Map<String, String>> rows) {
+    final buckets = <String, List<Map<String, String>>>{};
+    for (final r in rows) {
+      final master = r['discogs_master_id'] ?? '';
+      final artist = (r['artist'] ?? '').toLowerCase().trim();
+      final title = (r['title'] ?? '').toLowerCase().trim();
+      final key = master.isNotEmpty ? 'm:$master' : 't:$artist|$title';
+      buckets.putIfAbsent(key, () => []).add(r);
+    }
+    final groups = <MediaAlbumGroup>[];
+    for (final e in buckets.entries) {
+      final variants = e.value;
+      variants.sort((a, b) {
+        final ya = int.tryParse(a['year'] ?? '') ?? 0;
+        final yb = int.tryParse(b['year'] ?? '') ?? 0;
+        return yb.compareTo(ya);
+      });
+      final head = Map<String, String>.from(variants.first);
+      groups.add(MediaAlbumGroup(representative: head, variants: variants));
+    }
+    return groups;
+  }
+
 
   /// ID exact puis recherche artiste + titre (plusieurs éditions).
   static Future<DiscogsMarketStats?> fetchMarketStatsWithFallback({
@@ -489,4 +655,17 @@ class DiscogsMarketStats {
 
   String format(double? v) =>
       v == null ? '—' : '${v.toStringAsFixed(2)} $currency';
+}
+
+/// Album distinct (master) + ses pressages / variants recherche.
+class MediaAlbumGroup {
+  final Map<String, String> representative;
+  final List<Map<String, String>> variants;
+
+  const MediaAlbumGroup({
+    required this.representative,
+    required this.variants,
+  });
+
+  int get pressingCount => variants.length;
 }

@@ -6,6 +6,7 @@ import '../models/media_format_ui.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/collection_grid_layout.dart';
 import '../widgets/app_app_bar.dart';
+import '../widgets/bgg_network_image.dart';
 import '../widgets/catalog/catalog_item_tile.dart';
 import '../widgets/ui/empty_state.dart';
 import '../widgets/ui/loading_placeholder.dart';
@@ -32,24 +33,15 @@ class MediaCatalogGridScreen extends StatefulWidget {
 
 class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
   static final _accent = Colors.teal.shade700;
-  static const _styles = <String>[
-    'Rock',
-    'Hip Hop',
-    'Electronic',
-    'Jazz',
-    'Pop',
-    'Soul',
-    'Punk',
-    'Techno',
-  ];
 
   late final TextEditingController _searchController;
   late MediaFormat _format = widget.format;
-  String? _style;
-  int _page = 1;
+  Map<String, List<Map<String, String>>> _rails = {};
   List<Map<String, String>> _rows = [];
   bool _loading = true;
   String? _error;
+
+  bool get _isDiscover => widget.source == MediaCatalogSource.discover;
 
   bool get _searchAwaiting =>
       widget.source == MediaCatalogSource.search &&
@@ -62,7 +54,7 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     if (_searchAwaiting) {
       _loading = false;
     } else {
-      _load(resetPage: true);
+      _load();
     }
   }
 
@@ -72,29 +64,30 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool resetPage = false}) async {
-    if (resetPage) _page = 1;
+  Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final rows = switch (widget.source) {
-        MediaCatalogSource.discover => await MediaCatalogService.discover(
-            format: _format,
-            page: _page,
-            style: _style,
-          ),
-        MediaCatalogSource.search => await MediaCatalogService.searchReleases(
-            _searchController.text.trim(),
-            format: _format,
-          ),
-      };
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
+      if (_isDiscover) {
+        final rails = await MediaCatalogService.discoverRails(format: _format);
+        if (!mounted) return;
+        setState(() {
+          _rails = rails;
+          _loading = false;
+        });
+      } else {
+        final rows = await MediaCatalogService.searchReleases(
+          _searchController.text.trim(),
+          format: _format,
+        );
+        if (!mounted) return;
+        setState(() {
+          _rows = rows;
+          _loading = false;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -102,11 +95,6 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
         _loading = false;
       });
     }
-  }
-
-  void _refreshDiscover() {
-    setState(() => _page = (_page % 12) + 1);
-    _load();
   }
 
   void _openHit(Map<String, String> hit) {
@@ -125,25 +113,21 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDiscover = widget.source == MediaCatalogSource.discover;
-
     return Scaffold(
       appBar: AppAppBar(
         title: widget.title,
         showBackButton: true,
         actions: [
           IconButton(
-            tooltip: isDiscover ? 'Autre sélection' : 'Actualiser',
-            onPressed: _loading
-                ? null
-                : (isDiscover ? _refreshDiscover : () => _load()),
+            tooltip: _isDiscover ? 'Autre sélection' : 'Actualiser',
+            onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       body: Column(
         children: [
-          if (isDiscover) ...[
+          if (_isDiscover)
             SizedBox(
               height: 44,
               child: ListView(
@@ -154,61 +138,27 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: FilterChip(
-                        label: Text(f.label, style: const TextStyle(fontSize: 12)),
+                        label:
+                            Text(f.label, style: const TextStyle(fontSize: 12)),
                         selected: _format == f,
                         showCheckmark: false,
                         avatar: Icon(f.icon, size: 16, color: f.color),
                         onSelected: (_) {
                           if (_format == f) return;
                           setState(() => _format = f);
-                          _load(resetPage: true);
+                          _load();
                         },
                       ),
                     ),
                 ],
               ),
             ),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: const Text('Tous styles', style: TextStyle(fontSize: 12)),
-                      selected: _style == null,
-                      showCheckmark: false,
-                      onSelected: (_) {
-                        if (_style == null) return;
-                        setState(() => _style = null);
-                        _load(resetPage: true);
-                      },
-                    ),
-                  ),
-                  for (final s in _styles)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(s, style: const TextStyle(fontSize: 12)),
-                        selected: _style == s,
-                        showCheckmark: false,
-                        onSelected: (_) {
-                          setState(() => _style = s);
-                          _load(resetPage: true);
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          if (_isDiscover)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
                 MediaCatalogService.discogsEnabled
-                    ? 'Sélection Discogs · page $_page · ${_format.label}'
-                        '${_style != null ? ' · $_style' : ''}'
+                    ? 'Rails Discogs · ${_format.label} · concerts plus tard'
                     : 'Configure DISCOGS_TOKEN pour la découverte.',
                 style: TextStyle(
                   fontSize: 11,
@@ -216,8 +166,7 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
                 ),
               ),
             ),
-          ],
-          if (widget.source == MediaCatalogSource.search)
+          if (!_isDiscover)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
               child: TextField(
@@ -250,46 +199,193 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
                             title: 'Rechercher',
                             message: 'Tape au moins 2 lettres.',
                           )
-                        : _rows.isEmpty
-                            ? EmptyState(
-                                icon: Icons.album_outlined,
-                                title: 'Rien à afficher',
-                                message: !MediaCatalogService.discogsEnabled
-                                    ? 'Configure DISCOGS_TOKEN pour la découverte.'
-                                    : 'Aucun résultat — change de style ou rafraîchis.',
+                        : _isDiscover
+                            ? _DiscoverRailsBody(
+                                rails: _rails,
+                                accent: _accent,
+                                onTap: _openHit,
                               )
-                            : GridView.builder(
-                                padding: const EdgeInsets.all(12),
-                                gridDelegate:
-                                    CollectionGridLayout.gridDelegate(
-                                  context,
-                                  mobileColumns: 2,
-                                  childAspectRatio: 0.78,
-                                ),
-                                itemCount: _rows.length,
-                                itemBuilder: (context, i) {
-                                  final hit = _rows[i];
-                                  final artist = hit['artist'] ?? '';
-                                  final year = hit['year'] ?? '';
-                                  return CatalogItemTile(
-                                    name: hit['title'] ?? '',
-                                    imageUrl: hit['image_url'],
-                                    subtitle: [
-                                      if (artist.isNotEmpty) artist,
-                                      if (year.isNotEmpty) year,
-                                    ].join(' · '),
-                                    accent: _accent,
-                                    owned: false,
-                                    aspectRatio: 1,
-                                    placeholderIcon: Icons.album_outlined,
-                                    onTap: () => _openHit(hit),
-                                    onQuickAdd: () => _openHit(hit),
-                                  );
-                                },
-                              ),
+                            : _rows.isEmpty
+                                ? EmptyState(
+                                    icon: Icons.album_outlined,
+                                    title: 'Rien à afficher',
+                                    message:
+                                        !MediaCatalogService.discogsEnabled
+                                            ? 'Configure DISCOGS_TOKEN.'
+                                            : 'Aucun résultat.',
+                                  )
+                                : GridView.builder(
+                                    padding: const EdgeInsets.all(12),
+                                    gridDelegate:
+                                        CollectionGridLayout.gridDelegate(
+                                      context,
+                                      mobileColumns: 2,
+                                      childAspectRatio: 0.78,
+                                    ),
+                                    itemCount: _rows.length,
+                                    itemBuilder: (context, i) {
+                                      final hit = _rows[i];
+                                      final artist = hit['artist'] ?? '';
+                                      final year = hit['year'] ?? '';
+                                      return CatalogItemTile(
+                                        name: hit['title'] ?? '',
+                                        imageUrl: hit['image_url'],
+                                        subtitle: [
+                                          if (artist.isNotEmpty) artist,
+                                          if (year.isNotEmpty) year,
+                                        ].join(' · '),
+                                        accent: _accent,
+                                        owned: false,
+                                        aspectRatio: 1,
+                                        placeholderIcon: Icons.album_outlined,
+                                        onTap: () => _openHit(hit),
+                                        onQuickAdd: () => _openHit(hit),
+                                      );
+                                    },
+                                  ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DiscoverRailsBody extends StatelessWidget {
+  final Map<String, List<Map<String, String>>> rails;
+  final Color accent;
+  final ValueChanged<Map<String, String>> onTap;
+
+  const _DiscoverRailsBody({
+    required this.rails,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!MediaCatalogService.discogsEnabled) {
+      return const EmptyState(
+        icon: Icons.album_outlined,
+        title: 'Découvrir',
+        message: 'Configure DISCOGS_TOKEN pour les rails.',
+      );
+    }
+    final entries = rails.entries.where((e) => e.value.isNotEmpty).toList();
+    if (entries.isEmpty) {
+      return const EmptyState(
+        icon: Icons.album_outlined,
+        title: 'Rien à afficher',
+        message: 'Rafraîchis ou change de format.',
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 24),
+      itemCount: entries.length,
+      itemBuilder: (context, i) {
+        final e = entries[i];
+        return _RailSection(
+          title: e.key,
+          items: e.value,
+          accent: accent,
+          onTap: onTap,
+        );
+      },
+    );
+  }
+}
+
+class _RailSection extends StatelessWidget {
+  final String title;
+  final List<Map<String, String>> items;
+  final Color accent;
+  final ValueChanged<Map<String, String>> onTap;
+
+  const _RailSection({
+    required this.title,
+    required this.items,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ),
+        SizedBox(
+          height: 168,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final hit = items[i];
+              final img = hit['image_url'] ?? '';
+              final artist = hit['artist'] ?? '';
+              return SizedBox(
+                width: 112,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onTap(hit),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: img.isNotEmpty
+                              ? BggNetworkImage(url: img)
+                              : ColoredBox(
+                                  color: accent.withValues(alpha: 0.12),
+                                  child: Icon(
+                                    Icons.album_outlined,
+                                    color: accent,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        hit['title'] ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (artist.isNotEmpty)
+                        Text(
+                          artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

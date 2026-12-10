@@ -2,20 +2,25 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../models/category_metadata.dart';
-import '../models/media_format_ui.dart';
+import '../models/collection_category.dart';
+import '../models/collection_item.dart';
+import '../services/inventory_service.dart';
+import '../services/media_catalog_service.dart';
 import '../utils/app_haptics.dart';
+import '../utils/media_catalog_clean.dart';
+import 'bgg_network_image.dart';
+import 'catalog/catalog_item_tile.dart';
 
-/// Corps du hub musique : disque central + actions compactes.
+/// Hub musique : disque central + actions disque + rails collection / spotlight.
 class MediaHubBody extends StatefulWidget {
   final Color accent;
   final VoidCallback onCollection;
   final VoidCallback onWishlist;
   final VoidCallback onDiscover;
   final VoidCallback onSearch;
-  final ValueChanged<MediaFormat> onFormat;
   final VoidCallback onImport;
-  final VoidCallback onHistory;
+  final void Function(CollectionItem item) onOpenOwned;
+  final void Function(Map<String, String> hit) onOpenSpotlight;
 
   const MediaHubBody({
     super.key,
@@ -24,9 +29,9 @@ class MediaHubBody extends StatefulWidget {
     required this.onWishlist,
     required this.onDiscover,
     required this.onSearch,
-    required this.onFormat,
     required this.onImport,
-    required this.onHistory,
+    required this.onOpenOwned,
+    required this.onOpenSpotlight,
   });
 
   @override
@@ -36,6 +41,9 @@ class MediaHubBody extends StatefulWidget {
 class _MediaHubBodyState extends State<MediaHubBody>
     with SingleTickerProviderStateMixin {
   late final AnimationController _spin;
+  List<CollectionItem> _owned = [];
+  List<Map<String, String>> _spotlight = [];
+  bool _loadingRails = true;
 
   @override
   void initState() {
@@ -44,6 +52,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
       vsync: this,
       duration: const Duration(seconds: 18),
     )..repeat();
+    _loadRails();
   }
 
   @override
@@ -52,120 +61,263 @@ class _MediaHubBodyState extends State<MediaHubBody>
     super.dispose();
   }
 
+  Future<void> _loadRails() async {
+    setState(() => _loadingRails = true);
+    try {
+      final rows = await InventoryService().fetchRows(
+        category: CollectionCategory.media.dbValue,
+      );
+      final owned = rows
+          .map(CollectionItem.fromJson)
+          .where((i) => !i.isWishlist && !i.isSold)
+          .toList();
+      owned.shuffle();
+      List<Map<String, String>> spotlight = [];
+      if (MediaCatalogService.discogsEnabled) {
+        spotlight = await MediaCatalogService.discover(limit: 12);
+      }
+      if (!mounted) return;
+      setState(() {
+        _owned = owned.take(16).toList();
+        _spotlight = spotlight;
+        _loadingRails = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingRails = false);
+    }
+  }
+
+  String? get _coverSample {
+    for (final i in _owned) {
+      final u = i.imageUrl?.trim();
+      if (u != null && u.isNotEmpty) return u;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final actions = <_HubActionData>[
-      _HubActionData(
-        Icons.favorite_rounded,
-        'Wishlist',
-        Colors.pink.shade400,
-        widget.onWishlist,
+    final sample = _coverSample;
+
+    final actions = [
+      _DiscAction(
+        label: 'Wishlist',
+        color: Colors.pink.shade400,
+        icon: Icons.favorite_rounded,
+        coverUrl: sample,
+        onTap: widget.onWishlist,
       ),
-      _HubActionData(
-        Icons.local_fire_department_rounded,
-        'Découvrir',
-        Colors.red.shade600,
-        widget.onDiscover,
+      _DiscAction(
+        label: 'Découvrir',
+        color: Colors.red.shade600,
+        icon: Icons.local_fire_department_rounded,
+        coverUrl: _spotlight.isNotEmpty ? _spotlight.first['image_url'] : sample,
+        onTap: widget.onDiscover,
       ),
-      _HubActionData(
-        Icons.qr_code_scanner_rounded,
-        'Chercher / scan',
-        widget.accent,
-        widget.onSearch,
+      _DiscAction(
+        label: 'Chercher',
+        color: widget.accent,
+        icon: Icons.qr_code_scanner_rounded,
+        coverUrl: sample,
+        onTap: widget.onSearch,
       ),
-      for (final f in MediaFormat.values)
-        _HubActionData(f.icon, f.label, f.color, () => widget.onFormat(f)),
-      _HubActionData(
-        Icons.download_rounded,
-        'Import Discogs',
-        Colors.blueGrey.shade600,
-        widget.onImport,
-      ),
-      _HubActionData(
-        Icons.restore_rounded,
-        'Modifs',
-        Colors.blueGrey.shade700,
-        widget.onHistory,
+      _DiscAction(
+        label: 'Import',
+        color: Colors.blueGrey.shade600,
+        icon: Icons.download_rounded,
+        coverUrl: sample,
+        onTap: widget.onImport,
       ),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-      children: [
-        Text(
-          'Parcours Discogs, retrouve tes presses, ajoute en un tap.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.35,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: _VinylHero(
-            accent: widget.accent,
-            spin: _spin,
-            size: narrow ? 168.0 : 188.0,
-            onTap: () {
-              AppHaptics.selection();
-              widget.onCollection();
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        Center(
-          child: Text(
-            'Ma collection',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              color: widget.accent,
+    return RefreshIndicator(
+      onRefresh: _loadRails,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          Center(
+            child: _VinylHero(
+              accent: widget.accent,
+              spin: _spin,
+              size: narrow ? 176.0 : 200.0,
+              centerImageUrl: sample,
+              onTap: () {
+                AppHaptics.selection();
+                widget.onCollection();
+              },
             ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Center(
-          child: Text(
-            'Touche le disque pour ouvrir la grille',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            for (final a in actions)
-              _CompactActionChip(
-                icon: a.icon,
-                label: a.label,
-                color: a.color,
-                onTap: a.onTap,
+          const SizedBox(height: 10),
+          Center(
+            child: Text(
+              'Ma collection',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                color: widget.accent,
               ),
-          ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final a in actions)
+                _SpinningActionDisc(
+                  spin: _spin,
+                  label: a.label,
+                  color: a.color,
+                  icon: a.icon,
+                  coverUrl: a.coverUrl,
+                  onTap: () {
+                    AppHaptics.selection();
+                    a.onTap();
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          _SectionTitle(
+            title: 'Dans ta collection',
+            onSeeAll: widget.onCollection,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 148,
+            child: _loadingRails && _owned.isEmpty
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                : _owned.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Aucun album encore — cherche ou scanne.',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _owned.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (context, i) {
+                          final item = _owned[i];
+                          final artist = cleanDiscogsArtistName(
+                            item.metadata?['artist']?.toString() ?? '',
+                          );
+                          return SizedBox(
+                            width: 112,
+                            child: CatalogItemTile(
+                              name: item.title,
+                              imageUrl: item.imageUrl,
+                              subtitle: artist.isEmpty ? null : artist,
+                              accent: widget.accent,
+                              owned: true,
+                              minimalStyle: true,
+                              placeholderIcon: Icons.album_outlined,
+                              onTap: () => widget.onOpenOwned(item),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(
+            title: 'Coup de projecteur',
+            onSeeAll: widget.onDiscover,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 148,
+            child: _loadingRails && _spotlight.isEmpty
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                : _spotlight.isEmpty
+                    ? Center(
+                        child: Text(
+                          MediaCatalogService.discogsEnabled
+                              ? 'Rien à afficher pour l’instant.'
+                              : 'Configure Discogs pour le projecteur.',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _spotlight.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (context, i) {
+                          final hit = _spotlight[i];
+                          return SizedBox(
+                            width: 112,
+                            child: CatalogItemTile(
+                              name: hit['title'] ?? '',
+                              imageUrl: hit['image_url'],
+                              subtitle: hit['artist'],
+                              accent: Colors.red.shade600,
+                              minimalStyle: true,
+                              placeholderIcon: Icons.album_outlined,
+                              onTap: () => widget.onOpenSpotlight(hit),
+                              onQuickAdd: () => widget.onOpenSpotlight(hit),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DiscAction {
+  final String label;
+  final Color color;
+  final IconData icon;
+  final String? coverUrl;
+  final VoidCallback onTap;
+
+  const _DiscAction({
+    required this.label,
+    required this.color,
+    required this.icon,
+    required this.onTap,
+    this.coverUrl,
+  });
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final VoidCallback onSeeAll;
+
+  const _SectionTitle({required this.title, required this.onSeeAll});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+        const Spacer(),
+        TextButton(
+          onPressed: onSeeAll,
+          child: const Text('Tout voir'),
         ),
       ],
     );
   }
 }
 
-class _HubActionData {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _HubActionData(this.icon, this.label, this.color, this.onTap);
-}
-
 class _VinylHero extends StatelessWidget {
   final Color accent;
   final Animation<double> spin;
   final double size;
+  final String? centerImageUrl;
   final VoidCallback onTap;
 
   const _VinylHero({
@@ -173,6 +325,7 @@ class _VinylHero extends StatelessWidget {
     required this.spin,
     required this.size,
     required this.onTap,
+    this.centerImageUrl,
   });
 
   @override
@@ -186,43 +339,114 @@ class _VinylHero extends StatelessWidget {
           height: size,
           child: AnimatedBuilder(
             animation: spin,
-            builder: (context, child) {
-              // Tour complet 0→2π : pas de saut visible au loop.
-              return Transform.rotate(
-                angle: spin.value * 2 * math.pi,
-                child: child,
-              );
-            },
+            builder: (context, child) => Transform.rotate(
+              angle: spin.value * 2 * math.pi,
+              child: child,
+            ),
             child: CustomPaint(
               painter: _VinylPainter(accent: accent),
               child: Center(
-                child: Container(
-                  width: size * 0.28,
-                  height: size * 0.28,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [
-                        accent.withValues(alpha: 0.95),
-                        accent.withValues(alpha: 0.55),
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.library_music_rounded,
-                    color: Colors.white,
-                    size: 26,
+                child: ClipOval(
+                  child: SizedBox(
+                    width: size * 0.32,
+                    height: size * 0.32,
+                    child: centerImageUrl != null
+                        ? BggNetworkImage(
+                            url: centerImageUrl!,
+                            width: size * 0.32,
+                            height: size * 0.32,
+                            fit: BoxFit.cover,
+                          )
+                        : ColoredBox(
+                            color: accent,
+                            child: const Icon(
+                              Icons.library_music_rounded,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
                   ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpinningActionDisc extends StatelessWidget {
+  final Animation<double> spin;
+  final String label;
+  final Color color;
+  final IconData icon;
+  final String? coverUrl;
+  final VoidCallback onTap;
+
+  const _SpinningActionDisc({
+    required this.spin,
+    required this.label,
+    required this.color,
+    required this.icon,
+    required this.onTap,
+    this.coverUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 64.0;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: size,
+              height: size,
+              child: AnimatedBuilder(
+                animation: spin,
+                builder: (context, child) => Transform.rotate(
+                  angle: spin.value * 2 * math.pi,
+                  child: child,
+                ),
+                child: CustomPaint(
+                  painter: _VinylPainter(accent: color),
+                  child: Center(
+                    child: ClipOval(
+                      child: SizedBox(
+                        width: size * 0.38,
+                        height: size * 0.38,
+                        child: coverUrl != null && coverUrl!.isNotEmpty
+                            ? BggNetworkImage(
+                                url: coverUrl!,
+                                width: size * 0.38,
+                                height: size * 0.38,
+                                fit: BoxFit.cover,
+                              )
+                            : ColoredBox(
+                                color: color,
+                                child: Icon(icon, color: Colors.white, size: 16),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -238,18 +462,12 @@ class _VinylPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final r = size.width / 2;
-
     final disc = Paint()
       ..shader = RadialGradient(
-        colors: const [
-          Color(0xFF2A2A2A),
-          Color(0xFF111111),
-          Color(0xFF1C1C1C),
-        ],
+        colors: const [Color(0xFF2A2A2A), Color(0xFF111111), Color(0xFF1C1C1C)],
         stops: const [0.15, 0.55, 1],
       ).createShader(Rect.fromCircle(center: c, radius: r));
     canvas.drawCircle(c, r, disc);
-
     final groove = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
@@ -257,75 +475,14 @@ class _VinylPainter extends CustomPainter {
     for (var i = 3; i < 14; i++) {
       canvas.drawCircle(c, r * (i / 16), groove);
     }
-
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = accent.withValues(alpha: 0.55);
-    canvas.drawCircle(c, r - 2, ring);
-
-    final gloss = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: 0.14),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromCircle(center: c, radius: r));
-    canvas.drawCircle(c, r, gloss);
+      ..strokeWidth = 2.5
+      ..color = accent.withValues(alpha: 0.65);
+    canvas.drawCircle(c, r - 1.5, ring);
   }
 
   @override
   bool shouldRepaint(covariant _VinylPainter oldDelegate) =>
       oldDelegate.accent != accent;
-}
-
-class _CompactActionChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _CompactActionChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      shape: StadiumBorder(
-        side: BorderSide(color: color.withValues(alpha: 0.4)),
-      ),
-      child: InkWell(
-        onTap: () {
-          AppHaptics.selection();
-          onTap();
-        },
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

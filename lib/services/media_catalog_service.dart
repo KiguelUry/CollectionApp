@@ -123,7 +123,168 @@ class MediaCatalogService {
         'musicbrainz_release_id': album['musicbrainz_release_id']!,
       if ((album['discogs_release_id'] ?? '').isNotEmpty)
         'discogs_release_id': album['discogs_release_id']!,
+      if ((album['discogs_master_id'] ?? '').isNotEmpty)
+        'discogs_master_id': album['discogs_master_id']!,
       'catalog_source': album['source'] ?? 'musicbrainz',
+    };
+  }
+
+  /// Recherche artiste : MusicBrainz d’abord, fallback Discogs.
+  static Future<List<Map<String, String>>> searchArtists(
+    String query, {
+    int limit = 8,
+  }) async {
+    final mb = await MusicbrainzService.searchArtists(query, limit: limit);
+    if (mb.isNotEmpty) return mb;
+    if (discogsEnabled) {
+      return DiscogsService.searchArtists(query, limit: limit);
+    }
+    return [];
+  }
+
+  static Future<String?> fetchArtistBio(String? musicbrainzArtistId) {
+    final id = musicbrainzArtistId?.trim() ?? '';
+    if (id.isEmpty) return Future.value(null);
+    return MusicbrainzService.fetchArtistBio(id);
+  }
+
+  /// Albums distincts d’un artiste (MB release-groups ou Discogs releases).
+  static Future<List<Map<String, String>>> fetchArtistAlbums({
+    String? musicbrainzArtistId,
+    String? discogsArtistId,
+    String? artistName,
+    int limit = 50,
+  }) async {
+    final mbId = musicbrainzArtistId?.trim() ?? '';
+    if (mbId.isNotEmpty) {
+      final groups =
+          await MusicbrainzService.fetchArtistReleaseGroups(mbId, limit: limit);
+      if (groups.isNotEmpty) {
+        final name = artistName?.trim() ?? '';
+        return [
+          for (final g in groups)
+            {
+              ...g,
+              if (name.isNotEmpty) 'artist': name,
+            },
+        ];
+      }
+    }
+
+    var dId = discogsArtistId?.trim() ?? '';
+    if (dId.isEmpty && discogsEnabled && (artistName?.trim().isNotEmpty ?? false)) {
+      final hits = await DiscogsService.searchArtists(artistName!, limit: 1);
+      dId = hits.isNotEmpty ? (hits.first['discogs_artist_id'] ?? '') : '';
+    }
+    if (dId.isNotEmpty && discogsEnabled) {
+      final releases =
+          await DiscogsService.fetchArtistReleases(dId, limit: limit);
+      final name = artistName?.trim() ?? '';
+      return [
+        for (final r in releases)
+          {
+            ...r,
+            if (name.isNotEmpty && (r['artist'] ?? '').isEmpty) 'artist': name,
+          },
+      ];
+    }
+    return [];
+  }
+
+  /// Pressages Discogs d’un master, sinon recherche artiste+titre.
+  static Future<List<Map<String, String>>> fetchPressings({
+    required String title,
+    String? artist,
+    String? discogsMasterId,
+    MediaFormat? format,
+    int limit = 40,
+  }) async {
+    final master = discogsMasterId?.trim() ?? '';
+    if (master.isNotEmpty && discogsEnabled) {
+      final versions =
+          await DiscogsService.fetchMasterVersions(master, limit: limit);
+      if (versions.isNotEmpty) {
+        final a = artist?.trim() ?? '';
+        return [
+          for (final v in versions)
+            {
+              ...v,
+              if (a.isNotEmpty && (v['artist'] ?? '').isEmpty) 'artist': a,
+              if ((v['title'] ?? '').isEmpty) 'title': title,
+            },
+        ];
+      }
+    }
+    if (!discogsEnabled) return [];
+    final q = [
+      if (artist != null && artist.trim().isNotEmpty) artist.trim(),
+      title.trim(),
+    ].join(' ');
+    if (q.length < 2) return [];
+    return DiscogsService.searchReleases(q, format: format, limit: limit);
+  }
+
+  /// Rails Découvrir (sorts Discogs distincts).
+  static Future<Map<String, List<Map<String, String>>>> discoverRails({
+    MediaFormat format = MediaFormat.vinyl,
+    int perRail = 12,
+  }) async {
+    if (!discogsEnabled) {
+      return {
+        'Récents': const [],
+        'Tendances': const [],
+        'Classiques': const [],
+        'Niche': const [],
+      };
+    }
+    final nicheStyles = const [
+      'Jazz',
+      'Techno',
+      'Punk',
+      'Soul',
+      'Hip Hop',
+      'Electronic',
+    ];
+    final nicheStyle =
+        nicheStyles[DateTime.now().millisecondsSinceEpoch % nicheStyles.length];
+
+    final results = await Future.wait([
+      DiscogsService.discoverPopular(
+        format: format,
+        limit: perRail,
+        sort: 'hot',
+        page: 1,
+        shuffle: false,
+      ),
+      DiscogsService.discoverPopular(
+        format: format,
+        limit: perRail,
+        sort: 'want',
+        page: 1,
+        shuffle: false,
+      ),
+      DiscogsService.discoverPopular(
+        format: format,
+        limit: perRail,
+        sort: 'have',
+        page: 2,
+        shuffle: false,
+      ),
+      DiscogsService.discoverPopular(
+        format: format,
+        limit: perRail,
+        sort: 'want',
+        style: nicheStyle,
+        page: 1,
+        shuffle: false,
+      ),
+    ]);
+
+    return {
+      'Récents': results[0],
+      'Tendances': results[1],
+      'Classiques': results[2],
+      'Niche · $nicheStyle': results[3],
     };
   }
 }
