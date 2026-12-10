@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/discogs_service.dart';
 
@@ -69,6 +70,18 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
     }
   }
 
+  Future<void> _openDiscogs() async {
+    final id = _stats?.resolvedReleaseId ??
+        int.tryParse(widget.releaseId ?? '');
+    if (id == null) return;
+    final uri = Uri.parse(
+      (_stats?.hasPrices ?? false)
+          ? DiscogsService.marketplaceUrl(id)
+          : DiscogsService.releaseUrl(id),
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!DiscogsService.isConfigured) return const SizedBox.shrink();
@@ -123,36 +136,46 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
         ),
       );
     }
-    if (_stats == null) {
-      return Text(
-        'Pas de données marché pour ce pressage — Discogs n’a pas encore '
-        'd’annonces, ou le release ID manque. Réessaie après un scan EAN '
-        '(pochette Discogs / Cover Art Archive).',
-        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-      );
-    }
+
+    final id = _stats?.resolvedReleaseId ??
+        int.tryParse(widget.releaseId ?? '');
+    final hasPrices = _stats?.hasPrices ?? false;
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            _priceCell('Min', _stats!.format(_stats!.lowest), accent),
-            _priceCell('Médian', _stats!.format(_stats!.median), accent),
-            _priceCell('Max', _stats!.format(_stats!.highest), accent),
+        if (hasPrices) ...[
+          Row(
+            children: [
+              _priceCell('Min', _stats!.format(_stats!.lowest), accent),
+              _priceCell('Médian', _stats!.format(_stats!.median), accent),
+              _priceCell('Max', _stats!.format(_stats!.highest), accent),
+            ],
+          ),
+          if (_stats!.fromFallbackSearch) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Estimation via une édition proche (artiste / titre).',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
           ],
-        ),
-        if (_stats!.fromFallbackSearch) ...[
-          const SizedBox(height: 8),
+        ] else
           Text(
-            'Estimation via une édition proche (artiste / titre).',
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            'Pas d’annonces Discogs pour ce pressage (souvent le cas hors '
+            'pressages très échangés). Tu peux ouvrir le marketplace Discogs '
+            'pour voir les ventes en cours — MusicBrainz / CAA n’ont pas de prix.',
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+          ),
+        if (id != null) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _openDiscogs,
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: Text(
+              hasPrices ? 'Voir les annonces Discogs' : 'Ouvrir sur Discogs',
+            ),
           ),
         ],
-        const SizedBox(height: 6),
-        Text(
-          'Argus Discogs',
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-        ),
       ],
     );
   }

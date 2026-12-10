@@ -362,7 +362,13 @@ class DiscogsService {
     }
   }
 
-  /// ID exact puis recherche artiste + titre si besoin.
+  static String marketplaceUrl(int releaseId) =>
+      'https://www.discogs.com/sell/list?release_id=$releaseId';
+
+  static String releaseUrl(int releaseId) =>
+      'https://www.discogs.com/release/$releaseId';
+
+  /// ID exact puis recherche artiste + titre (plusieurs éditions).
   static Future<DiscogsMarketStats?> fetchMarketStatsWithFallback({
     int? releaseId,
     String? artist,
@@ -371,7 +377,9 @@ class DiscogsService {
   }) async {
     if (releaseId != null) {
       final direct = await fetchMarketStats(releaseId);
-      if (direct != null) return direct;
+      if (direct != null) {
+        return direct.copyWith(resolvedReleaseId: releaseId);
+      }
     }
 
     final cleanArtist = cleanDiscogsArtistName(artist ?? '');
@@ -379,21 +387,38 @@ class DiscogsService {
       if (cleanArtist.isNotEmpty) cleanArtist,
       if (title != null && title.trim().isNotEmpty) title.trim(),
     ];
-    if (parts.isEmpty) return null;
-
-    // Sans filtre format : CD et vinyle partagent souvent le même titre.
-    final results = await searchReleases(
-      parts.join(' '),
-      format: format,
-      limit: 8,
-    );
-    for (final hit in results) {
-      final id = int.tryParse(hit['discogs_release_id'] ?? '');
-      if (id == null) continue;
-      final stats = await fetchMarketStats(id);
-      if (stats != null) {
-        return stats.copyWith(fromFallbackSearch: true);
+    if (parts.isEmpty) {
+      if (releaseId != null) {
+        return DiscogsMarketStats.empty(resolvedReleaseId: releaseId);
       }
+      return null;
+    }
+
+    // 1) même format si fourni, 2) tous formats.
+    final queries = <MediaFormat?>[
+      if (format != null) format,
+      null,
+    ];
+    for (final fmt in queries) {
+      final results = await searchReleases(
+        parts.join(' '),
+        format: fmt,
+        limit: 10,
+      );
+      for (final hit in results) {
+        final id = int.tryParse(hit['discogs_release_id'] ?? '');
+        if (id == null) continue;
+        final stats = await fetchMarketStats(id);
+        if (stats != null) {
+          return stats.copyWith(
+            fromFallbackSearch: true,
+            resolvedReleaseId: id,
+          );
+        }
+      }
+    }
+    if (releaseId != null) {
+      return DiscogsMarketStats.empty(resolvedReleaseId: releaseId);
     }
     return null;
   }
@@ -430,6 +455,7 @@ class DiscogsMarketStats {
   final double? highest;
   final String currency;
   final bool fromFallbackSearch;
+  final int? resolvedReleaseId;
 
   const DiscogsMarketStats({
     this.lowest,
@@ -437,15 +463,27 @@ class DiscogsMarketStats {
     this.highest,
     this.currency = 'EUR',
     this.fromFallbackSearch = false,
+    this.resolvedReleaseId,
   });
 
-  DiscogsMarketStats copyWith({bool? fromFallbackSearch}) {
+  factory DiscogsMarketStats.empty({int? resolvedReleaseId}) {
+    return DiscogsMarketStats(resolvedReleaseId: resolvedReleaseId);
+  }
+
+  bool get hasPrices =>
+      lowest != null || median != null || highest != null;
+
+  DiscogsMarketStats copyWith({
+    bool? fromFallbackSearch,
+    int? resolvedReleaseId,
+  }) {
     return DiscogsMarketStats(
       lowest: lowest,
       median: median,
       highest: highest,
       currency: currency,
       fromFallbackSearch: fromFallbackSearch ?? this.fromFallbackSearch,
+      resolvedReleaseId: resolvedReleaseId ?? this.resolvedReleaseId,
     );
   }
 

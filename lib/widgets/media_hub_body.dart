@@ -6,7 +6,7 @@ import '../models/category_metadata.dart';
 import '../models/media_format_ui.dart';
 import '../utils/app_haptics.dart';
 
-/// Corps du hub musique : disque central + actions (une entrée chacune).
+/// Corps du hub musique : disque central + actions compactes.
 class MediaHubBody extends StatefulWidget {
   final Color accent;
   final VoidCallback onCollection;
@@ -56,31 +56,66 @@ class _MediaHubBodyState extends State<MediaHubBody>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final actions = <_HubActionData>[
+      _HubActionData(
+        Icons.favorite_rounded,
+        'Wishlist',
+        Colors.pink.shade400,
+        widget.onWishlist,
+      ),
+      _HubActionData(
+        Icons.local_fire_department_rounded,
+        'Découvrir',
+        Colors.red.shade600,
+        widget.onDiscover,
+      ),
+      _HubActionData(
+        Icons.qr_code_scanner_rounded,
+        'Chercher / scan',
+        widget.accent,
+        widget.onSearch,
+      ),
+      for (final f in MediaFormat.values)
+        _HubActionData(f.icon, f.label, f.color, () => widget.onFormat(f)),
+      _HubActionData(
+        Icons.download_rounded,
+        'Import Discogs',
+        Colors.blueGrey.shade600,
+        widget.onImport,
+      ),
+      _HubActionData(
+        Icons.restore_rounded,
+        'Modifs',
+        Colors.blueGrey.shade700,
+        widget.onHistory,
+      ),
+    ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
         Text(
           'Parcours Discogs, retrouve tes presses, ajoute en un tap.',
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
             height: 1.35,
             color: scheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         Center(
           child: _VinylHero(
             accent: widget.accent,
             spin: _spin,
-            size: narrow ? 200.0 : 240.0,
+            size: narrow ? 168.0 : 188.0,
             onTap: () {
               AppHaptics.selection();
               widget.onCollection();
             },
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Center(
           child: Text(
             'Ma collection',
@@ -91,58 +126,40 @@ class _MediaHubBodyState extends State<MediaHubBody>
             ),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Center(
           child: Text(
             'Touche le disque pour ouvrir la grille',
             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ),
-        const SizedBox(height: 22),
-        _ActionGrid(
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
           children: [
-            _HubAction(
-              icon: Icons.favorite_rounded,
-              label: 'Wishlist',
-              color: Colors.pink.shade400,
-              onTap: widget.onWishlist,
-            ),
-            _HubAction(
-              icon: Icons.local_fire_department_rounded,
-              label: 'Découvrir',
-              color: Colors.red.shade600,
-              onTap: widget.onDiscover,
-            ),
-            _HubAction(
-              icon: Icons.qr_code_scanner_rounded,
-              label: 'Chercher / scan',
-              color: widget.accent,
-              onTap: widget.onSearch,
-            ),
-            for (final f in MediaFormat.values)
-              _HubAction(
-                icon: f.icon,
-                label: f.label,
-                color: f.color,
-                onTap: () => widget.onFormat(f),
+            for (final a in actions)
+              _CompactActionChip(
+                icon: a.icon,
+                label: a.label,
+                color: a.color,
+                onTap: a.onTap,
               ),
-            _HubAction(
-              icon: Icons.download_rounded,
-              label: 'Import Discogs',
-              color: Colors.blueGrey.shade600,
-              onTap: widget.onImport,
-            ),
-            _HubAction(
-              icon: Icons.restore_rounded,
-              label: 'Modifs',
-              color: Colors.blueGrey.shade700,
-              onTap: widget.onHistory,
-            ),
           ],
         ),
       ],
     );
   }
+}
+
+class _HubActionData {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _HubActionData(this.icon, this.label, this.color, this.onTap);
 }
 
 class _VinylHero extends StatelessWidget {
@@ -170,6 +187,7 @@ class _VinylHero extends StatelessWidget {
           child: AnimatedBuilder(
             animation: spin,
             builder: (context, child) {
+              // Tour complet 0→2π : pas de saut visible au loop.
               return Transform.rotate(
                 angle: spin.value * 2 * math.pi,
                 child: child,
@@ -199,7 +217,7 @@ class _VinylHero extends StatelessWidget {
                   child: const Icon(
                     Icons.library_music_rounded,
                     color: Colors.white,
-                    size: 28,
+                    size: 26,
                   ),
                 ),
               ),
@@ -263,41 +281,13 @@ class _VinylPainter extends CustomPainter {
       oldDelegate.accent != accent;
 }
 
-class _ActionGrid extends StatelessWidget {
-  final List<_HubAction> children;
-
-  const _ActionGrid({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 720
-            ? 4
-            : constraints.maxWidth >= 420
-                ? 3
-                : 2;
-        return GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: cols,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.15,
-          children: children,
-        );
-      },
-    );
-  }
-}
-
-class _HubAction extends StatelessWidget {
+class _CompactActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
   final VoidCallback onTap;
 
-  const _HubAction({
+  const _CompactActionChip({
     required this.icon,
     required this.label,
     required this.color,
@@ -309,33 +299,27 @@ class _HubAction extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: scheme.surfaceContainerLowest,
-      elevation: 1,
-      shadowColor: color.withValues(alpha: 0.2),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: color.withValues(alpha: 0.35)),
+      shape: StadiumBorder(
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
       ),
       child: InkWell(
         onTap: () {
           AppHaptics.selection();
           onTap();
         },
-        borderRadius: BorderRadius.circular(16),
+        customBorder: const StadiumBorder(),
         child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(height: 8),
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 6),
               Text(
                 label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                  fontSize: 12.5,
                 ),
               ),
             ],

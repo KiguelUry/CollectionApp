@@ -1196,6 +1196,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         title: _item.title,
                         accent: _item.category.color,
                         heroTag: collectionCoverHeroTag(_item.id),
+                        format: MediaFormat.fromDbValue(
+                          _item.metadata?['format']?.toString(),
+                        ),
                         onCoverTap: _item.imageUrl != null
                             ? () => showCoverPreview(
                                   context,
@@ -1764,25 +1767,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           albumTitle: _item.title,
                           formatDb: _item.metadata?['format']?.toString(),
                           embedded: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DetailBentoTile(
-                        icon: Icons.label_outline,
-                        title: 'Tags',
-                        subtitle: (_item.tags.isEmpty)
-                            ? 'Aucun tag'
-                            : _item.tags.take(3).map((t) => t.label).join(' · '),
-                        accent: _item.category.color,
-                        expanded: _expandedBento == 'tags',
-                        onTap: () => setState(
-                          () => _expandedBento =
-                              _expandedBento == 'tags' ? null : 'tags',
-                        ),
-                        child: ItemTagsEditor(
-                          itemId: _item.id,
-                          initialTags: _item.tags,
-                          readOnly: ro,
                         ),
                       ),
                     ],
