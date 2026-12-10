@@ -27,12 +27,19 @@ class MediaCatalogService {
     );
   }
 
-  /// Découverte Discogs (want desc) — vide si pas de token.
+  /// Découverte Discogs (pages / tris variés) — vide si pas de token.
   static Future<List<Map<String, String>>> discover({
     MediaFormat format = MediaFormat.vinyl,
     int limit = 24,
+    int? page,
+    String? style,
   }) {
-    return DiscogsService.discoverPopular(format: format, limit: limit);
+    return DiscogsService.discoverPopular(
+      format: format,
+      limit: limit,
+      page: page,
+      style: style,
+    );
   }
 
   /// Recherche par titre, artiste, ou les deux combinés.

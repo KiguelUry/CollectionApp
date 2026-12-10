@@ -439,22 +439,25 @@ class CategoryMetadata {
         if ((m['year']?.toString() ?? '').isNotEmpty) {
           rows.add(MapEntry('Année', m['year'].toString()));
         }
-        if ((m['disc_color'] as String?)?.isNotEmpty == true) {
-          rows.add(MapEntry('Couleur du disque', m['disc_color'].toString()));
-        }
-        rows.add(MapEntry(
-          'Édition limitée',
-          m['limited_edition'] == true ? 'Oui' : 'Non',
-        ));
         rows.add(MapEntry(
           'Pressage',
           PressingType.fromDbValue(m['pressing']?.toString()).label,
         ));
+        // N’affiche « Édition limitée » que si Oui (évite le « i → Non » bizarre).
+        if (m['limited_edition'] == true) {
+          rows.add(const MapEntry('Édition limitée', 'Oui'));
+        }
+        if ((m['disc_color'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Couleur du disque', m['disc_color'].toString()));
+        }
         if ((m['barcode'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('EAN / ISBN', m['barcode'].toString()));
         }
         if ((m['catalog_number'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('N° catalogue', m['catalog_number'].toString()));
+        }
+        if ((m['label'] as String?)?.isNotEmpty == true) {
+          rows.add(MapEntry('Label', m['label'].toString()));
         }
         break;
       case CollectionCategory.lego:

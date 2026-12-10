@@ -86,6 +86,7 @@ class _IsbnScanSheet extends StatefulWidget {
 class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   final _manualController = TextEditingController();
   final _focusNode = FocusNode();
+  late final MobileScannerController _scanner;
   bool _handled = false;
   bool _rafale = true;
   bool _busy = false;
@@ -108,6 +109,19 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   @override
   void initState() {
     super.initState();
+    _scanner = MobileScannerController(
+      facing: CameraFacing.back,
+      detectionSpeed: DetectionSpeed.noDuplicates,
+      // EAN/UPC + QR (certains stickers encodent l’EAN en QR).
+      formats: const [
+        BarcodeFormat.ean13,
+        BarcodeFormat.ean8,
+        BarcodeFormat.upcA,
+        BarcodeFormat.upcE,
+        BarcodeFormat.code128,
+        BarcodeFormat.qrCode,
+      ],
+    );
     if (widget.onRafaleScan != null) {
       SharedPreferences.getInstance().then((prefs) {
         if (!mounted) return;
@@ -116,6 +130,22 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     } else {
       _rafale = false;
     }
+  }
+
+  /// Extrait un EAN/ISBN depuis un code-barres 1D ou un QR texte/URL.
+  static String? extractBarcode(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final cleaned = trimmed.replaceAll(RegExp(r'[^0-9Xx]'), '');
+    if (cleaned.length >= 8 && cleaned.length <= 14) {
+      return cleaned.toUpperCase();
+    }
+    String? best;
+    for (final m in RegExp(r'\d{8,14}').allMatches(trimmed)) {
+      final g = m.group(0)!;
+      if (best == null || g.length > best.length) best = g;
+    }
+    return best;
   }
 
   Future<void> _persistRafale(bool value) async {
@@ -135,16 +165,16 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
 
   void _submitUnitary(String raw) {
     if (_handled) return;
-    final cleaned = raw.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    if (cleaned.length < 10) return;
+    final cleaned = extractBarcode(raw);
+    if (cleaned == null) return;
     _handled = true;
     Navigator.pop(context, IsbnScanOutcome(singleIsbn: cleaned));
   }
 
   Future<void> _enqueueRafale(String raw) async {
     if (_busy) return;
-    final cleaned = raw.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    if (cleaned.length < 10) return;
+    final cleaned = extractBarcode(raw);
+    if (cleaned == null) return;
     if (_cooldownBlocks(cleaned)) return;
 
     _lastIsbn = cleaned;
@@ -199,9 +229,23 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
 
   @override
   void dispose() {
+    _scanner.dispose();
     _manualController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onBarcodeDetect(BarcodeCapture capture) {
+    for (final code in capture.barcodes) {
+      final raw = code.rawValue;
+      if (raw == null || raw.isEmpty) continue;
+      if (_rafaleEnabled) {
+        _enqueueRafale(raw);
+      } else {
+        _submitUnitary(raw);
+      }
+      break;
+    }
   }
 
   @override
@@ -235,10 +279,12 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                 widget.hint ??
                     (_rafaleEnabled
                         ? (_canScan
-                            ? 'Cadre les ISBN à la suite — la caméra reste ouverte.'
+                            ? 'Cadre les codes-barres 1D (sous le boîtier) à la suite.'
                             : 'Colle un ISBN/EAN et appuie sur Entrée pour enchaîner.')
                         : (_canScan
-                            ? 'Cadre le code-barres, ou saisis l’ISBN/EAN ci-dessous.'
+                            ? 'Cadre le code-barres 1D sous le boîtier (pas un QR décoratif). '
+                                'Sur le web, rapproche-toi et tiens le téléphone stable — '
+                                'la mise au point dépend du navigateur.'
                             : 'Saisis l’ISBN / EAN manuellement.')),
                 style: TextStyle(
                   fontSize: 13,
@@ -250,38 +296,82 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    height: 220,
-                    child: MobileScanner(
-                      onDetect: (capture) {
-                        for (final code in capture.barcodes) {
-                          final raw = code.rawValue;
-                          if (raw == null || raw.isEmpty) continue;
-                          if (_rafaleEnabled) {
-                            _enqueueRafale(raw);
-                          } else {
-                            _submitUnitary(raw);
-                          }
-                          break;
-                        }
-                      },
-                      errorBuilder: (context, error, child) {
-                        return ColoredBox(
-                          color: Colors.black12,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(
-                                kIsWeb
-                                    ? 'Caméra web indisponible — saisis l’EAN ci-dessous '
-                                        '(HTTPS + autorisation navigateur requis).'
-                                    : 'Caméra indisponible — saisis le code manuellement.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13),
+                    height: kIsWeb ? 300 : 240,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MobileScanner(
+                          controller: _scanner,
+                          fit: BoxFit.cover,
+                          onDetect: _onBarcodeDetect,
+                          overlayBuilder: (context, constraints) {
+                            final w = constraints.maxWidth;
+                            final h = constraints.maxHeight;
+                            final boxW = w * 0.82;
+                            final boxH = (h * 0.28).clamp(72.0, 120.0);
+                            return Center(
+                              child: Container(
+                                width: boxW,
+                                height: boxH,
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.tealAccent,
+                                    width: 2.5,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            );
+                          },
+                          errorBuilder: (context, error, child) {
+                            return ColoredBox(
+                              color: Colors.black12,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(
+                                    kIsWeb
+                                        ? 'Caméra web indisponible — saisis l’EAN ci-dessous '
+                                            '(HTTPS + autorisation navigateur requis).'
+                                        : 'Caméra indisponible — saisis le code manuellement.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        Positioned(
+                          right: 8,
+                          bottom: 8,
+                          child: Material(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(24),
+                            child: IconButton(
+                              tooltip: 'Lampe torche',
+                              color: Colors.white,
+                              onPressed: () async {
+                                try {
+                                  await _scanner.toggleTorch();
+                                } catch (_) {}
+                                if (mounted) setState(() {});
+                              },
+                              icon: ValueListenableBuilder(
+                                valueListenable: _scanner,
+                                builder: (context, state, _) {
+                                  final on = state.torchState == TorchState.on;
+                                  return Icon(
+                                    on
+                                        ? Icons.flash_on_rounded
+                                        : Icons.flash_off_rounded,
+                                  );
+                                },
                               ),
                             ),
                           ),
-                        );
-                      },
+                        ),
+                      ],
                     ),
                   ),
                 ),

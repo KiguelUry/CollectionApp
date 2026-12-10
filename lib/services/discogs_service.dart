@@ -69,19 +69,29 @@ class DiscogsService {
     }
   }
 
-  /// Découverte : sorties les plus « wanted » Discogs (approx. populaires).
+  /// Découverte : mix want/hot/have + page rotative (+ style optionnel).
   static Future<List<Map<String, String>>> discoverPopular({
     MediaFormat format = MediaFormat.vinyl,
     int limit = 24,
+    int? page,
+    String? style,
+    String? sort,
   }) async {
     if (!isConfigured) return [];
     try {
       final fmt = _formatParam(format);
+      final sorts = const ['want', 'hot', 'have'];
+      final resolvedSort = sort ??
+          sorts[DateTime.now().millisecondsSinceEpoch % sorts.length];
+      final resolvedPage =
+          page ?? (DateTime.now().millisecondsSinceEpoch % 10) + 1;
       final url = Uri.https('api.discogs.com', '/database/search', {
         'type': 'release',
         if (fmt != null) 'format': fmt,
-        'sort': 'want',
+        if (style != null && style.isNotEmpty) 'style': style,
+        'sort': resolvedSort,
         'sort_order': 'desc',
+        'page': '$resolvedPage',
         'per_page': '${limit.clamp(1, 50)}',
       });
       final response = await http.get(url, headers: _headers);
@@ -93,6 +103,7 @@ class DiscogsService {
         final mapped = _mapSearchResult(raw as Map<String, dynamic>);
         if (mapped != null) out.add(mapped);
       }
+      out.shuffle();
       return out;
     } catch (e) {
       if (kDebugMode) debugPrint('Discogs discover: $e');

@@ -430,7 +430,6 @@ class CollectionItemTile extends StatelessWidget {
 
   Widget _buildMediaFooter(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fmt = _mediaFormat;
     final artist = _mediaArtist;
     final extras = <String>[];
     if (showDuplicateBadge && _ownedQty > 1) extras.add('×$_ownedQty');
@@ -471,29 +470,26 @@ class CollectionItemTile extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 4,
-          runSpacing: 3,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _mediaChip(
-              icon: fmt.icon,
-              label: fmt.label,
-              color: fmt.color,
-            ),
-            for (final e in extras)
-              _mediaChip(
-                label: e,
-                color: Colors.blueGrey.shade600,
-              ),
-            if (_whereLine != null)
-              _mediaChip(
-                icon: Icons.place_outlined,
-                label: _whereLine!,
-                color: Colors.deepOrange.shade400,
-              ),
-          ],
-        ),
+        // Format déjà en badge sur la couverture — puces = extras + lieu.
+        if (extras.isNotEmpty || _whereLine != null)
+          Wrap(
+            spacing: 4,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final e in extras)
+                _mediaChip(
+                  label: e,
+                  color: Colors.blueGrey.shade600,
+                ),
+              if (_whereLine != null)
+                _mediaChip(
+                  icon: Icons.place_outlined,
+                  label: _whereLine!,
+                  color: Colors.deepOrange.shade400,
+                ),
+            ],
+          ),
         if (item.isWishlist)
           Padding(
             padding: const EdgeInsets.only(top: 2),

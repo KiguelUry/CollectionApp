@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
+import '../models/media_format_ui.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/collection_grid_layout.dart';
 import '../widgets/app_app_bar.dart';
@@ -31,7 +32,21 @@ class MediaCatalogGridScreen extends StatefulWidget {
 
 class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
   static final _accent = Colors.teal.shade700;
+  static const _styles = <String>[
+    'Rock',
+    'Hip Hop',
+    'Electronic',
+    'Jazz',
+    'Pop',
+    'Soul',
+    'Punk',
+    'Techno',
+  ];
+
   late final TextEditingController _searchController;
+  late MediaFormat _format = widget.format;
+  String? _style;
+  int _page = 1;
   List<Map<String, String>> _rows = [];
   bool _loading = true;
   String? _error;
@@ -47,7 +62,7 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     if (_searchAwaiting) {
       _loading = false;
     } else {
-      _load();
+      _load(resetPage: true);
     }
   }
 
@@ -57,18 +72,22 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool resetPage = false}) async {
+    if (resetPage) _page = 1;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final rows = switch (widget.source) {
-        MediaCatalogSource.discover =>
-          await MediaCatalogService.discover(format: widget.format),
+        MediaCatalogSource.discover => await MediaCatalogService.discover(
+            format: _format,
+            page: _page,
+            style: _style,
+          ),
         MediaCatalogSource.search => await MediaCatalogService.searchReleases(
             _searchController.text.trim(),
-            format: widget.format,
+            format: _format,
           ),
       };
       if (!mounted) return;
@@ -85,14 +104,19 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     }
   }
 
+  void _refreshDiscover() {
+    setState(() => _page = (_page % 12) + 1);
+    _load();
+  }
+
   void _openHit(Map<String, String> hit) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => HomeScreen(
           category: CollectionCategory.media,
-          screenTitle: hit['title'] ?? widget.format.label,
-          fixedMediaFormat: widget.format,
+          screenTitle: hit['title'] ?? _format.label,
+          fixedMediaFormat: _format,
           pendingCatalogHit: hit,
         ),
       ),
@@ -101,20 +125,98 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDiscover = widget.source == MediaCatalogSource.discover;
+
     return Scaffold(
       appBar: AppAppBar(
         title: widget.title,
         showBackButton: true,
         actions: [
           IconButton(
-            tooltip: 'Actualiser',
-            onPressed: _loading ? null : _load,
+            tooltip: isDiscover ? 'Autre sélection' : 'Actualiser',
+            onPressed: _loading
+                ? null
+                : (isDiscover ? _refreshDiscover : () => _load()),
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       body: Column(
         children: [
+          if (isDiscover) ...[
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                children: [
+                  for (final f in MediaFormat.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(f.label, style: const TextStyle(fontSize: 12)),
+                        selected: _format == f,
+                        showCheckmark: false,
+                        avatar: Icon(f.icon, size: 16, color: f.color),
+                        onSelected: (_) {
+                          if (_format == f) return;
+                          setState(() => _format = f);
+                          _load(resetPage: true);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: const Text('Tous styles', style: TextStyle(fontSize: 12)),
+                      selected: _style == null,
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        if (_style == null) return;
+                        setState(() => _style = null);
+                        _load(resetPage: true);
+                      },
+                    ),
+                  ),
+                  for (final s in _styles)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(s, style: const TextStyle(fontSize: 12)),
+                        selected: _style == s,
+                        showCheckmark: false,
+                        onSelected: (_) {
+                          setState(() => _style = s);
+                          _load(resetPage: true);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                MediaCatalogService.discogsEnabled
+                    ? 'Sélection Discogs · page $_page · ${_format.label}'
+                        '${_style != null ? ' · $_style' : ''}'
+                    : 'Configure DISCOGS_TOKEN pour la découverte.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
           if (widget.source == MediaCatalogSource.search)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -154,7 +256,7 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
                                 title: 'Rien à afficher',
                                 message: !MediaCatalogService.discogsEnabled
                                     ? 'Configure DISCOGS_TOKEN pour la découverte.'
-                                    : 'Aucun résultat.',
+                                    : 'Aucun résultat — change de style ou rafraîchis.',
                               )
                             : GridView.builder(
                                 padding: const EdgeInsets.all(12),

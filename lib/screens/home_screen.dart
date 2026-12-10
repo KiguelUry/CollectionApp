@@ -91,7 +91,7 @@ import 'lego_collection_screen.dart';
 import 'manual_category_hub_screen.dart';
 import 'miniature_army_lists_screen.dart';
 import 'miniature_paint_queue_screen.dart';
-import 'media_collection_screen.dart';
+import 'media_catalog_grid_screen.dart';
 import 'movie_collection_screen.dart';
 import 'movie_watch_queue_screen.dart';
 import 'sneaker_rotation_queue_screen.dart';
@@ -1754,7 +1754,12 @@ class _HomeScreenState extends State<HomeScreen>
           icon: Icons.auto_awesome,
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const MediaCollectionScreen()),
+            MaterialPageRoute(
+              builder: (_) => const MediaCatalogGridScreen(
+                source: MediaCatalogSource.discover,
+                title: 'Découvrir des albums',
+              ),
+            ),
           ),
         ),
         CategoryQuickAction(

@@ -39,6 +39,21 @@ class MediaCollectionScreen extends StatelessWidget {
     );
   }
 
+  void _openDiscover(BuildContext context, {MediaFormat? format}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaCatalogGridScreen(
+          source: MediaCatalogSource.discover,
+          title: format == null
+              ? 'Découvrir des albums'
+              : 'Découvrir · ${format.label}',
+          format: format ?? MediaFormat.vinyl,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DiscoveryHubScaffold(
@@ -65,44 +80,36 @@ class MediaCollectionScreen extends StatelessWidget {
           _openHome(context, screenTitle: 'Tous les albums'),
       featuredItem: CategoryTypeHubItem(
         label: 'Ma collection',
-        description: 'Ta collection et ta wishlist',
+        description: 'Tous tes albums · ouvre la grille',
         icon: Icons.library_music_rounded,
         color: _accent,
         onTap: () => _openHome(context, screenTitle: 'Tous les albums'),
       ),
-      items: [
-        CategoryTypeHubItem(
-          label: 'Wishlist',
-          description: 'Albums à choper',
-          icon: Icons.favorite_outline_rounded,
-          color: Colors.pink.shade400,
-          onTap: () => _openHome(
-            context,
-            openWishlist: true,
-            screenTitle: 'Wishlist musique',
-          ),
+      secondaryFeaturedItem: CategoryTypeHubItem(
+        label: 'Wishlist',
+        description: 'Albums à choper',
+        icon: Icons.favorite_rounded,
+        color: Colors.pink.shade400,
+        onTap: () => _openHome(
+          context,
+          openWishlist: true,
+          screenTitle: 'Wishlist musique',
         ),
+      ),
+      items: [
         CategoryTypeHubItem(
           label: 'Découvrir',
           description: MediaCatalogService.discogsEnabled
-              ? 'Les plus demandés sur Discogs'
+              ? 'Tendances Discogs · styles'
               : 'Recherche (Discogs non configuré)',
           icon: Icons.local_fire_department,
           color: Colors.red,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const MediaCatalogGridScreen(
-                source: MediaCatalogSource.discover,
-                title: 'Découvrir des albums',
-              ),
-            ),
-          ),
+          onTap: () => _openDiscover(context),
         ),
         for (final format in MediaFormat.values)
           CategoryTypeHubItem(
             label: format.label,
-            description: format.description,
+            description: 'Ma collection · ${format.label}',
             icon: format.icon,
             color: format.color,
             onTap: () => _openHome(context, format: format),

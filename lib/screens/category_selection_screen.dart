@@ -12,6 +12,7 @@ import '../utils/collection_grid_layout.dart';
 import 'all_collection_screen.dart';
 import 'books_collection_screen.dart';
 import 'home_screen.dart';
+import 'media_collection_screen.dart';
 import 'stats_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_haptics.dart';
@@ -345,10 +346,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
               screenTitle: 'Mes cartes',
               accentOverride: Color(0xFFE65100),
             ),
-          CollectionCategory.media => const HomeScreen(
-              category: CollectionCategory.media,
-              screenTitle: 'Vinyles & musique',
-            ),
+          CollectionCategory.media => const MediaCollectionScreen(),
           CollectionCategory.lego => const HomeScreen(
               category: CollectionCategory.lego,
               screenTitle: 'Lego & maquettes',

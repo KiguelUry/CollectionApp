@@ -45,8 +45,10 @@ import '../widgets/detail_bento_tile.dart';
 import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/compact_whereabouts_dropdown.dart';
 import '../widgets/discogs_market_value_card.dart';
+import '../widgets/media_listen_panel.dart';
 import '../models/media_format_ui.dart';
 import '../utils/media_catalog_clean.dart';
+import '../utils/media_listen.dart';
 import '../widgets/friend_item_actions.dart';
 import '../widgets/item_customize_sheet.dart';
 import '../widgets/friend_ratings_panel.dart';
@@ -1465,7 +1467,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           ],
                         ),
                       ),
-                    if (!isBoardgame && !isWishlist && !isCard) ...[
+                    if (!isBoardgame &&
+                        !isWishlist &&
+                        !isCard &&
+                        _item.category != CollectionCategory.media) ...[
                       const SizedBox(height: 12),
                       CollapsibleSection(
                         title: 'Tags',
@@ -1701,6 +1706,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         !isWishlist) ...[
                       const SizedBox(height: 12),
                       DetailBentoTile(
+                        icon: Icons.headphones_rounded,
+                        title: 'Écoutes',
+                        subtitle: mediaListenSubtitle(_item.metadata),
+                        accent: Colors.teal.shade600,
+                        expanded: _expandedBento == 'listens',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'listens' ? null : 'listens',
+                        ),
+                        child: MediaListenPanel(
+                          metadata: _item.metadata,
+                          readOnly: ro,
+                          onChanged: (meta) {
+                            setState(
+                              () => _item = _item.copyWith(metadata: meta),
+                            );
+                            _saveNow();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
                         icon: Icons.trending_up,
                         title: 'Valeur du marché',
                         subtitle: 'Argus Discogs',
@@ -1723,13 +1750,53 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           embedded: true,
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.label_outline,
+                        title: 'Tags',
+                        subtitle: (_item.tags.isEmpty)
+                            ? 'Aucun tag'
+                            : _item.tags.take(3).map((t) => t.label).join(' · '),
+                        accent: _item.category.color,
+                        expanded: _expandedBento == 'tags',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'tags' ? null : 'tags',
+                        ),
+                        child: ItemTagsEditor(
+                          itemId: _item.id,
+                          initialTags: _item.tags,
+                          readOnly: ro,
+                        ),
+                      ),
                     ],
                     if (_item.category == CollectionCategory.restaurant &&
                         !ro) ...[
                       const Divider(height: 28),
                       RestaurantVisitsPanel(item: _item),
                     ],
-                    if (!ro && !isWishlist && !_item.isGroupOwned) ...[
+                    if (!ro &&
+                        !isWishlist &&
+                        !_item.isGroupOwned &&
+                        _item.category == CollectionCategory.media) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.handshake_outlined,
+                        title: 'Prêt',
+                        subtitle: _item.isOnLoan
+                            ? 'Prêté à ${_item.loaneeDisplayName}'
+                            : (ownedQty > 0 && !_item.isSold
+                                ? 'Dans ta collection'
+                                : 'Indisponible'),
+                        accent: Colors.blue.shade700,
+                        expanded: _expandedBento == 'loan',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'loan' ? null : 'loan',
+                        ),
+                        child: _buildMediaLoanPanel(ro, ownedQty),
+                      ),
+                    ] else if (!ro && !isWishlist && !_item.isGroupOwned) ...[
                       const Divider(height: 28),
                       _buildSectionTitle('Prêt'),
                       if (_item.isOnLoan) ...[
@@ -3023,7 +3090,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       remainingRows = remainingRows.skip(take.length).toList();
       for (final row in take) {
         accentTiles.add(
-          _infoTile(_iconForMetaKey(row.key), row.value, accent),
+          _infoTile(
+            _iconForMetaKey(row.key),
+            row.value,
+            accent,
+            row.key,
+          ),
         );
       }
     }
@@ -3097,6 +3169,47 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       if (score != null && score > 0) '$score/5',
     ];
     return parts.join(' · ');
+  }
+
+  Widget _buildMediaLoanPanel(bool ro, int ownedQty) {
+    if (_item.isOnLoan) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.handshake, color: Colors.blue.shade700),
+            title: Text('Prêté à ${_item.loaneeDisplayName}'),
+            subtitle: Text(
+              [
+                if (_loanSinceLabel() != null) _loanSinceLabel()!,
+                if (_item.loanedToId != null) 'Ami sur l\'app',
+                if (_item.loanedToId == null) 'Hors app',
+              ].join(' · '),
+            ),
+          ),
+          if (!ro)
+            OutlinedButton.icon(
+              onPressed: _returnLoan,
+              icon: const Icon(Icons.undo),
+              label: const Text('Marquer comme rendu'),
+            ),
+        ],
+      );
+    }
+    if (!_item.isSold && ownedQty > 0 && !ro) {
+      return FilledButton.icon(
+        onPressed: _lend,
+        icon: const Icon(Icons.handshake_outlined),
+        label: const Text('Prêter cet album'),
+      );
+    }
+    return Text(
+      ownedQty == 0
+          ? 'Tu ne peux pas prêter un objet que tu ne possèdes pas.'
+          : 'Les objets vendus ne peuvent pas être prêtés.',
+      style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+    );
   }
 
   Future<void> _persistItemMetadata(Map<String, dynamic> meta) async {
@@ -3668,9 +3781,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     if (k.contains('ean') || k.contains('isbn') || k.contains('code-barres')) {
       return Icons.qr_code_2_outlined;
     }
-    if (k.contains('format') || k.contains('pressage')) {
-      return Icons.album_outlined;
-    }
+    if (k.contains('format')) return Icons.album_outlined;
+    if (k.contains('pressage')) return Icons.album;
+    if (k.contains('label')) return Icons.business_outlined;
+    if (k.contains('édition')) return Icons.workspace_premium_outlined;
     if (k.contains('type') || k.contains('univers')) {
       return Icons.category_outlined;
     }

@@ -213,56 +213,59 @@ class _FeaturedTypeCardState extends State<_FeaturedTypeCard> {
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: widget.accent.withValues(alpha: 0.28)),
         ),
-        child: InkWell(
-          onTap: () {
-            AppHaptics.selection();
-            widget.item.onTap();
-          },
-          onHighlightChanged: (v) => setState(() => _pressed = v),
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        widget.item.color.withValues(alpha: 0.24),
-                        widget.item.color.withValues(alpha: 0.1),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: InkWell(
+            onTap: () {
+              AppHaptics.selection();
+              widget.item.onTap();
+            },
+            onHighlightChanged: (v) => setState(() => _pressed = v),
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          widget.item.color.withValues(alpha: 0.24),
+                          widget.item.color.withValues(alpha: 0.1),
+                        ],
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(widget.item.icon, size: 32, color: widget.item.color),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.item.label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.item.description,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
                     ),
-                    shape: BoxShape.circle,
                   ),
-                  child: Icon(widget.item.icon, size: 32, color: widget.item.color),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.item.label,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.item.description,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.arrow_forward_ios_rounded,
-                    size: 16, color: scheme.outline),
-              ],
+                  Icon(Icons.arrow_forward_ios_rounded,
+                      size: 16, color: scheme.outline),
+                ],
+              ),
             ),
           ),
         ),
@@ -316,7 +319,9 @@ class _TypeCardState extends State<_TypeCard> {
               color: widget.item.color.withValues(alpha: 0.2),
             ),
           ),
-          child: InkWell(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: InkWell(
             onTap: () {
               AppHaptics.selection();
               widget.item.onTap();
@@ -343,14 +348,14 @@ class _TypeCardState extends State<_TypeCard> {
                     ),
                     child: Icon(widget.item.icon, size: 30, color: widget.item.color),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Text(
                     widget.item.label,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       fontSize: 14,
                     ),
                   ),
@@ -366,8 +371,15 @@ class _TypeCardState extends State<_TypeCard> {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: widget.item.color.withValues(alpha: 0.85),
+                  ),
                 ],
               ),
+            ),
             ),
           ),
         ),
