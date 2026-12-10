@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -111,7 +112,9 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     super.initState();
     _scanner = MobileScannerController(
       facing: CameraFacing.back,
-      detectionSpeed: DetectionSpeed.noDuplicates,
+      // Web : unrestricted pour tenter plus de frames (focus navigateur faible).
+      detectionSpeed:
+          kIsWeb ? DetectionSpeed.unrestricted : DetectionSpeed.noDuplicates,
       // EAN/UPC + QR (certains stickers encodent l’EAN en QR).
       formats: const [
         BarcodeFormat.ean13,
@@ -248,6 +251,73 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     }
   }
 
+  Future<void> _analyzeFromPhoto() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 95,
+        maxWidth: 2000,
+      );
+      if (file == null || !mounted) return;
+
+      if (kIsWeb) {
+        // mobile_scanner.analyzeImage n’existe pas sur web.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Sur le navigateur, le décodage photo n’est pas dispo — '
+              'saisis l’EAN sous le boîtier (chiffres), ou utilise l’APK.',
+            ),
+          ),
+        );
+        _focusNode.requestFocus();
+        return;
+      }
+
+      setState(() => _busy = true);
+      final capture = await _scanner.analyzeImage(file.path);
+      if (!mounted) return;
+      setState(() => _busy = false);
+
+      final raw = capture?.barcodes
+          .map((b) => b.rawValue)
+          .whereType<String>()
+          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+      if (raw == null || raw.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Aucun code détecté — réessaie ou saisis l’EAN.'),
+          ),
+        );
+        _focusNode.requestFocus();
+        return;
+      }
+      if (_rafaleEnabled) {
+        await _enqueueRafale(raw);
+      } else {
+        _submitUnitary(raw);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Analyse impossible : $e')),
+      );
+      _focusNode.requestFocus();
+    }
+  }
+
+  void _focusManualEntry() {
+    _focusNode.requestFocus();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Saisis les chiffres sous le code-barres (EAN), puis Valider.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -376,6 +446,34 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                   ),
                 ),
               ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _analyzeFromPhoto,
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      label: Text(
+                        kIsWeb ? 'Photo (puis saisir)' : 'Analyser une photo',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                  if (kIsWeb) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: _focusManualEntry,
+                        icon: const Icon(Icons.keyboard_outlined, size: 18),
+                        label: const Text(
+                          'Saisir l’EAN',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _manualController,

@@ -46,6 +46,7 @@ import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/compact_whereabouts_dropdown.dart';
 import '../widgets/discogs_market_value_card.dart';
 import '../widgets/media_listen_panel.dart';
+import '../widgets/media_sleeve_header.dart';
 import '../models/media_format_ui.dart';
 import '../utils/media_catalog_clean.dart';
 import '../utils/media_listen.dart';
@@ -1184,49 +1185,64 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         slivers: [
           if (!isBoardgame)
             SliverAppBar(
-              expandedHeight: 280,
+              expandedHeight:
+                  _item.category == CollectionCategory.media ? 300 : 280,
               pinned: true,
               automaticallyImplyLeading: false,
               flexibleSpace: FlexibleSpaceBar(
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    GestureDetector(
-                      onTap: _item.imageUrl != null
-                          ? () => showCoverPreview(
-                              context,
-                              imageUrl: _item.imageUrl,
-                              title: _item.title,
-                              bookCover: isBook,
-                            )
-                          : null,
-                      child: _item.imageUrl != null
-                          ? Hero(
-                              tag: collectionCoverHeroTag(_item.id),
-                              child: SizedBox.expand(
-                                child: CollectionCoverImage(
-                                  url: _item.imageUrl!,
-                                  height: 280,
-                                  bookCover: isBook,
-                                  boxedCover: isBook || isCard,
-                                  largeSource: true,
-                                  fit: BoxFit.contain,
-                                ),
+                background: _item.category == CollectionCategory.media
+                    ? MediaSleeveHeader(
+                        imageUrl: _item.imageUrl,
+                        title: _item.title,
+                        accent: _item.category.color,
+                        heroTag: collectionCoverHeroTag(_item.id),
+                        onCoverTap: _item.imageUrl != null
+                            ? () => showCoverPreview(
+                                  context,
+                                  imageUrl: _item.imageUrl,
+                                  title: _item.title,
+                                )
+                            : null,
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          GestureDetector(
+                            onTap: _item.imageUrl != null
+                                ? () => showCoverPreview(
+                                    context,
+                                    imageUrl: _item.imageUrl,
+                                    title: _item.title,
+                                    bookCover: isBook,
+                                  )
+                                : null,
+                            child: _item.imageUrl != null
+                                ? Hero(
+                                    tag: collectionCoverHeroTag(_item.id),
+                                    child: SizedBox.expand(
+                                      child: CollectionCoverImage(
+                                        url: _item.imageUrl!,
+                                        height: 280,
+                                        bookCover: isBook,
+                                        boxedCover: isBook || isCard,
+                                        largeSource: true,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                  )
+                                : Container(color: _item.category.color),
+                          ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, Colors.black54],
                               ),
-                            )
-                          : Container(color: _item.category.color),
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Colors.black54],
-                        ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               ),
             ),
           SliverList(

@@ -62,6 +62,8 @@ class CollectionItemTile extends StatelessWidget {
   final bool favoriteReadOnly;
   /// Vue collection d'un ami : prêt anonymisé, badges overlap adaptés.
   final bool friendView;
+  /// Tap sur le badge format (Vinyle / CD / K7).
+  final VoidCallback? onMediaFormatTap;
 
   const CollectionItemTile({
     super.key,
@@ -85,6 +87,7 @@ class CollectionItemTile extends StatelessWidget {
     this.showFavoriteHeart = true,
     this.favoriteReadOnly = false,
     this.friendView = false,
+    this.onMediaFormatTap,
   });
 
   bool get _isGrayed =>
@@ -130,9 +133,18 @@ class CollectionItemTile extends StatelessWidget {
       return _buildCardTile();
     }
 
-    if (_isBoardgame) {
-      final image = _buildBoardgameImageStack(context);
-      final footer = !coverFirst ? _buildBoardgameFooter(context) : null;
+    if (_isBoardgame || _isMedia) {
+      final image = _isMedia
+          ? AspectRatio(aspectRatio: 1, child: _buildImageStack(context))
+          : _buildBoardgameImageStack(context);
+      final footer = !coverFirst
+          ? (_isMedia
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: _buildMediaFooter(context),
+                )
+              : _buildBoardgameFooter(context))
+          : null;
 
       if (onTap == null && onLongPress == null) {
         return Column(
@@ -164,9 +176,7 @@ class CollectionItemTile extends StatelessWidget {
         if (!coverFirst)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: _isMedia
-                ? _buildMediaFooter(context)
-                : Column(
+            child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ItemTitleText(
@@ -422,7 +432,11 @@ class CollectionItemTile extends StatelessWidget {
           Positioned(
             bottom: 4,
             left: 4,
-            child: _mediaFormatBadge(),
+            child: GestureDetector(
+              onTap: onMediaFormatTap,
+              behavior: HitTestBehavior.opaque,
+              child: _mediaFormatBadge(),
+            ),
           ),
       ],
     );
@@ -470,26 +484,30 @@ class CollectionItemTile extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 4),
-        // Format déjà en badge sur la couverture — puces = extras + lieu.
-        if (extras.isNotEmpty || _whereLine != null)
-          Wrap(
-            spacing: 4,
-            runSpacing: 3,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final e in extras)
-                _mediaChip(
-                  label: e,
-                  color: Colors.blueGrey.shade600,
-                ),
-              if (_whereLine != null)
-                _mediaChip(
-                  icon: Icons.place_outlined,
-                  label: _whereLine!,
-                  color: Colors.deepOrange.shade400,
-                ),
-            ],
-          ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 3,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _mediaChip(
+              icon: _mediaFormat.icon,
+              label: _mediaFormat.label,
+              color: _mediaFormat.color,
+              onTap: onMediaFormatTap,
+            ),
+            for (final e in extras)
+              _mediaChip(
+                label: e,
+                color: Colors.blueGrey.shade600,
+              ),
+            if (_whereLine != null)
+              _mediaChip(
+                icon: Icons.place_outlined,
+                label: _whereLine!,
+                color: Colors.deepOrange.shade400,
+              ),
+          ],
+        ),
         if (item.isWishlist)
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -504,15 +522,41 @@ class CollectionItemTile extends StatelessWidget {
 
   Widget _mediaFormatBadge() {
     final fmt = _mediaFormat;
-    return _badge(fmt.label, fmt.color);
+    final tappable = onMediaFormatTap != null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: fmt.color,
+        borderRadius: BorderRadius.circular(8),
+        border: tappable
+            ? Border.all(color: Colors.white.withValues(alpha: 0.55))
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(fmt.icon, size: 11, color: Colors.white),
+          const SizedBox(width: 3),
+          Text(
+            fmt.label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _mediaChip({
     IconData? icon,
     required String label,
     required Color color,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    final child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
@@ -537,6 +581,12 @@ class CollectionItemTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return child;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: child,
     );
   }
 

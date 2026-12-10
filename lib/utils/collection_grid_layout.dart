@@ -46,6 +46,9 @@ abstract final class CollectionGridLayout {
   /// Hauteur max du pied de tuile (titre + stats + 2 rangées d'icônes).
   static const double boardgameMaxFooterHeight = 94;
 
+  /// Pied media : titre + artiste + puces.
+  static const double mediaMaxFooterHeight = 78;
+
   static double _boardgameCellWidth(
     BuildContext context, {
     required int mobileColumns,
@@ -73,6 +76,15 @@ abstract final class CollectionGridLayout {
       );
       return cellW / (cellW + boardgameMaxFooterHeight);
     }
+    if (category == CollectionCategory.media) {
+      final cellW = _boardgameCellWidth(
+        context,
+        mobileColumns: mobileColumns,
+        gridPadding: gridPadding,
+        crossSpacing: crossSpacing,
+      );
+      return cellW / (cellW + mediaMaxFooterHeight);
+    }
     final base = switch (category) {
       CollectionCategory.card => 0.5,
       _ => 0.85,
@@ -80,9 +92,8 @@ abstract final class CollectionGridLayout {
     return base;
   }
 
-  /// Délégué de grille adapté à la catégorie : pour les jeux, la hauteur
-  /// d'une case = largeur réelle (couverture carrée) + pied fixe, quelle que
-  /// soit la contrainte de largeur appliquée au parent.
+  /// Délégué de grille adapté à la catégorie : pour les jeux / media, la hauteur
+  /// d'une case = largeur réelle (couverture carrée) + pied fixe.
   static SliverGridDelegate collectionDelegate(
     BuildContext context,
     CollectionCategory category, {
@@ -93,6 +104,14 @@ abstract final class CollectionGridLayout {
       return SquarePlusFooterGridDelegate(
         crossAxisCount: cols,
         footerHeight: boardgameMaxFooterHeight,
+        crossAxisSpacing: gridCrossSpacing,
+        mainAxisSpacing: gridMainSpacing,
+      );
+    }
+    if (category == CollectionCategory.media) {
+      return SquarePlusFooterGridDelegate(
+        crossAxisCount: cols,
+        footerHeight: mediaMaxFooterHeight,
         crossAxisSpacing: gridCrossSpacing,
         mainAxisSpacing: gridMainSpacing,
       );

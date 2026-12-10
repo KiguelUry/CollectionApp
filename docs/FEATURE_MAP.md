@@ -48,7 +48,8 @@ TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file hub) �
 RAWG · Steam · **statut + %** · **heures / sessions** · **file À jouer** · classement · discover.
 
 ### Vinyles / CD / Cassette ★★★★
-Hub collection/wishlist · Discogs + MusicBrainz · **EAN → format réel** · artiste nettoyé · **choix Vinyle/CD/K7** · re-search format · EAN dans résultats · **scan web** (EAN 1D + torch, focus navigateur) · tuiles artiste + badge format · fiche bento (écoutes, marché, tags, prêt) · **Découvrir** styles + refresh pages/tris · pochettes Discogs / CAA.
+**Hub signature** (disque central → collection ; actions uniques — test avant autres cats) · Discogs + MusicBrainz · EAN → format · scan web (photo / saisie EAN ; APK = analyzeImage) · grille GSM **carrée** + puces format cliquables · fiche **pochette + disque qui sort** · écoutes / marché / tags / prêt · Découvrir styles.  
+Idée plus tard : couche **IA optionnelle** (ID photo floue / mood) — pas en flux critique catalogue.
 
 ### Lego ★★
 Rebrickable · **% monté** · file À monter · suggestions amis.

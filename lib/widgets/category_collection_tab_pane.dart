@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/card_subcategory.dart';
+import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
@@ -11,6 +12,7 @@ import '../models/collection_list_filters.dart';
 import '../models/collection_view_mode.dart';
 import '../models/item_tag.dart';
 import '../models/storage_location.dart';
+import '../screens/home_screen.dart';
 import '../screens/item_detail_screen.dart';
 import '../screens/media_artist_albums_screen.dart';
 import '../utils/boardgame_genres.dart';
@@ -437,6 +439,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
 
     final expansionFocus = trackKeys ? _focusExpansionBase : null;
 
+    final isMedia = widget.category == CollectionCategory.media;
     final tile = isGrid
         ? CollectionItemTile(
             key: ValueKey(item.id),
@@ -445,7 +448,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
             totalQuantity: totalQuantity,
             ownedQuantity: ownedQuantityFor(item, ownedIndex),
             showDuplicateBadge: showDuplicateBadge,
-            compactCover: true,
+            compactCover: !isMedia,
             showFavoriteHeart: !_selectionMode,
             groupNamesById: widget.groupNamesById,
             boardgameQuickEditGroups:
@@ -455,6 +458,23 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                 : null,
             groupActivityCounts: groupActivity,
             onExpansionBaseFocus: expansionFocus,
+            onMediaFormatTap: isMedia && !_selectionMode
+                ? () {
+                    final fmt = MediaFormat.fromDbValue(
+                      item.metadata?['format']?.toString(),
+                    );
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => HomeScreen(
+                          category: CollectionCategory.media,
+                          screenTitle: fmt.label,
+                          fixedMediaFormat: fmt,
+                        ),
+                      ),
+                    );
+                  }
+                : null,
             onDelete: _selectionMode ? null : () => widget.onDeleteItem(item),
             onTap: _selectionMode
                 ? () => _toggleSelection(item.id)
