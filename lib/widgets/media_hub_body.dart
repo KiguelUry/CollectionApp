@@ -132,51 +132,29 @@ class _MediaHubBodyState extends State<MediaHubBody>
       ),
     ];
 
+    final clusterW = narrow ? 340.0 : (MediaQuery.sizeOf(context).width >= 1100 ? 480.0 : 420.0);
+    final heroSize = narrow ? 168.0 : 210.0;
+    final actionSize = narrow ? 78.0 : 96.0;
+
     return RefreshIndicator(
       onRefresh: _loadRails,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           Center(
-            child: _VinylHero(
+            child: _VinylOrbitCluster(
+              width: clusterW,
+              heroSize: heroSize,
+              actionSize: actionSize,
               accent: widget.accent,
               spin: _spin,
-              size: narrow ? 176.0 : 200.0,
               centerImageUrl: sample,
-              onTap: () {
+              onCollection: () {
                 AppHaptics.selection();
                 widget.onCollection();
               },
+              actions: actions,
             ),
-          ),
-          const SizedBox(height: 10),
-          Center(
-            child: Text(
-              'Ma collection',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
-                color: widget.accent,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (final a in actions)
-                _SpinningActionDisc(
-                  spin: _spin,
-                  label: a.label,
-                  color: a.color,
-                  icon: a.icon,
-                  coverUrl: a.coverUrl,
-                  onTap: () {
-                    AppHaptics.selection();
-                    a.onTap();
-                  },
-                ),
-            ],
           ),
           const SizedBox(height: 22),
           _SectionTitle(
@@ -352,6 +330,120 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+/// Disque central + 4 actions en rondade (plus grands, plus serrés).
+class _VinylOrbitCluster extends StatelessWidget {
+  final double width;
+  final double heroSize;
+  final double actionSize;
+  final Color accent;
+  final Animation<double> spin;
+  final String? centerImageUrl;
+  final VoidCallback onCollection;
+  final List<_DiscAction> actions;
+
+  const _VinylOrbitCluster({
+    required this.width,
+    required this.heroSize,
+    required this.actionSize,
+    required this.accent,
+    required this.spin,
+    required this.onCollection,
+    required this.actions,
+    this.centerImageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Hauteur : orbit + labels sous les disques du bas.
+    final labelExtra = 28.0;
+    final height = width * 0.92 + labelExtra;
+    final cx = width / 2;
+    final cy = height / 2 - 6;
+    // Rayon d’orbit : assez loin du hero, pas collé aux bords.
+    final orbitR = (width * 0.38).clamp(heroSize * 0.72, width * 0.42);
+
+    // Wishlist NW, Découvrir NE, Chercher SE, Import SW.
+    const angles = <double>[
+      -2.45, // ~ -140°
+      -0.70, // ~ -40°
+      0.70, // ~ 40°
+      2.45, // ~ 140°
+    ];
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Anneau subtil.
+          Positioned(
+            left: cx - orbitR,
+            top: cy - orbitR,
+            child: IgnorePointer(
+              child: Container(
+                width: orbitR * 2,
+                height: orbitR * 2,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.14),
+                    width: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          for (var i = 0; i < actions.length && i < angles.length; i++)
+            Positioned(
+              left: cx + math.cos(angles[i]) * orbitR - (actionSize + 8) / 2,
+              top: cy + math.sin(angles[i]) * orbitR - (actionSize + labelExtra) / 2,
+              child: _SpinningActionDisc(
+                spin: spin,
+                label: actions[i].label,
+                color: actions[i].color,
+                icon: actions[i].icon,
+                coverUrl: actions[i].coverUrl,
+                size: actionSize,
+                onTap: () {
+                  AppHaptics.selection();
+                  actions[i].onTap();
+                },
+              ),
+            ),
+          Positioned(
+            left: cx - heroSize / 2,
+            top: cy - heroSize / 2 - 10,
+            width: heroSize,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _VinylHero(
+                  accent: accent,
+                  spin: spin,
+                  size: heroSize,
+                  centerImageUrl: centerImageUrl,
+                  onTap: onCollection,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Ma collection',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: width >= 400 ? 17 : 15,
+                    color: accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _VinylHero extends StatelessWidget {
   final Color accent;
   final Animation<double> spin;
@@ -421,6 +513,7 @@ class _SpinningActionDisc extends StatelessWidget {
   final Color color;
   final IconData icon;
   final String? coverUrl;
+  final double size;
   final VoidCallback onTap;
 
   const _SpinningActionDisc({
@@ -429,63 +522,73 @@ class _SpinningActionDisc extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.onTap,
+    required this.size,
     this.coverUrl,
   });
 
   @override
   Widget build(BuildContext context) {
-    const size = 64.0;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: size,
-              height: size,
-              child: AnimatedBuilder(
-                animation: spin,
-                builder: (context, child) => Transform.rotate(
-                  angle: spin.value * 2 * math.pi,
-                  child: child,
-                ),
-                child: CustomPaint(
-                  painter: _VinylPainter(accent: color),
-                  child: Center(
-                    child: ClipOval(
-                      child: SizedBox(
-                        width: size * 0.38,
-                        height: size * 0.38,
-                        child: coverUrl != null && coverUrl!.isNotEmpty
-                            ? BggNetworkImage(
-                                url: coverUrl!,
-                                width: size * 0.38,
-                                height: size * 0.38,
-                                fit: BoxFit.cover,
-                              )
-                            : ColoredBox(
-                                color: color,
-                                child: Icon(icon, color: Colors.white, size: 16),
-                              ),
+    final labelSize = size >= 90 ? 13.0 : 11.5;
+    final iconSize = size * 0.22;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          width: size + 12,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: size,
+                height: size,
+                child: AnimatedBuilder(
+                  animation: spin,
+                  builder: (context, child) => Transform.rotate(
+                    angle: spin.value * 2 * math.pi,
+                    child: child,
+                  ),
+                  child: CustomPaint(
+                    painter: _VinylPainter(accent: color),
+                    child: Center(
+                      child: ClipOval(
+                        child: SizedBox(
+                          width: size * 0.38,
+                          height: size * 0.38,
+                          child: coverUrl != null && coverUrl!.isNotEmpty
+                              ? BggNetworkImage(
+                                  url: coverUrl!,
+                                  width: size * 0.38,
+                                  height: size * 0.38,
+                                  fit: BoxFit.cover,
+                                )
+                              : ColoredBox(
+                                  color: color,
+                                  child: Icon(
+                                    icon,
+                                    color: Colors.white,
+                                    size: iconSize,
+                                  ),
+                                ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: color,
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: labelSize,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
