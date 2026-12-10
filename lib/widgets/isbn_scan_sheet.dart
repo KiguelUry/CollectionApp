@@ -95,14 +95,16 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   DateTime? _lastIsbnAt;
   final List<IsbnRafaleHistoryEntry> _history = [];
 
-  /// Caméra native mobile + tentative web (Safari/Chrome mobile HTTPS).
+  /// Caméra native mobile ; web mobile étroit uniquement.
+  /// PC web : EAN 1D quasi illisible à la webcam → saisie manuelle d’abord.
   bool get _canScan {
     if (!kIsWeb) {
       return defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS;
     }
-    // Web mobile : MobileScanner est supporté ; échec → saisie manuelle.
-    return true;
+    // Web desktop large : pas de preview caméra (trop peu fiable pour EAN).
+    final w = MediaQuery.maybeSizeOf(context)?.width ?? 800;
+    return w < 720;
   }
 
   bool get _rafaleEnabled => widget.onRafaleScan != null && _rafale;
@@ -151,6 +153,22 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     return best;
   }
 
+  /// EAN/ISBN, ou n° catalogue (ABCS 1502) si [allowCatalogNumber].
+  static String? extractCode(String raw, {bool allowCatalogNumber = false}) {
+    final ean = extractBarcode(raw);
+    if (ean != null) return ean;
+    if (!allowCatalogNumber) return null;
+    final trimmed = raw.trim();
+    if (trimmed.length < 3) return null;
+    // N° catalogue Discogs : lettres + chiffres, espaces/tirets OK.
+    if (RegExp(r'^[A-Za-z0-9][A-Za-z0-9\s\-/]{1,24}$').hasMatch(trimmed) &&
+        RegExp(r'[A-Za-z]').hasMatch(trimmed) &&
+        RegExp(r'\d').hasMatch(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+    return null;
+  }
+
   Future<void> _persistRafale(bool value) async {
     setState(() => _rafale = value);
     final prefs = await SharedPreferences.getInstance();
@@ -166,10 +184,23 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     return false;
   }
 
+  bool get _allowCatno => !widget.validateBookLookup;
+
   void _submitUnitary(String raw) {
     if (_handled) return;
-    final cleaned = extractBarcode(raw);
-    if (cleaned == null) return;
+    final cleaned = extractCode(raw, allowCatalogNumber: _allowCatno);
+    if (cleaned == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _allowCatno
+                ? 'Saisis un EAN (8–14 chiffres) ou un n° catalogue (ex. ABCS 1502).'
+                : 'Saisis un ISBN / EAN valide (8–14 chiffres).',
+          ),
+        ),
+      );
+      return;
+    }
     _handled = true;
     Navigator.pop(context, IsbnScanOutcome(singleIsbn: cleaned));
   }
@@ -478,12 +509,18 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
               TextField(
                 controller: _manualController,
                 focusNode: _focusNode,
-                decoration: const InputDecoration(
-                  labelText: 'ISBN / EAN',
-                  hintText: '3596974065826',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: _allowCatno ? 'EAN / n° catalogue' : 'ISBN / EAN',
+                  hintText: _allowCatno ? '359697… ou ABCS 1502' : '3596974065826',
+                  border: const OutlineInputBorder(),
+                  helperText: kIsWeb
+                      ? 'Sur PC web, la caméra lit mal les EAN 1D — '
+                          'saisie manuelle recommandée.'
+                      : null,
                 ),
-                keyboardType: TextInputType.number,
+                keyboardType: _allowCatno
+                    ? TextInputType.text
+                    : TextInputType.number,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (v) {
                   if (_rafaleEnabled) {

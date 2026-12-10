@@ -12,6 +12,7 @@ import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansions.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/lego_build_progress.dart';
+import '../utils/collection_grid_layout.dart';
 import '../utils/media_catalog_clean.dart';
 import '../models/movie_watch_status.dart';
 import '../models/paint_status.dart';
@@ -452,108 +453,124 @@ class CollectionItemTile extends StatelessWidget {
       item.metadata?['pressing']?.toString(),
     );
     final limited = item.metadata?['limited_edition'] == true;
+    final rpm = item.metadata?['rpm']?.toString().trim();
     final ratingLabel = item.rating != null
         ? item.rating!.toStringAsFixed(1)
         : '—';
-    final place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
+    var place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
+    if (place.length > 14) {
+      place = '${place.substring(0, 12)}…';
+    }
+    final colorLabel = (discColor != null && discColor.isNotEmpty)
+        ? (discColor.length > 10 ? '${discColor.substring(0, 8)}…' : discColor)
+        : 'Couleur';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ItemTitleText(
-          title: item.title,
-          maxLines: 1,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 12,
-            height: 1.15,
-            color: _isGrayed ? Colors.grey : null,
-          ),
-        ),
-        if (artist != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              height: 1.15,
-              color: _isGrayed
-                  ? Colors.grey
-                  : scheme.onSurface.withValues(alpha: 0.88),
-            ),
-          ),
-        ],
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 4,
-          runSpacing: 3,
+    return SizedBox(
+      height: CollectionGridLayout.mediaMaxFooterHeight,
+      child: ClipRect(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _mediaChip(
-              icon: Icons.star_rounded,
-              label: ratingLabel,
-              color: Colors.amber.shade800,
-              onTap: () => showBoardgameTileRatingSheet(
-                context,
-                item: item,
-                readOnly: readOnly,
+            ItemTitleText(
+              title: item.title,
+              maxLines: 1,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                height: 1.15,
+                color: _isGrayed ? Colors.grey : null,
               ),
             ),
-            _mediaChip(
-              icon: item.isOnLoan
-                  ? Icons.handshake_outlined
-                  : Icons.place_outlined,
-              label: place,
-              color: item.isOnLoan
-                  ? Colors.blue.shade600
-                  : Colors.deepOrange.shade400,
-              onTap: () => showBoardgameTileLocationSheet(
-                context,
-                item: item,
-                groups: boardgameQuickEditGroups ?? const [],
-                readOnly: readOnly,
+            if (artist != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                  color: _isGrayed
+                      ? Colors.grey
+                      : scheme.onSurface.withValues(alpha: 0.88),
+                ),
               ),
+            ],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              runSpacing: 3,
+              children: [
+                _mediaChip(
+                  icon: Icons.star_rounded,
+                  label: ratingLabel,
+                  color: Colors.amber.shade800,
+                  onTap: () => showBoardgameTileRatingSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
+                ),
+                _mediaChip(
+                  icon: item.isOnLoan
+                      ? Icons.handshake_outlined
+                      : Icons.place_outlined,
+                  label: place,
+                  color: item.isOnLoan
+                      ? Colors.blue.shade600
+                      : Colors.deepOrange.shade400,
+                  onTap: () => showBoardgameTileLocationSheet(
+                    context,
+                    item: item,
+                    groups: boardgameQuickEditGroups ?? const [],
+                    readOnly: readOnly,
+                  ),
+                ),
+                _mediaChip(
+                  icon: Icons.palette_outlined,
+                  label: colorLabel,
+                  color: Colors.purple.shade400,
+                  onTap: () => showMediaDiscColorSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
+                ),
+                _mediaChip(
+                  icon: Icons.album,
+                  label: limited ? 'Éd. lim.' : pressing.label,
+                  color: Colors.teal.shade700,
+                  onTap: () => showMediaPressingSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
+                ),
+                if (rpm != null && rpm.isNotEmpty)
+                  _mediaChip(
+                    icon: Icons.speed,
+                    label: rpm,
+                    color: Colors.indigo.shade400,
+                  ),
+                if (showDuplicateBadge && _ownedQty > 1)
+                  _mediaChip(
+                    label: '×$_ownedQty',
+                    color: Colors.blueGrey.shade600,
+                  ),
+              ],
             ),
-            _mediaChip(
-              icon: Icons.palette_outlined,
-              label: (discColor != null && discColor.isNotEmpty)
-                  ? discColor
-                  : 'Couleur',
-              color: Colors.purple.shade400,
-              onTap: () => showMediaDiscColorSheet(
-                context,
-                item: item,
-                readOnly: readOnly,
-              ),
-            ),
-            _mediaChip(
-              icon: Icons.album,
-              label: limited ? 'Éd. limitée' : pressing.label,
-              color: Colors.teal.shade700,
-              onTap: () => showMediaPressingSheet(
-                context,
-                item: item,
-                readOnly: readOnly,
-              ),
-            ),
-            if (showDuplicateBadge && _ownedQty > 1)
-              _mediaChip(
-                label: '×$_ownedQty',
-                color: Colors.blueGrey.shade600,
+            if (item.isWishlist)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: WishlistTileMetaIcons(
+                  item: item,
+                  readOnly: readOnly,
+                ),
               ),
           ],
         ),
-        if (item.isWishlist)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: WishlistTileMetaIcons(
-              item: item,
-              readOnly: readOnly,
-            ),
-          ),
-      ],
+      ),
     );
   }
 

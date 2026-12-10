@@ -86,6 +86,32 @@ class MediaCatalogService {
     return MusicbrainzService.lookupByBarcode(barcode);
   }
 
+  /// EAN numérique, sinon n° catalogue (ABCS 1502…), sinon null.
+  static Future<Map<String, String>?> lookupByCodeOrCatno(
+    String raw, {
+    MediaFormat? format,
+  }) async {
+    final input = raw.trim();
+    if (input.isEmpty) return null;
+
+    if (looksLikeCatalogNumber(input) && discogsEnabled) {
+      final byCat = await DiscogsService.lookupByCatno(input, format: format);
+      if (byCat != null) return byCat;
+    }
+
+    final digits = input.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 8) {
+      final byEan = await lookupByBarcode(digits, format: format);
+      if (byEan != null) return byEan;
+    }
+
+    // Dernier recours catno même si le motif est ambigu.
+    if (discogsEnabled && input.length >= 3) {
+      return DiscogsService.lookupByCatno(input, format: format);
+    }
+    return null;
+  }
+
   /// Format réel du hit catalogue, sinon le format choisi dans l’UI.
   static MediaFormat resolvedFormat(
     Map<String, String> album,
@@ -119,6 +145,7 @@ class MediaCatalogService {
       if ((album['country'] ?? '').isNotEmpty) 'country': album['country']!,
       if ((album['pressing_format'] ?? '').isNotEmpty)
         'pressing_format': album['pressing_format']!,
+      if (_rpmOf(album) != null) 'rpm': _rpmOf(album)!,
       if ((album['musicbrainz_release_id'] ?? '').isNotEmpty)
         'musicbrainz_release_id': album['musicbrainz_release_id']!,
       if ((album['discogs_release_id'] ?? '').isNotEmpty)
@@ -127,6 +154,12 @@ class MediaCatalogService {
         'discogs_master_id': album['discogs_master_id']!,
       'catalog_source': album['source'] ?? 'musicbrainz',
     };
+  }
+
+  static String? _rpmOf(Map<String, String> album) {
+    final direct = album['rpm']?.trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    return vinylRpmFromPressing(album['pressing_format']);
   }
 
   /// Recherche artiste : MusicBrainz d’abord, fallback Discogs.
@@ -192,6 +225,7 @@ class MediaCatalogService {
   }
 
   /// Pressages Discogs d’un master, sinon recherche artiste+titre.
+  /// [format] null = tous formats (recommandé depuis la fiche artiste).
   static Future<List<Map<String, String>>> fetchPressings({
     required String title,
     String? artist,
@@ -205,7 +239,7 @@ class MediaCatalogService {
           await DiscogsService.fetchMasterVersions(master, limit: limit);
       if (versions.isNotEmpty) {
         final a = artist?.trim() ?? '';
-        return [
+        var out = [
           for (final v in versions)
             {
               ...v,
@@ -213,6 +247,12 @@ class MediaCatalogService {
               if ((v['title'] ?? '').isEmpty) 'title': title,
             },
         ];
+        if (format != null) {
+          out = out
+              .where((v) => resolvedFormat(v, format) == format)
+              .toList();
+        }
+        return out;
       }
     }
     if (!discogsEnabled) return [];
@@ -221,7 +261,14 @@ class MediaCatalogService {
       title.trim(),
     ].join(' ');
     if (q.length < 2) return [];
-    return DiscogsService.searchReleases(q, format: format, limit: limit);
+    // Sans master : cherche tous formats, puis filtre éventuel.
+    final hits = await DiscogsService.searchReleases(
+      q,
+      format: null,
+      limit: limit,
+    );
+    if (format == null) return hits;
+    return hits.where((v) => resolvedFormat(v, format) == format).toList();
   }
 
   /// Rails Découvrir (sorts Discogs distincts).

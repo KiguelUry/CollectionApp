@@ -46,8 +46,8 @@ abstract final class CollectionGridLayout {
   /// Hauteur max du pied de tuile (titre + stats + 2 rangées d'icônes).
   static const double boardgameMaxFooterHeight = 94;
 
-  /// Pied media : titre + artiste + puces meta.
-  static const double mediaMaxFooterHeight = 92;
+  /// Pied media : titre + artiste + 2 rangées de puces (clippées).
+  static const double mediaMaxFooterHeight = 108;
 
   static double _boardgameCellWidth(
     BuildContext context, {

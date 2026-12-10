@@ -129,6 +129,38 @@ class DiscogsService {
     return null;
   }
 
+  /// Recherche par n° catalogue Discogs (ex. ABCS 1502).
+  static Future<Map<String, String>?> lookupByCatno(
+    String catno, {
+    MediaFormat? format,
+  }) async {
+    if (!isConfigured) return null;
+    final q = catno.trim();
+    if (q.length < 3) return null;
+    try {
+      final fmt = format == null ? null : _formatParam(format);
+      final url = Uri.https('api.discogs.com', '/database/search', {
+        'catno': q,
+        'type': 'release',
+        if (fmt != null) 'format': fmt,
+        'per_page': '8',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = data['results'] as List<dynamic>? ?? [];
+      for (final raw in results) {
+        final mapped = _mapSearchResult(raw as Map<String, dynamic>);
+        if (mapped != null) {
+          return await enrichReleaseImages(mapped);
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs catno: $e');
+    }
+    return null;
+  }
+
   static Future<Map<String, String>?> _barcodeSearch(
     String cleaned, {
     MediaFormat? format,
@@ -184,15 +216,25 @@ class DiscogsService {
         best ??= uri;
       }
       if (best != null) mapped['image_url'] = best;
-      // Formats plus fiables depuis la fiche release.
+      // Formats + descriptions (33 RPM, Limited…) depuis la fiche release.
       final formats = data['formats'] as List<dynamic>? ?? const [];
       final labels = <String>[];
       for (final f in formats) {
-        if (f is Map && f['name'] != null) labels.add(f['name'].toString());
+        if (f is! Map) continue;
+        if (f['name'] != null) labels.add(f['name'].toString());
+        final descs = f['descriptions'];
+        if (descs is List) {
+          for (final d in descs) {
+            final s = d?.toString() ?? '';
+            if (s.isNotEmpty) labels.add(s);
+          }
+        }
       }
       if (labels.isNotEmpty) {
         mapped['pressing_format'] = labels.join(', ');
         mapped['format'] = mediaFormatFromLabels(labels).dbValue;
+        final rpm = vinylRpmFromLabels(labels);
+        if (rpm != null) mapped['rpm'] = rpm;
       }
       final artists = data['artists'] as List<dynamic>? ?? const [];
       if (artists.isNotEmpty && artists.first is Map) {
@@ -239,6 +281,7 @@ class DiscogsService {
     final formatStrings = formats.map((e) => e.toString()).toList();
     final formatLabel = formatStrings.join(', ');
     final detected = mediaFormatFromLabels(formatStrings);
+    final rpm = vinylRpmFromLabels(formatStrings);
 
     final barcodes = r['barcode'] as List<dynamic>? ?? const [];
     final barcode = barcodes.isNotEmpty ? barcodes.first.toString() : '';
@@ -256,6 +299,7 @@ class DiscogsService {
       if (catnos.isNotEmpty) 'catalog_number': catnos,
       if (country.isNotEmpty) 'country': country,
       if (formatLabel.isNotEmpty) 'pressing_format': formatLabel,
+      if (rpm != null) 'rpm': rpm,
       if (barcode.isNotEmpty) 'barcode': barcode,
       'source': 'discogs',
     };
@@ -488,6 +532,7 @@ class DiscogsService {
         if (rid.isEmpty) continue;
         final formats = raw['format']?.toString() ?? '';
         final fmt = mediaFormatFromLabels([formats]);
+        final rpm = vinylRpmFromLabels([formats]);
         out.add({
           'title': title,
           'year': raw['released']?.toString() ?? '',
@@ -496,6 +541,7 @@ class DiscogsService {
           'catalog_number': raw['catno']?.toString() ?? '',
           'pressing_format': formats,
           'format': fmt.dbValue,
+          if (rpm != null) 'rpm': rpm,
           'image_url': raw['thumb']?.toString() ?? '',
           'discogs_release_id': rid,
           'discogs_master_id': id,

@@ -184,44 +184,31 @@ class _MediaHubBodyState extends State<MediaHubBody>
             onSeeAll: widget.onCollection,
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 148,
-            child: _loadingRails && _owned.isEmpty
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : _owned.isEmpty
-                    ? Center(
-                        child: Text(
-                          'Aucun album encore — cherche ou scanne.',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _owned.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, i) {
-                          final item = _owned[i];
-                          final artist = cleanDiscogsArtistName(
-                            item.metadata?['artist']?.toString() ?? '',
-                          );
-                          return SizedBox(
-                            width: 112,
-                            child: CatalogItemTile(
-                              name: item.title,
-                              imageUrl: item.imageUrl,
-                              subtitle: artist.isEmpty ? null : artist,
-                              accent: widget.accent,
-                              owned: true,
-                              minimalStyle: true,
-                              placeholderIcon: Icons.album_outlined,
-                              onTap: () => widget.onOpenOwned(item),
-                            ),
-                          );
-                        },
-                      ),
+          _HubAlbumRail(
+            height: _railHeight(context),
+            loading: _loadingRails && _owned.isEmpty,
+            emptyMessage: 'Aucun album encore — cherche ou scanne.',
+            emptyColor: scheme.onSurfaceVariant,
+            itemCount: _owned.length,
+            itemBuilder: (context, i, tileW) {
+              final item = _owned[i];
+              final artist = cleanDiscogsArtistName(
+                item.metadata?['artist']?.toString() ?? '',
+              );
+              return SizedBox(
+                width: tileW,
+                child: CatalogItemTile(
+                  name: item.title,
+                  imageUrl: item.imageUrl,
+                  subtitle: artist.isEmpty ? null : artist,
+                  accent: widget.accent,
+                  owned: true,
+                  minimalStyle: true,
+                  placeholderIcon: Icons.album_outlined,
+                  onTap: () => widget.onOpenOwned(item),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 20),
           _SectionTitle(
@@ -229,46 +216,91 @@ class _MediaHubBodyState extends State<MediaHubBody>
             onSeeAll: widget.onDiscover,
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 148,
-            child: _loadingRails && _spotlight.isEmpty
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : _spotlight.isEmpty
-                    ? Center(
-                        child: Text(
-                          MediaCatalogService.discogsEnabled
-                              ? 'Rien à afficher pour l’instant.'
-                              : 'Configure Discogs pour le projecteur.',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _spotlight.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, i) {
-                          final hit = _spotlight[i];
-                          return SizedBox(
-                            width: 112,
-                            child: CatalogItemTile(
-                              name: hit['title'] ?? '',
-                              imageUrl: hit['image_url'],
-                              subtitle: hit['artist'],
-                              accent: Colors.red.shade600,
-                              minimalStyle: true,
-                              placeholderIcon: Icons.album_outlined,
-                              onTap: () => widget.onOpenSpotlight(hit),
-                              onQuickAdd: () => widget.onOpenSpotlight(hit),
-                            ),
-                          );
-                        },
-                      ),
+          _HubAlbumRail(
+            height: _railHeight(context),
+            loading: _loadingRails && _spotlight.isEmpty,
+            emptyMessage: MediaCatalogService.discogsEnabled
+                ? 'Rien à afficher pour l’instant.'
+                : 'Configure Discogs pour le projecteur.',
+            emptyColor: scheme.onSurfaceVariant,
+            itemCount: _spotlight.length,
+            itemBuilder: (context, i, tileW) {
+              final hit = _spotlight[i];
+              return SizedBox(
+                width: tileW,
+                child: CatalogItemTile(
+                  name: hit['title'] ?? '',
+                  imageUrl: hit['image_url'],
+                  subtitle: hit['artist'],
+                  accent: Colors.red.shade600,
+                  minimalStyle: true,
+                  placeholderIcon: Icons.album_outlined,
+                  onTap: () => widget.onOpenSpotlight(hit),
+                  onQuickAdd: () => widget.onOpenSpotlight(hit),
+                ),
+              );
+            },
           ),
         ],
       ),
+    );
+  }
+
+  /// Tuiles plus larges sur PC pour éviter le « petit + espacé ».
+  static double _tileWidth(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (w >= 1200) return 156;
+    if (w >= 900) return 140;
+    if (w >= 700) return 128;
+    return 112;
+  }
+
+  static double _railHeight(BuildContext context) {
+    final tile = _tileWidth(context);
+    return tile + 36;
+  }
+}
+
+class _HubAlbumRail extends StatelessWidget {
+  final double height;
+  final bool loading;
+  final String emptyMessage;
+  final Color emptyColor;
+  final int itemCount;
+  final Widget Function(BuildContext context, int index, double tileW)
+      itemBuilder;
+
+  const _HubAlbumRail({
+    required this.height,
+    required this.loading,
+    required this.emptyMessage,
+    required this.emptyColor,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tileW = _MediaHubBodyState._tileWidth(context);
+    return SizedBox(
+      height: height,
+      child: loading
+          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+          : itemCount == 0
+              ? Center(
+                  child: Text(
+                    emptyMessage,
+                    style: TextStyle(color: emptyColor, fontSize: 13),
+                  ),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: itemCount,
+                  separatorBuilder: (_, _) => SizedBox(
+                    width: MediaQuery.sizeOf(context).width >= 900 ? 14 : 10,
+                  ),
+                  itemBuilder: (context, i) => itemBuilder(context, i, tileW),
+                ),
     );
   }
 }

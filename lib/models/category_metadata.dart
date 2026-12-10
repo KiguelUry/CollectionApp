@@ -134,6 +134,11 @@ enum PressingType {
   String get dbValue => name;
 
   String get label => switch (this) {
+        PressingType.original => 'Original',
+        PressingType.reissue => 'Rééd.',
+      };
+
+  String get longLabel => switch (this) {
         PressingType.original => 'Pressage original',
         PressingType.reissue => 'Réédition',
       };
@@ -441,8 +446,11 @@ class CategoryMetadata {
         }
         rows.add(MapEntry(
           'Pressage',
-          PressingType.fromDbValue(m['pressing']?.toString()).label,
+          PressingType.fromDbValue(m['pressing']?.toString()).longLabel,
         ));
+        if ((m['rpm']?.toString() ?? '').isNotEmpty) {
+          rows.add(MapEntry('Vitesse', m['rpm'].toString()));
+        }
         // N’affiche « Édition limitée » que si Oui (évite le « i → Non » bizarre).
         if (m['limited_edition'] == true) {
           rows.add(const MapEntry('Édition limitée', 'Oui'));

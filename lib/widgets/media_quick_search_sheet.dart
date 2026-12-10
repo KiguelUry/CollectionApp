@@ -6,6 +6,7 @@ import '../screens/media_artist_overview_screen.dart';
 import '../services/discogs_service.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/debounced_runner.dart';
+import '../utils/media_catalog_clean.dart';
 import 'bgg_network_image.dart';
 import 'isbn_scan_sheet.dart';
 import 'ui/empty_state.dart';
@@ -126,23 +127,37 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   Future<void> _scanBarcode() async {
     final outcome = await showIsbnScanSheet(
       context,
-      title: 'Code-barres / ISBN / EAN',
-      hint: 'Scanne le code ou saisis l’EAN / ISBN de l’album',
+      title: 'Code-barres / EAN / n° catalogue',
+      hint: 'Scanne l’EAN, ou saisis EAN / n° cat. (ex. ABCS 1502)',
       validateBookLookup: false,
     );
     final code = outcome?.singleIsbn;
     if (code == null || !mounted) return;
 
     setState(() => _loading = true);
-    final album = await MediaCatalogService.lookupByBarcode(code);
+    final album = await MediaCatalogService.lookupByCodeOrCatno(
+      code,
+      format: _format,
+    );
     if (!mounted) return;
     setState(() => _loading = false);
 
     if (album != null) {
       Navigator.pop(context, album);
     } else {
+      final looksCat = looksLikeCatalogNumber(code);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Aucun album pour ce code')),
+        SnackBar(
+          content: Text(
+            looksCat
+                ? 'Aucun album pour le n° catalogue « $code ». '
+                    'Essaie artiste + titre (ex. Ray Charles Greatest).'
+                : 'Aucun album pour « $code ». '
+                    'Vérifie l’EAN, ou cherche par artiste / titre '
+                    '(un n° type ABCS 1502 n’est pas un EAN).',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
       );
     }
   }

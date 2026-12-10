@@ -4,6 +4,7 @@ import '../models/category_metadata.dart';
 import '../models/media_format_ui.dart';
 import '../services/discogs_service.dart';
 import '../services/media_catalog_service.dart';
+import '../utils/media_catalog_clean.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
 import '../widgets/ui/empty_state.dart';
@@ -130,7 +131,7 @@ class _MediaArtistOverviewScreenState extends State<MediaArtistOverviewScreen> {
         title: title,
         artist: artistName,
         discogsMasterId: album['discogs_master_id'],
-        format: widget.format,
+        initialFormat: null, // Tous formats (CD + vinyle…), pas le filtre hub.
         coverUrl: album['image_url'],
       ),
     );
@@ -419,13 +420,13 @@ class _ArtistPressingsSheet extends StatefulWidget {
   final String title;
   final String artist;
   final String? discogsMasterId;
-  final MediaFormat format;
+  final MediaFormat? initialFormat;
   final String? coverUrl;
 
   const _ArtistPressingsSheet({
     required this.title,
     required this.artist,
-    required this.format,
+    this.initialFormat,
     this.discogsMasterId,
     this.coverUrl,
   });
@@ -436,25 +437,36 @@ class _ArtistPressingsSheet extends StatefulWidget {
 
 class _ArtistPressingsSheetState extends State<_ArtistPressingsSheet> {
   bool _loading = true;
-  List<Map<String, String>> _rows = [];
+  List<Map<String, String>> _allRows = [];
+  MediaFormat? _formatFilter;
 
   @override
   void initState() {
     super.initState();
+    _formatFilter = widget.initialFormat;
     _load();
+  }
+
+  List<Map<String, String>> get _rows {
+    final f = _formatFilter;
+    if (f == null) return _allRows;
+    return _allRows
+        .where((r) => MediaCatalogService.resolvedFormat(r, f) == f)
+        .toList();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    // Toujours charger tous formats, filtre côté UI.
     final rows = await MediaCatalogService.fetchPressings(
       title: widget.title,
       artist: widget.artist,
       discogsMasterId: widget.discogsMasterId,
-      format: widget.format,
+      format: null,
     );
     if (!mounted) return;
     setState(() {
-      _rows = rows;
+      _allRows = rows;
       _loading = false;
     });
   }
@@ -509,15 +521,45 @@ class _ArtistPressingsSheetState extends State<_ArtistPressingsSheet> {
               ],
             ),
           ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('Tous', style: TextStyle(fontSize: 12)),
+                    selected: _formatFilter == null,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _formatFilter = null),
+                  ),
+                ),
+                for (final f in MediaFormat.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(f.label, style: const TextStyle(fontSize: 12)),
+                      selected: _formatFilter == f,
+                      showCheckmark: false,
+                      avatar: Icon(f.icon, size: 16, color: f.color),
+                      onSelected: (_) => setState(() => _formatFilter = f),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _rows.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.layers_clear_outlined,
                         title: 'Aucun pressage',
-                        message:
-                            'Discogs n’a pas renvoyé de variants pour cet album.',
+                        message: _formatFilter == null
+                            ? 'Discogs n’a pas renvoyé de variants pour cet album.'
+                            : 'Rien en ${_formatFilter!.label} — essaie « Tous ».',
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
@@ -528,13 +570,16 @@ class _ArtistPressingsSheetState extends State<_ArtistPressingsSheet> {
                           final img = a['image_url'] ?? widget.coverUrl ?? '';
                           final fmt = MediaCatalogService.resolvedFormat(
                             a,
-                            widget.format,
+                            MediaFormat.vinyl,
                           );
                           final barcode = a['barcode'] ?? '';
                           final catno = a['catalog_number'] ?? '';
                           final country = a['country'] ?? '';
                           final label = a['label'] ?? '';
                           final pressing = a['pressing_format'] ?? '';
+                          final rpm = a['rpm'] ??
+                              vinylRpmFromPressing(pressing) ??
+                              '';
                           return Material(
                             color: Theme.of(context)
                                 .colorScheme
@@ -575,6 +620,7 @@ class _ArtistPressingsSheetState extends State<_ArtistPressingsSheet> {
                                           Text(
                                             [
                                               fmt.label,
+                                              if (rpm.isNotEmpty) rpm,
                                               if ((a['year'] ?? '').isNotEmpty)
                                                 a['year']!,
                                               if (country.isNotEmpty) country,

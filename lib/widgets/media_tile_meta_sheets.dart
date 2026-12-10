@@ -62,7 +62,7 @@ Future<void> showMediaPressingSheet(
                   decoration: const InputDecoration(labelText: 'Pressage'),
                   items: [
                     for (final p in PressingType.values)
-                      DropdownMenuItem(value: p, child: Text(p.label)),
+                      DropdownMenuItem(value: p, child: Text(p.longLabel)),
                   ],
                   onChanged: readOnly
                       ? null
