@@ -48,8 +48,8 @@ TMDB · Letterboxd · **vu / à voir / à revoir** (tuiles + fiche + file hub) �
 RAWG · Steam · **statut + %** · **heures / sessions** · **file À jouer** · classement · discover.
 
 ### Vinyles / CD / Cassette ★★★★
-**Hub signature** (disques actions + rails collection / spotlight) · Discogs + MusicBrainz · EAN → format · scan web · grille GSM **carrée** + puces JdS-like (note, lieu, format, couleur/pressage) · fiche **sleeve peek** · recherche **dédoublonnée** (master / N pressages) + **Voir l’artiste** · aperçu artiste (MB → pressages Discogs) · Découvrir **rails** (Récents / Tendances / Classiques / Niche) · écoutes / marché / tags / prêt.  
-Plus tard : concerts (Songkick), IA optionnelle.
+**Hub signature** (disques actions + rails collection / spotlight, tuiles larges PC) · Discogs + MusicBrainz · EAN / n° catalogue · scan web · grille GSM **carrée** + puces JdS-like · fiche **sleeve peek** · recherche **dédoublonnée** + **Voir l’artiste** · aperçu artiste (MB → pressages Discogs, tri **Année / Populaires / Note / Rolling Stone 500**) · Découvrir **rails** · écoutes / marché / tags / prêt.  
+Plus tard : concerts, Grammy MB series, IA.
 
 ### Lego ★★
 Rebrickable · **% monté** · file À monter · suggestions amis.

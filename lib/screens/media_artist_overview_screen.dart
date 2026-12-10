@@ -35,8 +35,12 @@ class _MediaArtistOverviewScreenState extends State<MediaArtistOverviewScreen> {
   String? _bio;
   List<Map<String, String>> _albums = [];
   List<Map<String, String>> _artistHits = [];
+  ArtistAlbumSort _sort = ArtistAlbumSort.year;
   bool _loading = true;
   String? _error;
+
+  List<Map<String, String>> get _sortedAlbums =>
+      MediaCatalogService.sortArtistAlbums(_albums, _sort);
 
   @override
   void initState() {
@@ -164,7 +168,9 @@ class _MediaArtistOverviewScreenState extends State<MediaArtistOverviewScreen> {
                   : _ArtistBody(
                       artist: _artist!,
                       bio: _bio,
-                      albums: _albums,
+                      albums: _sortedAlbums,
+                      sort: _sort,
+                      onSortChanged: (s) => setState(() => _sort = s),
                       accent: _accent,
                       onAlbumTap: _openAlbum,
                     ),
@@ -234,6 +240,8 @@ class _ArtistBody extends StatelessWidget {
   final Map<String, String> artist;
   final String? bio;
   final List<Map<String, String>> albums;
+  final ArtistAlbumSort sort;
+  final ValueChanged<ArtistAlbumSort> onSortChanged;
   final Color accent;
   final ValueChanged<Map<String, String>> onAlbumTap;
 
@@ -241,6 +249,8 @@ class _ArtistBody extends StatelessWidget {
     required this.artist,
     required this.bio,
     required this.albums,
+    required this.sort,
+    required this.onSortChanged,
     required this.accent,
     required this.onAlbumTap,
   });
@@ -254,6 +264,7 @@ class _ArtistBody extends StatelessWidget {
       if ((artist['disambiguation'] ?? '').isNotEmpty)
         artist['disambiguation']!,
     ].join(' · ');
+    final wide = MediaQuery.sizeOf(context).width >= 900;
 
     return CustomScrollView(
       slivers: [
@@ -298,7 +309,7 @@ class _ArtistBody extends StatelessWidget {
                       ],
                       const SizedBox(height: 4),
                       Text(
-                        '${albums.length} album${albums.length == 1 ? '' : 's'}',
+                        '${albums.length} album${albums.length == 1 ? '' : 's'} · Discogs want / RS 500',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -315,7 +326,7 @@ class _ArtistBody extends StatelessWidget {
         if (bio != null && bio!.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Text(
                 bio!,
                 style: TextStyle(
@@ -326,6 +337,27 @@ class _ArtistBody extends StatelessWidget {
               ),
             ),
           ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              children: [
+                for (final s in ArtistAlbumSort.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(_sortLabel(s), style: const TextStyle(fontSize: 12)),
+                      selected: sort == s,
+                      showCheckmark: false,
+                      onSelected: (_) => onSortChanged(s),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
         if (albums.isEmpty)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -335,83 +367,134 @@ class _ArtistBody extends StatelessWidget {
               message: 'Pas de discographie groupée pour cet artiste.',
             ),
           )
+        else if (wide)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 420,
+                mainAxisExtent: 78,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 8,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => _AlbumRow(
+                  album: albums[i],
+                  accent: accent,
+                  onTap: () => onAlbumTap(albums[i]),
+                ),
+                childCount: albums.length,
+              ),
+            ),
+          )
         else
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
             sliver: SliverList.separated(
               itemCount: albums.length,
               separatorBuilder: (_, _) => const SizedBox(height: 6),
-              itemBuilder: (context, i) {
-                final a = albums[i];
-                final cover = a['image_url'] ?? '';
-                final year = a['year'] ?? '';
-                return Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => onAlbumTap(a),
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: cover.isNotEmpty
-                                ? SizedBox(
-                                    width: 52,
-                                    height: 52,
-                                    child: BggNetworkImage(url: cover),
-                                  )
-                                : Container(
-                                    width: 52,
-                                    height: 52,
-                                    color: accent.withValues(alpha: 0.12),
-                                    child: Icon(
-                                      Icons.album_outlined,
-                                      color: accent,
-                                    ),
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  a['title'] ?? '',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (year.isNotEmpty)
-                                  Text(
-                                    year,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.layers_outlined,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
+              itemBuilder: (context, i) => _AlbumRow(
+                album: albums[i],
+                accent: accent,
+                onTap: () => onAlbumTap(albums[i]),
+              ),
             ),
           ),
       ],
+    );
+  }
+
+  static String _sortLabel(ArtistAlbumSort s) => switch (s) {
+        ArtistAlbumSort.year => 'Année',
+        ArtistAlbumSort.popular => 'Populaires',
+        ArtistAlbumSort.rating => 'Note Discogs',
+        ArtistAlbumSort.rollingStone => 'Rolling Stone',
+      };
+}
+
+class _AlbumRow extends StatelessWidget {
+  final Map<String, String> album;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _AlbumRow({
+    required this.album,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = album['image_url'] ?? '';
+    final year = album['year'] ?? '';
+    final want = album['discogs_want'] ?? '';
+    final rating = album['discogs_rating'] ?? '';
+    final rs = album['rolling_stone_rank'] ?? '';
+    final meta = [
+      if (year.isNotEmpty) year,
+      if (want.isNotEmpty) '♥ $want',
+      if (rating.isNotEmpty) '★ ${double.tryParse(rating)?.toStringAsFixed(1) ?? rating}',
+      if (rs.isNotEmpty) 'RS #$rs',
+    ].join(' · ');
+
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: cover.isNotEmpty
+                    ? SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: BggNetworkImage(url: cover),
+                      )
+                    : Container(
+                        width: 52,
+                        height: 52,
+                        color: accent.withValues(alpha: 0.12),
+                        child: Icon(Icons.album_outlined, color: accent),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      album['title'] ?? '',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (meta.isNotEmpty)
+                      Text(
+                        meta,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.layers_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

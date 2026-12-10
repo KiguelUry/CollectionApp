@@ -1,0 +1,3502 @@
+[
+    {
+        "album": "Whats Going On",
+        "artist": "Marvin Gaye",
+        "label": "Tamla/Motown",
+        "rank": 1,
+        "year": 1971
+    },
+    {
+        "album": "Pet Sounds",
+        "artist": "The Beach Boys",
+        "label": "Capitol",
+        "rank": 2,
+        "year": 1966
+    },
+    {
+        "album": "Blue",
+        "artist": "Joni Mitchell",
+        "label": "Reprise",
+        "rank": 3,
+        "year": 1971
+    },
+    {
+        "album": "Songs in the Key of Life",
+        "artist": "Stevie Wonder",
+        "label": "Tamla/Motown",
+        "rank": 4,
+        "year": 1976
+    },
+    {
+        "album": "Abbey Road",
+        "artist": "The Beatles",
+        "label": "Apple",
+        "rank": 5,
+        "year": 1969
+    },
+    {
+        "album": "Nevermind",
+        "artist": "Nirvana",
+        "label": "Geffen",
+        "rank": 6,
+        "year": 1991
+    },
+    {
+        "album": "Rumours",
+        "artist": "Fleetwood Mac",
+        "label": "Warner Bros.",
+        "rank": 7,
+        "year": 1977
+    },
+    {
+        "album": "Purple Rain",
+        "artist": "Prince and the Revolution",
+        "label": "Warner Bros.",
+        "rank": 8,
+        "year": 1984
+    },
+    {
+        "album": "Blood on the Tracks",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 9,
+        "year": 1975
+    },
+    {
+        "album": "The Miseducation of Lauryn Hill",
+        "artist": "Lauryn Hill",
+        "label": "Ruffhouse/Columbia",
+        "rank": 10,
+        "year": 1998
+    },
+    {
+        "album": "Revolver",
+        "artist": "The Beatles",
+        "label": "Apple",
+        "rank": 11,
+        "year": 1966
+    },
+    {
+        "album": "Thriller",
+        "artist": "Michael Jackson",
+        "label": "Epic",
+        "rank": 12,
+        "year": 1982
+    },
+    {
+        "album": "I Never Loved a Man the Way I Love You",
+        "artist": "Aretha Franklin",
+        "label": "Atlantic",
+        "rank": 13,
+        "year": 1967
+    },
+    {
+        "album": "Exile on Main Street",
+        "artist": "The Rolling Stones",
+        "label": "Rolling Stones Records",
+        "rank": 14,
+        "year": 1972
+    },
+    {
+        "album": "It Takes a Nation of Millions to Hold Us Back",
+        "artist": "Public Enemy",
+        "label": "Def Jam",
+        "rank": 15,
+        "year": 1988
+    },
+    {
+        "album": "London Calling",
+        "artist": "The Clash",
+        "label": "CBS",
+        "rank": 16,
+        "year": 1979
+    },
+    {
+        "album": "My Beautiful Dark Twisted Fantasy",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 17,
+        "year": 2010
+    },
+    {
+        "album": "Highway 61 Revisited",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 18,
+        "year": 1965
+    },
+    {
+        "album": "To Pimp a Butterfly",
+        "artist": "Kendrick Lamar",
+        "label": "TDE",
+        "rank": 19,
+        "year": 2015
+    },
+    {
+        "album": "Kid A",
+        "artist": "Radiohead",
+        "label": "Parlophone",
+        "rank": 20,
+        "year": 2000
+    },
+    {
+        "album": "Born to Run",
+        "artist": "Bruce Springsteen",
+        "label": "Columbia",
+        "rank": 21,
+        "year": 1975
+    },
+    {
+        "album": "Ready to Die",
+        "artist": "The Notorious B.I.G.",
+        "label": "Bad Boy",
+        "rank": 22,
+        "year": 1994
+    },
+    {
+        "album": "The Velvet Underground and Nico",
+        "artist": "The Velvet Underground",
+        "label": "Verve",
+        "rank": 23,
+        "year": 1967
+    },
+    {
+        "album": "Sgt. Pepper’s Lonely Hearts Club Band",
+        "artist": "The Beatles",
+        "label": "Capitol",
+        "rank": 24,
+        "year": 1967
+    },
+    {
+        "album": "Tapestry",
+        "artist": "Carole King",
+        "label": "Sony",
+        "rank": 25,
+        "year": 1971
+    },
+    {
+        "album": "Horses",
+        "artist": "Patti Smith",
+        "label": "Arista",
+        "rank": 26,
+        "year": 1975
+    },
+    {
+        "album": "Enter the Wu-Tang(36 Chambers)",
+        "artist": "Wu-Tang Clan",
+        "label": "Loud",
+        "rank": 27,
+        "year": 1993
+    },
+    {
+        "album": "Voodoo",
+        "artist": "D’Angelo",
+        "label": "EMI",
+        "rank": 28,
+        "year": 2000
+    },
+    {
+        "album": "White Album",
+        "artist": "The Beatles",
+        "label": "Apple",
+        "rank": 29,
+        "year": 1968
+    },
+    {
+        "album": "Are You Experienced",
+        "artist": "Jimi Hendrix",
+        "label": "Track",
+        "rank": 30,
+        "year": 1967
+    },
+    {
+        "album": "Kind of Blue",
+        "artist": "Miles Davis",
+        "label": "Columbia",
+        "rank": 31,
+        "year": 1959
+    },
+    {
+        "album": "Lemonade",
+        "artist": "Beyoncé",
+        "label": "Parkwood/Columbia",
+        "rank": 32,
+        "year": 2016
+    },
+    {
+        "album": "Back to Black",
+        "artist": "Amy Winehouse",
+        "label": "Island",
+        "rank": 33,
+        "year": 2006
+    },
+    {
+        "album": "Innervisions",
+        "artist": "Stevie Wonder",
+        "label": "Tamla/Motown",
+        "rank": 34,
+        "year": 1973
+    },
+    {
+        "album": "Rubber Soul",
+        "artist": "The Beatles",
+        "label": "Parlophone",
+        "rank": 35,
+        "year": 1965
+    },
+    {
+        "album": "Off the Wall",
+        "artist": "Michael Jackson",
+        "label": "Epic",
+        "rank": 36,
+        "year": 1979
+    },
+    {
+        "album": "The Chronic",
+        "artist": "Dr. Dre",
+        "label": "Deathrow",
+        "rank": 37,
+        "year": 1992
+    },
+    {
+        "album": "Blonde on Blonde",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 38,
+        "year": 1966
+    },
+    {
+        "album": "Remain in Light",
+        "artist": "Talking Heads",
+        "label": "Sire",
+        "rank": 39,
+        "year": 1980
+    },
+    {
+        "album": "The Rise and Fall of Ziggy Stardust and the Spiders From Mars",
+        "artist": "David Bowie",
+        "label": "RCA",
+        "rank": 40,
+        "year": 1972
+    },
+    {
+        "album": "Let It Bleed",
+        "artist": "The Rolling Stones",
+        "label": "ABKCO",
+        "rank": 41,
+        "year": 1969
+    },
+    {
+        "album": "OK Computer",
+        "artist": "Radiohead",
+        "label": "Capitol",
+        "rank": 42,
+        "year": 1997
+    },
+    {
+        "album": "The Low End Theory",
+        "artist": "A Tribe Called Quest",
+        "label": "Jive",
+        "rank": 43,
+        "year": 1991
+    },
+    {
+        "album": "Illmatic",
+        "artist": "Nas",
+        "label": "Columbia",
+        "rank": 44,
+        "year": 1994
+    },
+    {
+        "album": "Sign O the Times",
+        "artist": "Prince",
+        "label": "Paisley Park/Warner Bros.",
+        "rank": 45,
+        "year": 1987
+    },
+    {
+        "album": "Graceland",
+        "artist": "Paul Simon",
+        "label": "Columbia",
+        "rank": 46,
+        "year": 1986
+    },
+    {
+        "album": "Ramones",
+        "artist": "Ramones",
+        "label": "Sire",
+        "rank": 47,
+        "year": 1976
+    },
+    {
+        "album": "Legend",
+        "artist": "Bob Marley and the Wailers",
+        "label": "Island",
+        "rank": 48,
+        "year": 1984
+    },
+    {
+        "album": "Aquemini",
+        "artist": "OutKast",
+        "label": "LaFace",
+        "rank": 49,
+        "year": 1998
+    },
+    {
+        "album": "The Blueprint",
+        "artist": "Jay-Z",
+        "label": "Roc-A-Fella",
+        "rank": 50,
+        "year": 2001
+    },
+    {
+        "album": "The Great Twenty-Eight",
+        "artist": "Chuck Berry",
+        "label": "Chess",
+        "rank": 51,
+        "year": 1982
+    },
+    {
+        "album": "Station to Station",
+        "artist": "David Bowie",
+        "label": "RCA",
+        "rank": 52,
+        "year": 1976
+    },
+    {
+        "album": "Electric Ladyland",
+        "artist": "Jimi Hendrix",
+        "label": "Reprise",
+        "rank": 53,
+        "year": 1968
+    },
+    {
+        "album": "Star Time",
+        "artist": "James Brown",
+        "label": "Polydor",
+        "rank": 54,
+        "year": 1991
+    },
+    {
+        "album": "The Dark Side of the Moon",
+        "artist": "Pink Floyd",
+        "label": "EMI",
+        "rank": 55,
+        "year": 1973
+    },
+    {
+        "album": "Exile in Guyville",
+        "artist": "Liz Phair",
+        "label": "Matador",
+        "rank": 56,
+        "year": 1993
+    },
+    {
+        "album": "The Band",
+        "artist": "The Band",
+        "label": "Capitol",
+        "rank": 57,
+        "year": 1969
+    },
+    {
+        "album": "Led Zeppelin IV",
+        "artist": "Led Zeppelin",
+        "label": "Atlantic",
+        "rank": 58,
+        "year": 1971
+    },
+    {
+        "album": "Talking Book",
+        "artist": "Stevie Wonder",
+        "label": "Tamla/Motown",
+        "rank": 59,
+        "year": 1972
+    },
+    {
+        "album": "Astral Weeks",
+        "artist": "Van Morrison",
+        "label": "Warner Bros.",
+        "rank": 60,
+        "year": 1968
+    },
+    {
+        "album": "Paid in Full",
+        "artist": "Eric B. and Rakim",
+        "label": "4th & B’way",
+        "rank": 61,
+        "year": 1987
+    },
+    {
+        "album": "Appetite for Destruction",
+        "artist": "Guns N’ Roses",
+        "label": "Geffen",
+        "rank": 62,
+        "year": 1987
+    },
+    {
+        "album": "Aja",
+        "artist": "Steely Dan",
+        "label": "ABC",
+        "rank": 63,
+        "year": 1977
+    },
+    {
+        "album": "Stankonia",
+        "artist": "OutKast",
+        "label": "LaFace",
+        "rank": 64,
+        "year": 2000
+    },
+    {
+        "album": "Live at the Apollo",
+        "artist": "James Brown",
+        "label": "King",
+        "rank": 65,
+        "year": 1963
+    },
+    {
+        "album": "A Love Supreme",
+        "artist": "John Coltrane",
+        "label": "Impulse!",
+        "rank": 66,
+        "year": 1965
+    },
+    {
+        "album": "Reasonable Doubt",
+        "artist": "Jay-Z",
+        "label": "Roc-A-Fella",
+        "rank": 67,
+        "year": 1996
+    },
+    {
+        "album": "Hounds of Love",
+        "artist": "Kate Bush",
+        "label": "EMI",
+        "rank": 68,
+        "year": 1985
+    },
+    {
+        "album": "Jagged Little Pill",
+        "artist": "Alanis Morissette",
+        "label": "Maverick",
+        "rank": 69,
+        "year": 1995
+    },
+    {
+        "album": "Straight Outta Compton",
+        "artist": "N.W.A",
+        "label": "Ruthless",
+        "rank": 70,
+        "year": 1988
+    },
+    {
+        "album": "Exodus",
+        "artist": "Bob Marley and the Wailers",
+        "label": "Island",
+        "rank": 71,
+        "year": 1977
+    },
+    {
+        "album": "Harvest",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 72,
+        "year": 1972
+    },
+    {
+        "album": "Loveless",
+        "artist": "My Bloody Valentine",
+        "label": "Sire",
+        "rank": 73,
+        "year": 1991
+    },
+    {
+        "album": "The College Dropout",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 74,
+        "year": 2004
+    },
+    {
+        "album": "Lady Soul",
+        "artist": "Aretha Franklin",
+        "label": "Atlantic",
+        "rank": 75,
+        "year": 1968
+    },
+    {
+        "album": "Superfly",
+        "artist": "Curtis Mayfield",
+        "label": "Curtom",
+        "rank": 76,
+        "year": 1972
+    },
+    {
+        "album": "Whos Next",
+        "artist": "The Who",
+        "label": "Decca",
+        "rank": 77,
+        "year": 1971
+    },
+    {
+        "album": "The Sun Sessions",
+        "artist": "Elvis Presley",
+        "label": "RCA",
+        "rank": 78,
+        "year": 1976
+    },
+    {
+        "album": "Blond",
+        "artist": "Frank Ocean",
+        "label": "Boys Don’t Cry",
+        "rank": 79,
+        "year": 2016
+    },
+    {
+        "album": "Never Mind the Bollocks Here’s the Sex Pistols",
+        "artist": "The Sex Pistols",
+        "label": "Warner Bros.",
+        "rank": 80,
+        "year": 1977
+    },
+    {
+        "album": "Beyoncé",
+        "artist": "Beyoncé",
+        "label": "Parkwood/Columbia",
+        "rank": 81,
+        "year": 2013
+    },
+    {
+        "album": "There’s a Riot Goin’ On",
+        "artist": "Sly and the Family Stone",
+        "label": "Epic",
+        "rank": 82,
+        "year": 1971
+    },
+    {
+        "album": "Dusty in Memphis",
+        "artist": "Dusty Springfield",
+        "label": "Atlantic",
+        "rank": 83,
+        "year": 1969
+    },
+    {
+        "album": "Back in Black",
+        "artist": "AC/DC",
+        "label": "Atlantic",
+        "rank": 84,
+        "year": 1980
+    },
+    {
+        "album": "Plastic Ono Band",
+        "artist": "John Lennon",
+        "label": "Apple",
+        "rank": 85,
+        "year": 1970
+    },
+    {
+        "album": "The Doors",
+        "artist": "The Doors",
+        "label": "Elektra",
+        "rank": 86,
+        "year": 1967
+    },
+    {
+        "album": "Bitches Brew",
+        "artist": "Miles Davis",
+        "label": "Columbia",
+        "rank": 87,
+        "year": 1970
+    },
+    {
+        "album": "Hunky Dory",
+        "artist": "David Bowie",
+        "label": "RCA",
+        "rank": 88,
+        "year": 1971
+    },
+    {
+        "album": "Baduizm",
+        "artist": "Erykah Badu",
+        "label": "Kedar",
+        "rank": 89,
+        "year": 1997
+    },
+    {
+        "album": "After the Gold Rush",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 90,
+        "year": 1970
+    },
+    {
+        "album": "Darkness on the Edge of Town",
+        "artist": "Bruce Springsteen",
+        "label": "Columbia",
+        "rank": 91,
+        "year": 1978
+    },
+    {
+        "album": "Axis: Bold as Love",
+        "artist": "The Jimi Hendrix Experience",
+        "label": "Track",
+        "rank": 92,
+        "year": 1967
+    },
+    {
+        "album": "Supa Dupa Fly",
+        "artist": "Missy “Misdemeanor” Elliott",
+        "label": "Goldmind",
+        "rank": 93,
+        "year": 1997
+    },
+    {
+        "album": "Fun House",
+        "artist": "The Stooges",
+        "label": "Elektra",
+        "rank": 94,
+        "year": 1970
+    },
+    {
+        "album": "Take Care",
+        "artist": "Drake",
+        "label": "Cash Money",
+        "rank": 95,
+        "year": 2011
+    },
+    {
+        "album": "Automatic for the People",
+        "artist": "R.E.M.",
+        "label": "Warner Bros.",
+        "rank": 96,
+        "year": 1992
+    },
+    {
+        "album": "Master of Puppets",
+        "artist": "Metallica",
+        "label": "Elektra",
+        "rank": 97,
+        "year": 1986
+    },
+    {
+        "album": "Car Wheels on a Gravel Road",
+        "artist": "Lucinda Williams",
+        "label": "Mercury",
+        "rank": 98,
+        "year": 1998
+    },
+    {
+        "album": "Red",
+        "artist": "Taylor Swift",
+        "label": "Big Machine",
+        "rank": 99,
+        "year": 2012
+    },
+    {
+        "album": "Music From Big Pink",
+        "artist": "The Band",
+        "label": "Capitol",
+        "rank": 100,
+        "year": 1968
+    },
+    {
+        "album": "Led Zeppelin",
+        "artist": "Led Zeppelin",
+        "label": "Atlantic",
+        "rank": 101,
+        "year": 1969
+    },
+    {
+        "album": "The Clash",
+        "artist": "The Clash",
+        "label": "CBS",
+        "rank": 102,
+        "year": 1977
+    },
+    {
+        "album": "Three Feet High And Rising",
+        "artist": "De La Soul",
+        "label": "Tommy Boy",
+        "rank": 103,
+        "year": 1989
+    },
+    {
+        "album": "Sticky Fingers",
+        "artist": "The Rolling Stones",
+        "label": "Rolling Stones",
+        "rank": 104,
+        "year": 1971
+    },
+    {
+        "album": "At Fillmore East",
+        "artist": "The Allman Brothers",
+        "label": "Capricorn",
+        "rank": 105,
+        "year": 1971
+    },
+    {
+        "album": "Live Through This",
+        "artist": "Hole",
+        "label": "Geffen",
+        "rank": 106,
+        "year": 1994
+    },
+    {
+        "album": "Marquee Moon",
+        "artist": "Television",
+        "label": "Elektra",
+        "rank": 107,
+        "year": 1977
+    },
+    {
+        "album": "When the Pawn ...",
+        "artist": "Fiona Apple",
+        "label": "Epic",
+        "rank": 108,
+        "year": 1999
+    },
+    {
+        "album": "Transformer",
+        "artist": "Lou Reed",
+        "label": "RCA",
+        "rank": 109,
+        "year": 1972
+    },
+    {
+        "album": "Court and Spark",
+        "artist": "Joni Mitchell",
+        "label": "Asylum",
+        "rank": 110,
+        "year": 1974
+    },
+    {
+        "album": "Control",
+        "artist": "Janet Jackson",
+        "label": "A&M",
+        "rank": 111,
+        "year": 1986
+    },
+    {
+        "album": "Goodbye Yellow Brick Road",
+        "artist": "Elton John",
+        "label": "MCA",
+        "rank": 112,
+        "year": 1973
+    },
+    {
+        "album": "The Queen Is Dead",
+        "artist": "The Smiths",
+        "label": "Sire",
+        "rank": 113,
+        "year": 1986
+    },
+    {
+        "album": "Is This It",
+        "artist": "The Strokes",
+        "label": "RCA",
+        "rank": 114,
+        "year": 2001
+    },
+    {
+        "album": "good kid",
+        "artist": "Kendrick Lamar",
+        "label": "TDE",
+        "rank": 115,
+        "year": 2012
+    },
+    {
+        "album": "Disintegration",
+        "artist": "The Cure",
+        "label": "Fiction",
+        "rank": 116,
+        "year": 1989
+    },
+    {
+        "album": "Late Registration",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 117,
+        "year": 2005
+    },
+    {
+        "album": "Hotel California",
+        "artist": "The Eagles",
+        "label": "Asylum",
+        "rank": 118,
+        "year": 1976
+    },
+    {
+        "album": "Stand!",
+        "artist": "Sly and the Family Stone",
+        "label": "Epic",
+        "rank": 119,
+        "year": 1969
+    },
+    {
+        "album": "Moondance",
+        "artist": "Van Morrison",
+        "label": "Warner Bros.",
+        "rank": 120,
+        "year": 1970
+    },
+    {
+        "album": "This Year’s Model",
+        "artist": "Elvis Costello",
+        "label": "Columbia",
+        "rank": 121,
+        "year": 1978
+    },
+    {
+        "album": "The Downward Spiral",
+        "artist": "Nine Inch Nails",
+        "label": "Nothing/Interscope",
+        "rank": 122,
+        "year": 1994
+    },
+    {
+        "album": "Led Zeppelin II",
+        "artist": "Led Zeppelin",
+        "label": "Atlantic",
+        "rank": 123,
+        "year": 1969
+    },
+    {
+        "album": "Achtung Baby",
+        "artist": "U2",
+        "label": "Island",
+        "rank": 124,
+        "year": 1991
+    },
+    {
+        "album": "Pauls Boutique",
+        "artist": "Beastie Boys",
+        "label": "Capitol",
+        "rank": 125,
+        "year": 1989
+    },
+    {
+        "album": "My Life",
+        "artist": "Mary J. Blige",
+        "label": "Uptown",
+        "rank": 126,
+        "year": 1994
+    },
+    {
+        "album": "Modern Sounds in Country and Western Music",
+        "artist": "Ray Charles",
+        "label": "ABC-Paramount",
+        "rank": 127,
+        "year": 1962
+    },
+    {
+        "album": "A Night at the Opera",
+        "artist": "Queen",
+        "label": "Elektra",
+        "rank": 128,
+        "year": 1975
+    },
+    {
+        "album": "The Wall",
+        "artist": "Pink Floyd",
+        "label": "Columbia",
+        "rank": 129,
+        "year": 1979
+    },
+    {
+        "album": "1999",
+        "artist": "Prince",
+        "label": "Warner Bros.",
+        "rank": 130,
+        "year": 1982
+    },
+    {
+        "album": "Dummy",
+        "artist": "Portishead",
+        "label": "Go! Beat",
+        "rank": 131,
+        "year": 1994
+    },
+    {
+        "album": "40 Greatest Hits",
+        "artist": "Hank Williams",
+        "label": "Polydor",
+        "rank": 132,
+        "year": 1978
+    },
+    {
+        "album": "Hejira",
+        "artist": "Joni Mitchell",
+        "label": "Asylum",
+        "rank": 133,
+        "year": 1976
+    },
+    {
+        "album": "The Score",
+        "artist": "Fugees",
+        "label": "Columbia",
+        "rank": 134,
+        "year": 1996
+    },
+    {
+        "album": "The Joshua Tree",
+        "artist": "U2",
+        "label": "Island",
+        "rank": 135,
+        "year": 1987
+    },
+    {
+        "album": "Maggot Brain",
+        "artist": "Funkadelic",
+        "label": "Westbound",
+        "rank": 136,
+        "year": 1971
+    },
+    {
+        "album": "21",
+        "artist": "Adele",
+        "label": "Columbia",
+        "rank": 137,
+        "year": 2011
+    },
+    {
+        "album": "The Immaculate Collection",
+        "artist": "Madonna",
+        "label": "Sire",
+        "rank": 138,
+        "year": 1990
+    },
+    {
+        "album": "Paranoid",
+        "artist": "Black Sabbath",
+        "label": "Vertigo",
+        "rank": 139,
+        "year": 1970
+    },
+    {
+        "album": "Catch a Fire",
+        "artist": "Bob Marley and the Wailers",
+        "label": "Island",
+        "rank": 140,
+        "year": 1973
+    },
+    {
+        "album": "Doolittle",
+        "artist": "Pixies",
+        "label": "4AD/Elektra",
+        "rank": 141,
+        "year": 1989
+    },
+    {
+        "album": "Born in the U.S.A.",
+        "artist": "Bruce Springsteen",
+        "label": "Columbia",
+        "rank": 142,
+        "year": 1984
+    },
+    {
+        "album": "The Velvet Underground",
+        "artist": "The Velvet Underground",
+        "label": "MGM",
+        "rank": 143,
+        "year": 1969
+    },
+    {
+        "album": "Physical Graffiti",
+        "artist": "Led Zeppelin",
+        "label": "Swan Song",
+        "rank": 144,
+        "year": 1975
+    },
+    {
+        "album": "The Marshall Mathers LP",
+        "artist": "Eminem",
+        "label": "Interscope",
+        "rank": 145,
+        "year": 2000
+    },
+    {
+        "album": "Parallel Lines",
+        "artist": "Blondie",
+        "label": "Chrysalis",
+        "rank": 146,
+        "year": 1978
+    },
+    {
+        "album": "Grace",
+        "artist": "Jeff Buckley",
+        "label": "Columbia",
+        "rank": 147,
+        "year": 1994
+    },
+    {
+        "album": "Channel Orange",
+        "artist": "Frank Ocean",
+        "label": "Def Jam",
+        "rank": 148,
+        "year": 2012
+    },
+    {
+        "album": "John Prine",
+        "artist": "John Prine",
+        "label": "Atlantic",
+        "rank": 149,
+        "year": 1971
+    },
+    {
+        "album": "Nebraska",
+        "artist": "Bruce Springsteen",
+        "label": "Columbia",
+        "rank": 150,
+        "year": 1982
+    },
+    {
+        "album": "Faith",
+        "artist": "George Michael",
+        "label": "Columbia",
+        "rank": 151,
+        "year": 1987
+    },
+    {
+        "album": "Pretenders",
+        "artist": "The Pretenders",
+        "label": "Sire",
+        "rank": 152,
+        "year": 1980
+    },
+    {
+        "album": "Rid of Me",
+        "artist": "PJ Harvey",
+        "label": "Island",
+        "rank": 153,
+        "year": 1993
+    },
+    {
+        "album": "Amazing Grace",
+        "artist": "Aretha Franklin",
+        "label": "Atlantic",
+        "rank": 154,
+        "year": 1972
+    },
+    {
+        "album": "The Black Album",
+        "artist": "Jay-Z",
+        "label": "Roc-A-Fella",
+        "rank": 155,
+        "year": 2003
+    },
+    {
+        "album": "Let It Be",
+        "artist": "The Replacements",
+        "label": "Twin/Tone",
+        "rank": 156,
+        "year": 1984
+    },
+    {
+        "album": "(Whats the Story) Morning Glory?",
+        "artist": "Oasis",
+        "label": "Epic",
+        "rank": 157,
+        "year": 1995
+    },
+    {
+        "album": "Mamas Gun",
+        "artist": "Erykah Badu",
+        "label": "Motown",
+        "rank": 158,
+        "year": 2000
+    },
+    {
+        "album": "Synchronicity",
+        "artist": "The Police",
+        "label": "A&M",
+        "rank": 159,
+        "year": 1983
+    },
+    {
+        "album": "Ten",
+        "artist": "Pearl Jam",
+        "label": "Epic",
+        "rank": 160,
+        "year": 1991
+    },
+    {
+        "album": "Stills &amp; Nash",
+        "artist": "Crosby",
+        "label": "Atlantic",
+        "rank": 161,
+        "year": 1969
+    },
+    {
+        "album": "Different Class",
+        "artist": "Pulp",
+        "label": "Island",
+        "rank": 162,
+        "year": 1995
+    },
+    {
+        "album": "Saturday Night Fever",
+        "artist": "Various Artists",
+        "label": "RSO",
+        "rank": 163,
+        "year": 1977
+    },
+    {
+        "album": "At Folsom Prison",
+        "artist": "Johnny Cash",
+        "label": "Columbia",
+        "rank": 164,
+        "year": 1968
+    },
+    {
+        "album": "Murmur",
+        "artist": "R.E.M.",
+        "label": "I.R.S.",
+        "rank": 165,
+        "year": 1983
+    },
+    {
+        "album": "20 Golden Greats",
+        "artist": "Buddy Holly",
+        "label": "MCA",
+        "rank": 166,
+        "year": 1978
+    },
+    {
+        "album": "Violator",
+        "artist": "Depeche Mode",
+        "label": "Sire",
+        "rank": 167,
+        "year": 1990
+    },
+    {
+        "album": "Can’t Buy a Thrill",
+        "artist": "Steely Dan",
+        "label": "ABC",
+        "rank": 168,
+        "year": 1972
+    },
+    {
+        "album": "The Stranger",
+        "artist": "Billy Joel",
+        "label": "Columbia",
+        "rank": 169,
+        "year": 1977
+    },
+    {
+        "album": "Disraeli Gears",
+        "artist": "Cream",
+        "label": "Reaction",
+        "rank": 170,
+        "year": 1967
+    },
+    {
+        "album": "Daydream Nation",
+        "artist": "Sonic Youth",
+        "label": "Enigma",
+        "rank": 171,
+        "year": 1988
+    },
+    {
+        "album": "Bridge Over Troubled Water",
+        "artist": "Simon and Garfunkel",
+        "label": "Columbia",
+        "rank": 172,
+        "year": 1970
+    },
+    {
+        "album": "In Utero",
+        "artist": "Nirvana",
+        "label": "Geffen",
+        "rank": 173,
+        "year": 1993
+    },
+    {
+        "album": "The Harder They Come: Original Soundtrack",
+        "artist": "Jimmy Cliff and Various Artists",
+        "label": "Mango",
+        "rank": 174,
+        "year": 1972
+    },
+    {
+        "album": "DAMN.",
+        "artist": "Kendrick Lamar",
+        "label": "TDE",
+        "rank": 175,
+        "year": 2017
+    },
+    {
+        "album": "Fear of a Black Planet",
+        "artist": "Public Enemy",
+        "label": "Def Jam/Columbia",
+        "rank": 176,
+        "year": 1990
+    },
+    {
+        "album": "Every Picture Tells a Story",
+        "artist": "Rod Stewart",
+        "label": "Mercury",
+        "rank": 177,
+        "year": 1971
+    },
+    {
+        "album": "Otis Blue",
+        "artist": "Otis Redding",
+        "label": "Volt",
+        "rank": 178,
+        "year": 1965
+    },
+    {
+        "album": "Life After Death",
+        "artist": "Notorious B.I.G.",
+        "label": "Bad Boy",
+        "rank": 179,
+        "year": 1997
+    },
+    {
+        "album": "Forever Changes",
+        "artist": "Love",
+        "label": "Elektra",
+        "rank": 180,
+        "year": 1967
+    },
+    {
+        "album": "Bringing It All Back Home",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 181,
+        "year": 1965
+    },
+    {
+        "album": "Sweet Baby James",
+        "artist": "James Taylor",
+        "label": "Warner Bros.",
+        "rank": 182,
+        "year": 1970
+    },
+    {
+        "album": "Brown Sugar",
+        "artist": "D'Angelo",
+        "label": "EMI",
+        "rank": 183,
+        "year": 1995
+    },
+    {
+        "album": "She’s So Unusual",
+        "artist": "Cyndi Lauper",
+        "label": "Portrait",
+        "rank": 184,
+        "year": 1983
+    },
+    {
+        "album": "Beggars Banquet",
+        "artist": "The Rolling Stones",
+        "label": "Decca",
+        "rank": 185,
+        "year": 1968
+    },
+    {
+        "album": "Blood Sugar Sex Magik",
+        "artist": "Red Hot Chili Peppers",
+        "label": "Warner Bros.",
+        "rank": 186,
+        "year": 1991
+    },
+    {
+        "album": "AmeriKKKa’s Most Wanted",
+        "artist": "Ice Cube",
+        "label": "Priority",
+        "rank": 187,
+        "year": 1990
+    },
+    {
+        "album": "Electric Warrior",
+        "artist": "T. Rex",
+        "label": "Reprise",
+        "rank": 188,
+        "year": 1971
+    },
+    {
+        "album": "Dig Me Out",
+        "artist": "Sleater-Kinney",
+        "label": "Kill Rock Stars",
+        "rank": 189,
+        "year": 1997
+    },
+    {
+        "album": "Tommy",
+        "artist": "The Who",
+        "label": "Decca",
+        "rank": 190,
+        "year": 1969
+    },
+    {
+        "album": "At Last!",
+        "artist": "Etta James",
+        "label": "Argo",
+        "rank": 191,
+        "year": 1961
+    },
+    {
+        "album": "Licensed to Ill",
+        "artist": "Beastie Boys",
+        "label": "Def Jam/Columbia",
+        "rank": 192,
+        "year": 1986
+    },
+    {
+        "album": "Willy and the Poor Boys",
+        "artist": "Creedence Clearwater Revival",
+        "label": "Fantasy",
+        "rank": 193,
+        "year": 1969
+    },
+    {
+        "album": "Bad",
+        "artist": "Michael Jackson",
+        "label": "Epic",
+        "rank": 194,
+        "year": 1987
+    },
+    {
+        "album": "Songs of Leonard Cohen",
+        "artist": "Leonard Cohen",
+        "label": "Columbia",
+        "rank": 195,
+        "year": 1967
+    },
+    {
+        "album": "Body Talk",
+        "artist": "Robyn",
+        "label": "Konichiwa",
+        "rank": 196,
+        "year": 2010
+    },
+    {
+        "album": "Meet the Beatles!",
+        "artist": "The Beatles",
+        "label": "Capitol",
+        "rank": 197,
+        "year": 1964
+    },
+    {
+        "album": "The B-52s",
+        "artist": "The B-52's",
+        "label": "Warner Bros.",
+        "rank": 198,
+        "year": 1979
+    },
+    {
+        "album": "Slanted and Enchanted",
+        "artist": "Pavement",
+        "label": "Matador",
+        "rank": 199,
+        "year": 1993
+    },
+    {
+        "album": "Diamond Life",
+        "artist": "Sade",
+        "label": "Epic",
+        "rank": 200,
+        "year": 1984
+    },
+    {
+        "album": "Midnight Marauders",
+        "artist": "A Tribe Called Quest",
+        "label": "Jive",
+        "rank": 201,
+        "year": 1993
+    },
+    {
+        "album": "Homogenic",
+        "artist": "Björk",
+        "label": "Elektra",
+        "rank": 202,
+        "year": 1997
+    },
+    {
+        "album": "Pink Moon",
+        "artist": "Nick Drake",
+        "label": "Island",
+        "rank": 203,
+        "year": 1979
+    },
+    {
+        "album": "Graduation",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 204,
+        "year": 2007
+    },
+    {
+        "album": "Tea for the Tillerman",
+        "artist": "Cat Stevens",
+        "label": "A&M",
+        "rank": 205,
+        "year": 1970
+    },
+    {
+        "album": "Low",
+        "artist": "David Bowie",
+        "label": "RCA",
+        "rank": 206,
+        "year": 1977
+    },
+    {
+        "album": "Eagles",
+        "artist": "Eagles",
+        "label": "Asylum",
+        "rank": 207,
+        "year": 1972
+    },
+    {
+        "album": "Tha Carter III",
+        "artist": "Lil Wayne",
+        "label": "Cash Money/Universal Motown",
+        "rank": 208,
+        "year": 2008
+    },
+    {
+        "album": "Raising Hell",
+        "artist": "Run-DMC",
+        "label": "Profile",
+        "rank": 209,
+        "year": 1986
+    },
+    {
+        "album": "The Birth of Soul",
+        "artist": "Ray Charles",
+        "label": "Atlantic",
+        "rank": 210,
+        "year": 1991
+    },
+    {
+        "album": "Unknown Pleasures",
+        "artist": "Joy Divison",
+        "label": "Factory",
+        "rank": 211,
+        "year": 1980
+    },
+    {
+        "album": "Wild Is the Wind",
+        "artist": "Nina Simone",
+        "label": "Philips",
+        "rank": 212,
+        "year": 1966
+    },
+    {
+        "album": "The Idler Wheel",
+        "artist": "Fiona Apple",
+        "label": "Epic",
+        "rank": 213,
+        "year": 2012
+    },
+    {
+        "album": "Wildflowers",
+        "artist": "Tom Petty",
+        "label": "Warner Bros.",
+        "rank": 214,
+        "year": 1994
+    },
+    {
+        "album": "American Beauty",
+        "artist": "Grateful Dead",
+        "label": "Warner Bros.",
+        "rank": 215,
+        "year": 1970
+    },
+    {
+        "album": "Either/Or",
+        "artist": "Elliott Smith",
+        "label": "Kill Rock Stars",
+        "rank": 216,
+        "year": 1997
+    },
+    {
+        "album": "Definitely Maybe",
+        "artist": "Oasis",
+        "label": "Epic",
+        "rank": 217,
+        "year": 1994
+    },
+    {
+        "album": "CrazySexyCool",
+        "artist": "TLC",
+        "label": "LaFace",
+        "rank": 218,
+        "year": 1994
+    },
+    {
+        "album": "Only Built 4 Cuban Linx",
+        "artist": "Raekwon",
+        "label": "Loud/RCA",
+        "rank": 219,
+        "year": 1995
+    },
+    {
+        "album": "Stills",
+        "artist": "Crosby",
+        "label": "Epic",
+        "rank": 220,
+        "year": 1970
+    },
+    {
+        "album": "Rage Against the Machine",
+        "artist": "Rage Against the Machine",
+        "label": "Epic",
+        "rank": 221,
+        "year": 1992
+    },
+    {
+        "album": "Ray of Light",
+        "artist": "Madonna",
+        "label": "Maverick",
+        "rank": 222,
+        "year": 1998
+    },
+    {
+        "album": "Imagine",
+        "artist": "John Lennon",
+        "label": "Apple",
+        "rank": 223,
+        "year": 1971
+    },
+    {
+        "album": "Fly",
+        "artist": "Dixie Chicks",
+        "label": "Monument",
+        "rank": 224,
+        "year": 1999
+    },
+    {
+        "album": "Yankee Hotel Foxtrot",
+        "artist": "Wilco",
+        "label": "Nonesuch",
+        "rank": 225,
+        "year": 2001
+    },
+    {
+        "album": "Layla and Other Assorted Love Songs",
+        "artist": "Derek and the Dominos",
+        "label": "Atco",
+        "rank": 226,
+        "year": 1970
+    },
+    {
+        "album": "Here’s Little Richard",
+        "artist": "Little Richard",
+        "label": "Specialty",
+        "rank": 227,
+        "year": 1957
+    },
+    {
+        "album": "De La Soul Is Dead",
+        "artist": "De La Soul",
+        "label": "Tommy Boy",
+        "rank": 228,
+        "year": 1991
+    },
+    {
+        "album": "The Ultimate Collection",
+        "artist": "Patsy Cline",
+        "label": "Universal",
+        "rank": 229,
+        "year": 2000
+    },
+    {
+        "album": "Anti",
+        "artist": "Rihanna",
+        "label": "Roc Nation",
+        "rank": 230,
+        "year": 2016
+    },
+    {
+        "album": "Damn the Torpedoes",
+        "artist": "Tom Petty and the Heartbreakers",
+        "label": "Backstreet",
+        "rank": 231,
+        "year": 1979
+    },
+    {
+        "album": "Giant Steps",
+        "artist": "John Coltrane",
+        "label": "Atlantic",
+        "rank": 232,
+        "year": 1960
+    },
+    {
+        "album": "Little Earthquakes",
+        "artist": "Tori Amos",
+        "label": "Atlantic",
+        "rank": 233,
+        "year": 1992
+    },
+    {
+        "album": "Master of Reality",
+        "artist": "Black Sabbath",
+        "label": "Veritgo",
+        "rank": 234,
+        "year": 1971
+    },
+    {
+        "album": "Metallica (The Black Album)",
+        "artist": "Metallica",
+        "label": "Elektra",
+        "rank": 235,
+        "year": 1991
+    },
+    {
+        "album": "Discovery",
+        "artist": "Daft Punk",
+        "label": "Virgin",
+        "rank": 236,
+        "year": 2001
+    },
+    {
+        "album": "Red Headed Stranger",
+        "artist": "Willie Nelson",
+        "label": "Columbia",
+        "rank": 237,
+        "year": 1975
+    },
+    {
+        "album": "Trans Europe Express",
+        "artist": "Kraftwerk",
+        "label": "Kling Klang",
+        "rank": 238,
+        "year": 1977
+    },
+    {
+        "album": "Criminal Minded",
+        "artist": "Boogie Down Productions",
+        "label": "B-Boy",
+        "rank": 239,
+        "year": 1987
+    },
+    {
+        "album": "Live at the Harlem Square Club",
+        "artist": "Sam Cooke",
+        "label": "RCA",
+        "rank": 240,
+        "year": 1985
+    },
+    {
+        "album": "Blue Lines",
+        "artist": "Massive Attack",
+        "label": "Wildbunch/Virgin",
+        "rank": 241,
+        "year": 1991
+    },
+    {
+        "album": "Loaded",
+        "artist": "The Velvet Underground",
+        "label": "Cotillion",
+        "rank": 242,
+        "year": 1970
+    },
+    {
+        "album": "Odessey and Oracle",
+        "artist": "The Zombies",
+        "label": "Date",
+        "rank": 243,
+        "year": 1968
+    },
+    {
+        "album": "808s &amp; Heartbreak",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 244,
+        "year": 2008
+    },
+    {
+        "album": "Heaven or Las Vegas",
+        "artist": "Cocteau Twins",
+        "label": "4AD",
+        "rank": 245,
+        "year": 1990
+    },
+    {
+        "album": "Mama Said Knock You Out",
+        "artist": "LL Cool J",
+        "label": "Def Jam/Columbia",
+        "rank": 246,
+        "year": 1991
+    },
+    {
+        "album": "Love Deluxe",
+        "artist": "Sade",
+        "label": "Epic",
+        "rank": 247,
+        "year": 1992
+    },
+    {
+        "album": "American Idiot",
+        "artist": "Green Day",
+        "label": "Reprise",
+        "rank": 248,
+        "year": 2004
+    },
+    {
+        "album": "Whitney Houston",
+        "artist": "Whitney Houston",
+        "label": "Arista",
+        "rank": 249,
+        "year": 1985
+    },
+    {
+        "album": "Singles Going Steady",
+        "artist": "Buzzcocks",
+        "label": "I.R.S.",
+        "rank": 250,
+        "year": 1979
+    },
+    {
+        "album": "Honky Château",
+        "artist": "Elton John",
+        "label": "Uni",
+        "rank": 251,
+        "year": 1972
+    },
+    {
+        "album": "Q: Are We Not Men? A: We Are Devo!",
+        "artist": "Devo",
+        "label": "Warner Bros.",
+        "rank": 252,
+        "year": 1978
+    },
+    {
+        "album": "The Piper at the Gates of Dawn",
+        "artist": "Pink Floyd",
+        "label": "EMI/Columbia",
+        "rank": 253,
+        "year": 1967
+    },
+    {
+        "album": "Head Hunters",
+        "artist": "Herbie Hancock",
+        "label": "Columbia",
+        "rank": 254,
+        "year": 1973
+    },
+    {
+        "album": "The Freewheelin Bob Dylan",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 255,
+        "year": 1963
+    },
+    {
+        "album": "Tracy Chapman",
+        "artist": "Tracy Chapman",
+        "label": "Elektra",
+        "rank": 256,
+        "year": 1988
+    },
+    {
+        "album": "Coat of Many Colors",
+        "artist": "Dolly Parton",
+        "label": "RCA",
+        "rank": 257,
+        "year": 1971
+    },
+    {
+        "album": "The Hissing of Summer Lawns",
+        "artist": "Joni Mitchell",
+        "label": "Asylum",
+        "rank": 258,
+        "year": 1975
+    },
+    {
+        "album": "Pearl",
+        "artist": "Janis Joplin",
+        "label": "Columbia",
+        "rank": 259,
+        "year": 1971
+    },
+    {
+        "album": "Cut",
+        "artist": "The Slits",
+        "label": "Antilles",
+        "rank": 260,
+        "year": 1979
+    },
+    {
+        "album": "Check Your Head",
+        "artist": "Beastie Boys",
+        "label": "Capitol",
+        "rank": 261,
+        "year": 1992
+    },
+    {
+        "album": "Power",
+        "artist": "New Order",
+        "label": "Factory",
+        "rank": 262,
+        "year": 1983
+    },
+    {
+        "album": "Hard Days Night",
+        "artist": "The Beatles",
+        "label": "United Artists",
+        "rank": 263,
+        "year": 1964
+    },
+    {
+        "album": "Wish You Were Here",
+        "artist": "Pink Floyd",
+        "label": "Columbia",
+        "rank": 264,
+        "year": 1975
+    },
+    {
+        "album": "Wowee Zowee",
+        "artist": "Pavement",
+        "label": "Matador",
+        "rank": 265,
+        "year": 1995
+    },
+    {
+        "album": "Help!",
+        "artist": "The Beatles",
+        "label": "Capitol",
+        "rank": 266,
+        "year": 1965
+    },
+    {
+        "album": "Double Nickels on the Dime",
+        "artist": "Minutemen",
+        "label": "SST",
+        "rank": 267,
+        "year": 1984
+    },
+    {
+        "album": "Sail Away",
+        "artist": "Randy Newman",
+        "label": "Reprise",
+        "rank": 268,
+        "year": 1972
+    },
+    {
+        "album": "Yeezus",
+        "artist": "Kanye West",
+        "label": "Roc-A-Fella",
+        "rank": 269,
+        "year": 2013
+    },
+    {
+        "album": "Golden Hour",
+        "artist": "Kacey Musgraves",
+        "label": "MCA Nashville",
+        "rank": 270,
+        "year": 2018
+    },
+    {
+        "album": "What’s the 411?",
+        "artist": "Mary J. Blige",
+        "label": "Uptown/MCA",
+        "rank": 271,
+        "year": 1992
+    },
+    {
+        "album": "White Light/White Heat",
+        "artist": "The Velvet Underground",
+        "label": "Verve",
+        "rank": 272,
+        "year": 1968
+    },
+    {
+        "album": "Entertainment!",
+        "artist": "Gang of Four",
+        "label": "Warner Bros.",
+        "rank": 273,
+        "year": 1979
+    },
+    {
+        "album": "Sweetheart of the Rodeo",
+        "artist": "The Byrds",
+        "label": "Columbia",
+        "rank": 274,
+        "year": 1968
+    },
+    {
+        "album": "Curtis",
+        "artist": "Curtis Mayfield",
+        "label": "Curtom",
+        "rank": 275,
+        "year": 1970
+    },
+    {
+        "album": "The Bends",
+        "artist": "Radiohead",
+        "label": "Capitol",
+        "rank": 276,
+        "year": 1995
+    },
+    {
+        "album": "The Diary of Alicia Keys",
+        "artist": "Alicia Keys",
+        "label": "J Records",
+        "rank": 277,
+        "year": 2003
+    },
+    {
+        "album": "Houses of the Holy",
+        "artist": "Led Zeppelin",
+        "label": "Atlantic",
+        "rank": 278,
+        "year": 1973
+    },
+    {
+        "album": "MTV Unplugged in New York",
+        "artist": "Nirvana",
+        "label": "Geffen",
+        "rank": 279,
+        "year": 1994
+    },
+    {
+        "album": "Get Rich or Die Tryin",
+        "artist": "50 Cent",
+        "label": "Interscope",
+        "rank": 280,
+        "year": 2002
+    },
+    {
+        "album": "Nilsson Schmilsson",
+        "artist": "Harry Nilsson",
+        "label": "RCA",
+        "rank": 281,
+        "year": 1971
+    },
+    {
+        "album": "In the Wee Small Hours",
+        "artist": "Frank Sinatra",
+        "label": "Capitol",
+        "rank": 282,
+        "year": 1955
+    },
+    {
+        "album": "Bad Girls",
+        "artist": "Donna Summer",
+        "label": "Casablanca",
+        "rank": 283,
+        "year": 1975
+    },
+    {
+        "album": "Down Every Road 1962-1994",
+        "artist": "Merle Haggard",
+        "label": "Capitol",
+        "rank": 284,
+        "year": 1996
+    },
+    {
+        "album": "Third/Sister Lovers",
+        "artist": "Big Star",
+        "label": "PVC",
+        "rank": 285,
+        "year": 1978
+    },
+    {
+        "album": "Californication",
+        "artist": "Red Hot Chili Peppers",
+        "label": "Warner Bros.",
+        "rank": 286,
+        "year": 1999
+    },
+    {
+        "album": "Mr. Tambourine Man",
+        "artist": "The Byrds",
+        "label": "Columbia",
+        "rank": 287,
+        "year": 1965
+    },
+    {
+        "album": "The Modern Lovers",
+        "artist": "The Modern Lovers",
+        "label": "Beserkley",
+        "rank": 288,
+        "year": 1976
+    },
+    {
+        "album": "Post",
+        "artist": "Björk",
+        "label": "Elektra",
+        "rank": 289,
+        "year": 1995
+    },
+    {
+        "album": "Speakerboxxx/The Love Below",
+        "artist": "OutKast",
+        "label": "LaFace",
+        "rank": 290,
+        "year": 2003
+    },
+    {
+        "album": "The Writing’s on the Wall",
+        "artist": "Destiny's Child",
+        "label": "Columbia",
+        "rank": 291,
+        "year": 1999
+    },
+    {
+        "album": "Van Halen",
+        "artist": "Van Halen",
+        "label": "Warner Bros.",
+        "rank": 292,
+        "year": 1978
+    },
+    {
+        "album": "Last Splash",
+        "artist": "The Breeders",
+        "label": "Elektra",
+        "rank": 293,
+        "year": 1993
+    },
+    {
+        "album": "Weezer (The Blue Album)",
+        "artist": "Weezer",
+        "label": "Geffen",
+        "rank": 294,
+        "year": 1994
+    },
+    {
+        "album": "Random Access Memories",
+        "artist": "Daft Punk",
+        "label": "Columbia",
+        "rank": 295,
+        "year": 2013
+    },
+    {
+        "album": "Rust Never Sleeps",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 296,
+        "year": 1979
+    },
+    {
+        "album": "So",
+        "artist": "Peter Gabriel",
+        "label": "Geffen",
+        "rank": 297,
+        "year": 1986
+    },
+    {
+        "album": "Full Moon Fever",
+        "artist": "Tom Petty",
+        "label": "MCA",
+        "rank": 298,
+        "year": 1989
+    },
+    {
+        "album": "Live at the Regal",
+        "artist": "B.B. King",
+        "label": "ABC-Paramount",
+        "rank": 299,
+        "year": 1965
+    },
+    {
+        "album": "Come on Over",
+        "artist": "Shania Twain",
+        "label": "Mercury",
+        "rank": 300,
+        "year": 1997
+    },
+    {
+        "album": "New York Dolls",
+        "artist": "New York Dolls",
+        "label": "Mercury",
+        "rank": 301,
+        "year": 1973
+    },
+    {
+        "album": "Tonights the Night",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 302,
+        "year": 1975
+    },
+    {
+        "album": "The Definitive Collection",
+        "artist": "ABBA",
+        "label": "Universal",
+        "rank": 303,
+        "year": 2001
+    },
+    {
+        "album": "Just As I Am",
+        "artist": "Bill Withers",
+        "label": "Sussex",
+        "rank": 304,
+        "year": 1971
+    },
+    {
+        "album": "Alive!",
+        "artist": "Kiss",
+        "label": "Casablanca",
+        "rank": 305,
+        "year": 1975
+    },
+    {
+        "album": "Im Still in Love With You",
+        "artist": "Al Green",
+        "label": "Hi",
+        "rank": 306,
+        "year": 1972
+    },
+    {
+        "album": "Portrait of a Legend",
+        "artist": "Sam Cooke",
+        "label": "ABKCO",
+        "rank": 307,
+        "year": 2003
+    },
+    {
+        "album": "Here Come the Warm Jets",
+        "artist": "Brian Eno",
+        "label": "Island",
+        "rank": 308,
+        "year": 1974
+    },
+    {
+        "album": "Closer",
+        "artist": "Joy Divison",
+        "label": "Factory",
+        "rank": 309,
+        "year": 1980
+    },
+    {
+        "album": "Pink Flag",
+        "artist": "Wire",
+        "label": "Harvest",
+        "rank": 310,
+        "year": 1977
+    },
+    {
+        "album": "On the Beach",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 311,
+        "year": 1974
+    },
+    {
+        "album": "A Seat at the Table",
+        "artist": "Solange",
+        "label": "Saint/Columbia",
+        "rank": 312,
+        "year": 2016
+    },
+    {
+        "album": "Stories From the City",
+        "artist": "PJ Harvey",
+        "label": "Island",
+        "rank": 313,
+        "year": 2000
+    },
+    {
+        "album": "One in a Million",
+        "artist": "Aaliyah",
+        "label": "Blackground/Atlantic",
+        "rank": 314,
+        "year": 1996
+    },
+    {
+        "album": "El Mal Querer",
+        "artist": "Rosalía",
+        "label": "Sony",
+        "rank": 315,
+        "year": 2018
+    },
+    {
+        "album": "The Who Sell Out",
+        "artist": "The Who",
+        "label": "Decca",
+        "rank": 316,
+        "year": 1967
+    },
+    {
+        "album": "Lady in Satin",
+        "artist": "Billie Holiday",
+        "label": "Columbia",
+        "rank": 317,
+        "year": 1958
+    },
+    {
+        "album": "The Velvet Rope",
+        "artist": "Janet Jackson",
+        "label": "Virgin",
+        "rank": 318,
+        "year": 1997
+    },
+    {
+        "album": "The Stone Roses",
+        "artist": "The Stone Roses",
+        "label": "Silvertone",
+        "rank": 319,
+        "year": 1989
+    },
+    {
+        "album": "Los Angeles",
+        "artist": "X",
+        "label": "Slash",
+        "rank": 320,
+        "year": 1980
+    },
+    {
+        "album": "Norman Fucking Rockwell!",
+        "artist": "Lana Del Rey",
+        "label": "Polydor/Interscope",
+        "rank": 321,
+        "year": 2019
+    },
+    {
+        "album": "From Elvis in Memphis",
+        "artist": "Elvis Presley",
+        "label": "RCA",
+        "rank": 322,
+        "year": 1969
+    },
+    {
+        "album": "Sandinista!",
+        "artist": "The Clash",
+        "label": "Epic",
+        "rank": 323,
+        "year": 1980
+    },
+    {
+        "album": "A Rush of Blood to the Head",
+        "artist": "Coldplay",
+        "label": "Capitol",
+        "rank": 324,
+        "year": 2002
+    },
+    {
+        "album": "All Killer No Filler!",
+        "artist": "Jerry Lee Lewis",
+        "label": "Rhino",
+        "rank": 325,
+        "year": 1993
+    },
+    {
+        "album": "Dirty Mind",
+        "artist": "Prince",
+        "label": "Warner Bros.",
+        "rank": 326,
+        "year": 1980
+    },
+    {
+        "album": "Live at Leeds",
+        "artist": "The Who",
+        "label": "Decca",
+        "rank": 327,
+        "year": 1970
+    },
+    {
+        "album": "Modern Vampires of the City",
+        "artist": "Vampire Weekend",
+        "label": "XL",
+        "rank": 328,
+        "year": 2013
+    },
+    {
+        "album": "Endtroducing.....",
+        "artist": "DJ Shadow",
+        "label": "Mo’ Wax",
+        "rank": 329,
+        "year": 1996
+    },
+    {
+        "album": "Aftermath",
+        "artist": "The Rolling Stones",
+        "label": "London",
+        "rank": 330,
+        "year": 1966
+    },
+    {
+        "album": "Like a Prayer",
+        "artist": "Madonna",
+        "label": "Sire",
+        "rank": 331,
+        "year": 1989
+    },
+    {
+        "album": "Elvis Presley",
+        "artist": "Elvis Presley",
+        "label": "RCA",
+        "rank": 332,
+        "year": 1956
+    },
+    {
+        "album": "Still Bill",
+        "artist": "Bill Withers",
+        "label": "Sussex",
+        "rank": 333,
+        "year": 1972
+    },
+    {
+        "album": "Abraxas",
+        "artist": "Santana",
+        "label": "Columbia",
+        "rank": 334,
+        "year": 1970
+    },
+    {
+        "album": "The Basement Tapes",
+        "artist": "Bob Dylan and the Band",
+        "label": "Columbia",
+        "rank": 335,
+        "year": 1975
+    },
+    {
+        "album": "Avalon",
+        "artist": "Roxy Music",
+        "label": "E.G./Warner Bros.",
+        "rank": 336,
+        "year": 1982
+    },
+    {
+        "album": "John Wesley Harding",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 337,
+        "year": 1967
+    },
+    {
+        "album": "Another Green World",
+        "artist": "Brian Eno",
+        "label": "Island",
+        "rank": 338,
+        "year": 19755
+    },
+    {
+        "album": "Rhythm Nation 1814",
+        "artist": "Janet Jackson",
+        "label": "A&amp;M",
+        "rank": 339,
+        "year": 1989
+    },
+    {
+        "album": "Doggystyle",
+        "artist": "Snoop Doggy Dogg",
+        "label": "Death Row/Interscope",
+        "rank": 340,
+        "year": 1993
+    },
+    {
+        "album": "Siamese Dream",
+        "artist": "The Smashing Pumpkins",
+        "label": "Virgin",
+        "rank": 341,
+        "year": 1993
+    },
+    {
+        "album": "Let It Be",
+        "artist": "The Beatles",
+        "label": "Apple",
+        "rank": 342,
+        "year": 1970
+    },
+    {
+        "album": "Greatest Hits",
+        "artist": "Sly and the Family Stone",
+        "label": "Epic",
+        "rank": 343,
+        "year": 1970
+    },
+    {
+        "album": "Funky Kingston",
+        "artist": "Toots and the Maytals",
+        "label": "Island",
+        "rank": 344,
+        "year": 1973
+    },
+    {
+        "album": "The Wild",
+        "artist": "Bruce Springsteen",
+        "label": "Columbia",
+        "rank": 345,
+        "year": 1973
+    },
+    {
+        "album": "AM",
+        "artist": "Arctic Monkeys",
+        "label": "Domino",
+        "rank": 346,
+        "year": 2013
+    },
+    {
+        "album": "Liquid Swords",
+        "artist": "GZA",
+        "label": "Geffen",
+        "rank": 347,
+        "year": 1995
+    },
+    {
+        "album": "Time (The Revelator)",
+        "artist": "Gillian Welch",
+        "label": "Acony",
+        "rank": 348,
+        "year": 2001
+    },
+    {
+        "album": "Kick Out the Jams",
+        "artist": "MC5",
+        "label": "Elektra",
+        "rank": 349,
+        "year": 1969
+    },
+    {
+        "album": "Music of My Mind",
+        "artist": "Stevie Wonder",
+        "label": "Tamla/Motown",
+        "rank": 350,
+        "year": 1972
+    },
+    {
+        "album": "For Your Pleasure",
+        "artist": "Roxy Music",
+        "label": "Warner Bros.",
+        "rank": 351,
+        "year": 1973
+    },
+    {
+        "album": "The Slim Shady LP",
+        "artist": "Eminem",
+        "label": "Interscope",
+        "rank": 352,
+        "year": 1999
+    },
+    {
+        "album": "The Cars",
+        "artist": "The Cars",
+        "label": "Elektra",
+        "rank": 353,
+        "year": 1978
+    },
+    {
+        "album": "Germfree Adolescents",
+        "artist": "X-Ray Spex",
+        "label": "EMI",
+        "rank": 354,
+        "year": 1978
+    },
+    {
+        "album": "Black Sabbath",
+        "artist": "Black Sabbath",
+        "label": "Warner Bros.",
+        "rank": 355,
+        "year": 1970
+    },
+    {
+        "album": "Gris-Gris",
+        "artist": "Dr. John",
+        "label": "Atco",
+        "rank": 356,
+        "year": 1968
+    },
+    {
+        "album": "Rain Dogs",
+        "artist": "Tom Waits",
+        "label": "Island",
+        "rank": 357,
+        "year": 1985
+    },
+    {
+        "album": "Goo",
+        "artist": "Sonic Youth",
+        "label": "Geffen",
+        "rank": 358,
+        "year": 1990
+    },
+    {
+        "album": "Radio City",
+        "artist": "Big Star",
+        "label": "Ardent",
+        "rank": 359,
+        "year": 1974
+    },
+    {
+        "album": "One Nation Under a Groove",
+        "artist": "Funkadelic",
+        "label": "Warner Bros.",
+        "rank": 360,
+        "year": 1978
+    },
+    {
+        "album": "The Black Parade",
+        "artist": "My Chemical Romance",
+        "label": "Reprise",
+        "rank": 361,
+        "year": 2006
+    },
+    {
+        "album": "Never Too Much",
+        "artist": "Luther Vandross",
+        "label": "Epic",
+        "rank": 362,
+        "year": 1981
+    },
+    {
+        "album": "The Mothership Connection",
+        "artist": "Parliament",
+        "label": "Casablanca",
+        "rank": 363,
+        "year": 1975
+    },
+    {
+        "album": "More Songs About Buildings and Food",
+        "artist": "Talking Heads",
+        "label": "Sire",
+        "rank": 364,
+        "year": 1978
+    },
+    {
+        "album": "Madvillainy",
+        "artist": "Madvillain",
+        "label": "Stones Throw",
+        "rank": 365,
+        "year": 2004
+    },
+    {
+        "album": "Rocks",
+        "artist": "Aerosmith",
+        "label": "Columbia",
+        "rank": 366,
+        "year": 1976
+    },
+    {
+        "album": "If Youre Reading This Its Too Late",
+        "artist": "Drake",
+        "label": "Cash Money",
+        "rank": 367,
+        "year": 2015
+    },
+    {
+        "album": "All Things Must Pass",
+        "artist": "George Harrison",
+        "label": "Apple",
+        "rank": 368,
+        "year": 1970
+    },
+    {
+        "album": "The Infamous",
+        "artist": "Mobb Deep",
+        "label": "Loud",
+        "rank": 369,
+        "year": 1995
+    },
+    {
+        "album": "Tha Carter II",
+        "artist": "Lil Wayne",
+        "label": "Cash Money/Universal",
+        "rank": 370,
+        "year": 2005
+    },
+    {
+        "album": "Anthology",
+        "artist": "The Temptations",
+        "label": "Tamla/Motown",
+        "rank": 371,
+        "year": 1973
+    },
+    {
+        "album": "Cheap Thrills",
+        "artist": "Big Brother and the Holding Company",
+        "label": "Columbia",
+        "rank": 372,
+        "year": 1968
+    },
+    {
+        "album": "Hot Buttered Soul",
+        "artist": "Isaac Hayes",
+        "label": "Enterprise",
+        "rank": 373,
+        "year": 1969
+    },
+    {
+        "album": "King of the Delta Blues Singers",
+        "artist": "Robert Johnson",
+        "label": "Columbia",
+        "rank": 374,
+        "year": 1961
+    },
+    {
+        "album": "Dookie",
+        "artist": "Green Day",
+        "label": "Reprise",
+        "rank": 375,
+        "year": 1994
+    },
+    {
+        "album": "In the Aeroplane Over the Sea",
+        "artist": "Neutral Milk Hotel",
+        "label": "Merge",
+        "rank": 376,
+        "year": 1998
+    },
+    {
+        "album": "Fever to Tell",
+        "artist": "Yeah Yeah Yeahs",
+        "label": "Interscope",
+        "rank": 377,
+        "year": 2003
+    },
+    {
+        "album": "Run-D.M.C.",
+        "artist": "Run-DMC",
+        "label": "Profile",
+        "rank": 378,
+        "year": 1983
+    },
+    {
+        "album": "Moving Pictures",
+        "artist": "Rush",
+        "label": "Anthem",
+        "rank": 379,
+        "year": 1981
+    },
+    {
+        "album": "Mingus Ah Um",
+        "artist": "Charles Mingus",
+        "label": "Columbia",
+        "rank": 380,
+        "year": 1959
+    },
+    {
+        "album": "(Pronounced Lĕh-nérd Skin-nérd)",
+        "artist": "Lynyrd Skynyrd",
+        "label": "MCA",
+        "rank": 381,
+        "year": 1973
+    },
+    {
+        "album": "Currents",
+        "artist": "Tame Impala",
+        "label": "Interscope",
+        "rank": 382,
+        "year": 2015
+    },
+    {
+        "album": "Mezzanine",
+        "artist": "Massive Attack",
+        "label": "Circa/Virgin",
+        "rank": 383,
+        "year": 1998
+    },
+    {
+        "album": "The Kinks Are the Village Green Preservation Society",
+        "artist": "The Kinks",
+        "label": "Reprise",
+        "rank": 384,
+        "year": 1969
+    },
+    {
+        "album": "Rocket to Russia",
+        "artist": "Ramones",
+        "label": "Sire",
+        "rank": 385,
+        "year": 1977
+    },
+    {
+        "album": "Donuts",
+        "artist": "J Dilla",
+        "label": "Stones Throw",
+        "rank": 386,
+        "year": 2006
+    },
+    {
+        "album": "In Rainbows",
+        "artist": "Radiohead",
+        "label": "XL",
+        "rank": 387,
+        "year": 2007
+    },
+    {
+        "album": "Young",
+        "artist": "Aretha Franklin",
+        "label": "Atlantic",
+        "rank": 388,
+        "year": 1972
+    },
+    {
+        "album": "The Emancipation of Mimi",
+        "artist": "Mariah Carey",
+        "label": "Island",
+        "rank": 389,
+        "year": 2005
+    },
+    {
+        "album": "Surfer Rosa",
+        "artist": "Pixies",
+        "label": "4AD",
+        "rank": 390,
+        "year": 1988
+    },
+    {
+        "album": "Kaleidoscope",
+        "artist": "Kelis",
+        "label": "Virgin",
+        "rank": 391,
+        "year": 1999
+    },
+    {
+        "album": "Proud Mary: The Best of Ike and Tina Turner",
+        "artist": "Ike and Tina Turner",
+        "label": "EMI",
+        "rank": 392,
+        "year": 1991
+    },
+    {
+        "album": "1989",
+        "artist": "Taylor Swift",
+        "label": "Big Machine",
+        "rank": 393,
+        "year": 2014
+    },
+    {
+        "album": "Diana",
+        "artist": "Diana Ross",
+        "label": "Motown",
+        "rank": 394,
+        "year": 1980
+    },
+    {
+        "album": "Black Messiah",
+        "artist": "D’Angelo and the Vanguard",
+        "label": "RCA",
+        "rank": 395,
+        "year": 2014
+    },
+    {
+        "album": "Something/Anything?",
+        "artist": "Todd Rundgren",
+        "label": "Bearsville",
+        "rank": 396,
+        "year": 1972
+    },
+    {
+        "album": "When We All Fall Asleep",
+        "artist": "Billie Eilish",
+        "label": "Interscope",
+        "rank": 397,
+        "year": 2019
+    },
+    {
+        "album": "The Raincoats",
+        "artist": "The Raincoats",
+        "label": "Rough Trade",
+        "rank": 398,
+        "year": 1979
+    },
+    {
+        "album": "Smile",
+        "artist": "Brian Wilson",
+        "label": "Nonesuch",
+        "rank": 399,
+        "year": 2004
+    },
+    {
+        "album": "Beauty and the Beat",
+        "artist": "The Go-Go’s",
+        "label": "I.R.S.",
+        "rank": 400,
+        "year": 1981
+    },
+    {
+        "album": "Blondie",
+        "artist": "Blondie",
+        "label": "Private Stock",
+        "rank": 401,
+        "year": 1977
+    },
+    {
+        "album": "Expensive Shit",
+        "artist": "Fela Kuti and Africa 70",
+        "label": "Sounds Workshop",
+        "rank": 402,
+        "year": 1975
+    },
+    {
+        "album": "Supreme Clientele",
+        "artist": "Ghostface Killah",
+        "label": "Epic",
+        "rank": 403,
+        "year": 2000
+    },
+    {
+        "album": "Rapture",
+        "artist": "Anita Baker",
+        "label": "Elektra",
+        "rank": 404,
+        "year": 1986
+    },
+    {
+        "album": "Nuggets: Original Artyfacts from the First Psychedelic Era",
+        "artist": "Various",
+        "label": "Elektra",
+        "rank": 405,
+        "year": 1972
+    },
+    {
+        "album": "69 Love Songs",
+        "artist": "Magnetic Fields",
+        "label": "Merge",
+        "rank": 406,
+        "year": 1999
+    },
+    {
+        "album": "Everybody Knows This Is Nowhere",
+        "artist": "Neil Young",
+        "label": "Reprise",
+        "rank": 407,
+        "year": 1969
+    },
+    {
+        "album": "Ace of Spades",
+        "artist": "Motörhead",
+        "label": "Bronze",
+        "rank": 408,
+        "year": 1980
+    },
+    {
+        "album": "Workingman’s Dead",
+        "artist": "Grateful Dead",
+        "label": "Warner Bros.",
+        "rank": 409,
+        "year": 1970
+    },
+    {
+        "album": "Wild Honey",
+        "artist": "The Beach Boys",
+        "label": "Capitol",
+        "rank": 410,
+        "year": 1967
+    },
+    {
+        "album": "Love and Theft",
+        "artist": "Bob Dylan",
+        "label": "Columbia",
+        "rank": 411,
+        "year": 2001
+    },
+    {
+        "album": "Going to a Go Go",
+        "artist": "Smokey Robinson and the Miracles",
+        "label": "Tamla/Motown",
+        "rank": 412,
+        "year": 1965
+    },
+    {
+        "album": "Cosmos Factory",
+        "artist": "Creedence Clearwater Revival",
+        "label": "Fantasy",
+        "rank": 413,
+        "year": 1970
+    },
+    {
+        "album": "Risqué",
+        "artist": "Chic",
+        "label": "Atlantic",
+        "rank": 414,
+        "year": 1979
+    },
+    {
+        "album": "Looka Py Py",
+        "artist": "The Meters",
+        "label": "Josie",
+        "rank": 415,
+        "year": 1969
+    },
+    {
+        "album": "Things Fall Apart",
+        "artist": "The Roots",
+        "label": "MCA",
+        "rank": 416,
+        "year": 1999
+    },
+    {
+        "album": "The Shape of Jazz to Come",
+        "artist": "Ornette Coleman",
+        "label": "Atlantic",
+        "rank": 417,
+        "year": 1959
+    },
+    {
+        "album": "Brothers in Arms",
+        "artist": "Dire Straits",
+        "label": "Warner Bros.",
+        "rank": 418,
+        "year": 1985
+    },
+    {
+        "album": "Chief",
+        "artist": "Eric Church",
+        "label": "EMI Nashville",
+        "rank": 419,
+        "year": 2011
+    },
+    {
+        "album": "Wind and Fire",
+        "artist": "Earth",
+        "label": "Columbia",
+        "rank": 420,
+        "year": 1975
+    },
+    {
+        "album": "Arular",
+        "artist": "M.I.A.",
+        "label": "Interscope",
+        "rank": 421,
+        "year": 2005
+    },
+    {
+        "album": "Lets Get It On",
+        "artist": "Marvin Gaye",
+        "label": "Tamla/Motown",
+        "rank": 422,
+        "year": 1973
+    },
+    {
+        "album": "I Can Hear the Heart Beating As One",
+        "artist": "Yo La Tengo",
+        "label": "Matador",
+        "rank": 423,
+        "year": 1997
+    },
+    {
+        "album": "Odelay",
+        "artist": "Beck",
+        "label": "Geffen",
+        "rank": 424,
+        "year": 1996
+    },
+    {
+        "album": "Paul Simon",
+        "artist": "Paul Simon",
+        "label": "Columbia",
+        "rank": 425,
+        "year": 1972
+    },
+    {
+        "album": "Lucinda Williams",
+        "artist": "Lucinda Williams",
+        "label": "Rough Trade",
+        "rank": 426,
+        "year": 1988
+    },
+    {
+        "album": "Call Me",
+        "artist": "Al Green",
+        "label": "Hi",
+        "rank": 427,
+        "year": 1973
+    },
+    {
+        "album": "New Day Rising",
+        "artist": "Hüsker Dü",
+        "label": "SST",
+        "rank": 428,
+        "year": 1985
+    },
+    {
+        "album": "Reach Out",
+        "artist": "The Four Tops",
+        "label": "Tamla/Motown",
+        "rank": 429,
+        "year": 1967
+    },
+    {
+        "album": "My Aim Is True",
+        "artist": "Elvis Costello",
+        "label": "Columbia",
+        "rank": 430,
+        "year": 1977
+    },
+    {
+        "album": "How Will the Wolf Survive?",
+        "artist": "Los Lobos",
+        "label": "Slash/Warner Bros.",
+        "rank": 431,
+        "year": 1984
+    },
+    {
+        "album": "Confessions",
+        "artist": "Usher",
+        "label": "Arista",
+        "rank": 432,
+        "year": 2004
+    },
+    {
+        "album": "Sound of Silver",
+        "artist": "LCD Soundsystem",
+        "label": "DFA/Capitol",
+        "rank": 433,
+        "year": 2007
+    },
+    {
+        "album": "Crooked Rain",
+        "artist": "Pavement",
+        "label": "Matador",
+        "rank": 434,
+        "year": 1994
+    },
+    {
+        "album": "Actually",
+        "artist": "Pet Shop Boys",
+        "label": "EMI Manhattan",
+        "rank": 435,
+        "year": 1987
+    },
+    {
+        "album": "All Eyez on Me",
+        "artist": "2Pac",
+        "label": "Death Row",
+        "rank": 436,
+        "year": 1996
+    },
+    {
+        "album": "Screamadelica",
+        "artist": "Primal Scream",
+        "label": "Sire",
+        "rank": 437,
+        "year": 1991
+    },
+    {
+        "album": "Parklife",
+        "artist": "Blur",
+        "label": "Food",
+        "rank": 438,
+        "year": 1994
+    },
+    {
+        "album": "Sex Machine",
+        "artist": "James Brown",
+        "label": "King",
+        "rank": 439,
+        "year": 1970
+    },
+    {
+        "album": "Coal Miners Daughter",
+        "artist": "Loretta Lynn",
+        "label": "Decca",
+        "rank": 440,
+        "year": 1971
+    },
+    {
+        "album": "Blackout",
+        "artist": "Britney Spears",
+        "label": "Jive",
+        "rank": 441,
+        "year": 2007
+    },
+    {
+        "album": "Beauty Behind the Madness",
+        "artist": "The Weeknd",
+        "label": "XO",
+        "rank": 442,
+        "year": 2015
+    },
+    {
+        "album": "Scary Monsters",
+        "artist": "David Bowie",
+        "label": "RCA",
+        "rank": 443,
+        "year": 1980
+    },
+    {
+        "album": "Extraordinary Machine",
+        "artist": "Fiona Apple",
+        "label": "Epic",
+        "rank": 444,
+        "year": 2005
+    },
+    {
+        "album": "Close to the Edge",
+        "artist": "Yes",
+        "label": "Atlantic",
+        "rank": 445,
+        "year": 1972
+    },
+    {
+        "album": "Journey in Satchidanada",
+        "artist": "Alice Coltrane",
+        "label": "Impulse!",
+        "rank": 446,
+        "year": 1971
+    },
+    {
+        "album": "X 100pre",
+        "artist": "Bad Bunny",
+        "label": "Rimas",
+        "rank": 447,
+        "year": 2018
+    },
+    {
+        "album": "Dictionary of Soul",
+        "artist": "Otis Redding",
+        "label": "Volt",
+        "rank": 448,
+        "year": 1966
+    },
+    {
+        "album": "Elephant",
+        "artist": "The White Stripes",
+        "label": "V2/XL/Third Man",
+        "rank": 449,
+        "year": 2003
+    },
+    {
+        "album": "Ram",
+        "artist": "Paul and Linda McCartney",
+        "label": "Apple",
+        "rank": 450,
+        "year": 1971
+    },
+    {
+        "album": "First Take",
+        "artist": "Roberta Flack",
+        "label": "Atlantic",
+        "rank": 451,
+        "year": 1969
+    },
+    {
+        "album": "Anthology",
+        "artist": "Diana Ross and the Supremes",
+        "label": "Tamla/Motown",
+        "rank": 452,
+        "year": 1974
+    },
+    {
+        "album": "Pretty Hate Machine",
+        "artist": "Nine Inch Nails",
+        "label": "TVT",
+        "rank": 453,
+        "year": 1989
+    },
+    {
+        "album": "Ege Bamyasi",
+        "artist": "Can",
+        "label": "United Artists",
+        "rank": 454,
+        "year": 1972
+    },
+    {
+        "album": "Bo Diddley/Go Bo Diddley",
+        "artist": "Bo Diddley",
+        "label": "Chess",
+        "rank": 455,
+        "year": 1958
+    },
+    {
+        "album": "Greatest Hits",
+        "artist": "Al Green",
+        "label": "Hi/EMI",
+        "rank": 456,
+        "year": 1975
+    },
+    {
+        "album": "I Do Not Want What I Haven’t Got",
+        "artist": "Sinéad O’Connor",
+        "label": "Ensign/Chrysalis",
+        "rank": 457,
+        "year": 1990
+    },
+    {
+        "album": "Southeastern",
+        "artist": "Jason Isbell",
+        "label": "Southeastern",
+        "rank": 458,
+        "year": 2013
+    },
+    {
+        "album": "Man on the Moon: The End of the Day",
+        "artist": "Kid Cudi",
+        "label": "Dream On",
+        "rank": 459,
+        "year": 2009
+    },
+    {
+        "album": "Melodrama",
+        "artist": "Lorde",
+        "label": "Universal",
+        "rank": 460,
+        "year": 2017
+    },
+    {
+        "album": "For Emma",
+        "artist": "Bon Iver",
+        "label": "Jagjaguwar",
+        "rank": 461,
+        "year": 2008
+    },
+    {
+        "album": "The Gilded Palace of Sin",
+        "artist": "The Flying Burrito Brothers",
+        "label": "A&M",
+        "rank": 462,
+        "year": 1969
+    },
+    {
+        "album": "Eli &amp; the 13th Confession",
+        "artist": "Laura Nyro",
+        "label": "Columbia",
+        "rank": 463,
+        "year": 1968
+    },
+    {
+        "album": "3 + 3",
+        "artist": "The Isley Brothers",
+        "label": "T-Neck",
+        "rank": 464,
+        "year": 1973
+    },
+    {
+        "album": "The Best of the Classic Years",
+        "artist": "King Sunny Adé",
+        "label": "Shanachie",
+        "rank": 465,
+        "year": 2003
+    },
+    {
+        "album": "The Beach  Boys Today!",
+        "artist": "The Beach Boys",
+        "label": "Capitol",
+        "rank": 466,
+        "year": 1965
+    },
+    {
+        "album": "BLACKsummers’night",
+        "artist": "Maxwell",
+        "label": "Columbia",
+        "rank": 467,
+        "year": 2009
+    },
+    {
+        "album": "Some Girls",
+        "artist": "The Rolling Stones",
+        "label": "Rolling Stones",
+        "rank": 468,
+        "year": 1978
+    },
+    {
+        "album": "Clandestino",
+        "artist": "Manu Chao",
+        "label": "Virgin",
+        "rank": 469,
+        "year": 1998
+    },
+    {
+        "album": "400 Degreez",
+        "artist": "Juvenile",
+        "label": "Cash Money",
+        "rank": 470,
+        "year": 1998
+    },
+    {
+        "album": "Surrealistic Pillow",
+        "artist": "Jefferson Airplane",
+        "label": "RCA",
+        "rank": 471,
+        "year": 1967
+    },
+    {
+        "album": "Ctrl",
+        "artist": "SZA",
+        "label": "RCA",
+        "rank": 472,
+        "year": 2017
+    },
+    {
+        "album": "Barrio Fino",
+        "artist": "Daddy Yankee",
+        "label": "V.I. Music",
+        "rank": 473,
+        "year": 2004
+    },
+    {
+        "album": "#1 Record",
+        "artist": "Big Star",
+        "label": "Ardent",
+        "rank": 474,
+        "year": 1972
+    },
+    {
+        "album": "Sheryl Crow",
+        "artist": "Sheryl Crow",
+        "label": "A&amp;M",
+        "rank": 475,
+        "year": 1996
+    },
+    {
+        "album": "Kimono My House",
+        "artist": "Sparks",
+        "label": "Island",
+        "rank": 476,
+        "year": 1974
+    },
+    {
+        "album": "Moanin in the Moonlight",
+        "artist": "Howlin’ Wolf",
+        "label": "Chess",
+        "rank": 477,
+        "year": 1959
+    },
+    {
+        "album": "Something Else by the Kinks",
+        "artist": "The Kinks",
+        "label": "Pye",
+        "rank": 478,
+        "year": 1968
+    },
+    {
+        "album": "Amor Prohibido",
+        "artist": "Selena",
+        "label": "EMA Latin",
+        "rank": 479,
+        "year": 1994
+    },
+    {
+        "album": "The Weight of These Wings",
+        "artist": "Miranda Lambert",
+        "label": "eRCA Nashville",
+        "rank": 480,
+        "year": 2016
+    },
+    {
+        "album": "If You’re Feeling Sinister",
+        "artist": "Belle and Sebastian",
+        "label": "Jeepster",
+        "rank": 481,
+        "year": 1996
+    },
+    {
+        "album": "Bizarre Ride II the Pharcyde",
+        "artist": "The Pharcyde",
+        "label": "Delicious Vinyl",
+        "rank": 482,
+        "year": 1992
+    },
+    {
+        "album": "The Anthology",
+        "artist": "Muddy Waters",
+        "label": "MCA",
+        "rank": 483,
+        "year": 2001
+    },
+    {
+        "album": "Born This Way",
+        "artist": "Lady Gaga",
+        "label": "Interscope",
+        "rank": 484,
+        "year": 2011
+    },
+    {
+        "album": "I Want to See the Bright Lights Tonight",
+        "artist": "Richard and Linda Thompson",
+        "label": "Island",
+        "rank": 485,
+        "year": 1974
+    },
+    {
+        "album": "Continuum",
+        "artist": "John Mayer",
+        "label": "Columbia",
+        "rank": 486,
+        "year": 2006
+    },
+    {
+        "album": "Damaged",
+        "artist": "Black Flag",
+        "label": "SST",
+        "rank": 487,
+        "year": 1981
+    },
+    {
+        "album": "The Stooges",
+        "artist": "The Stooges",
+        "label": "Elektra",
+        "rank": 488,
+        "year": 1969
+    },
+    {
+        "album": "Back to Mono (1958-1969)",
+        "artist": "Phil Spector and Various Artists",
+        "label": "ABKCO",
+        "rank": 489,
+        "year": 1991
+    },
+    {
+        "album": "Heart Like a Wheel",
+        "artist": "Linda Ronstadt",
+        "label": "Capitol",
+        "rank": 490,
+        "year": 1975
+    },
+    {
+        "album": "Fine Line",
+        "artist": "Harry Styles",
+        "label": "Columbia",
+        "rank": 491,
+        "year": 2019
+    },
+    {
+        "album": "Nick of Time",
+        "artist": "Bonnie Raitt",
+        "label": "Capitol",
+        "rank": 492,
+        "year": 1989
+    },
+    {
+        "album": "Here",
+        "artist": "Marvin Gaye",
+        "label": "Tamla/Motown",
+        "rank": 493,
+        "year": 1978
+    },
+    {
+        "album": "Presenting the Fabulous Ronettes",
+        "artist": "The Ronettes",
+        "label": "Philles",
+        "rank": 494,
+        "year": 1964
+    },
+    {
+        "album": "II",
+        "artist": "Boyz II Men",
+        "label": "Motown",
+        "rank": 495,
+        "year": 1991
+    },
+    {
+        "album": "Dónde Están los Ladrones",
+        "artist": "Shakira",
+        "label": "Columbia",
+        "rank": 496,
+        "year": 1998
+    },
+    {
+        "album": "The Indestructible Beat of Soweto",
+        "artist": "Various Artists",
+        "label": "Earthworks",
+        "rank": 497,
+        "year": 1985
+    },
+    {
+        "album": "Suicide",
+        "artist": "Suicide",
+        "label": "Red Star",
+        "rank": 498,
+        "year": 1977
+    },
+    {
+        "album": "Chaka Khan",
+        "artist": "Rufus",
+        "label": "ABC",
+        "rank": 499,
+        "year": 1977
+    },
+    {
+        "album": "Funeral",
+        "artist": "Arcade Fire",
+        "label": "Merge",
+        "rank": 500,
+        "year": 2004
+    }
+]

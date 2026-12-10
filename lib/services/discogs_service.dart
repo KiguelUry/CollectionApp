@@ -286,6 +286,13 @@ class DiscogsService {
     final barcodes = r['barcode'] as List<dynamic>? ?? const [];
     final barcode = barcodes.isNotEmpty ? barcodes.first.toString() : '';
     final masterId = r['master_id']?.toString() ?? '';
+    final community = r['community'];
+    String want = '';
+    String have = '';
+    if (community is Map) {
+      want = community['want']?.toString() ?? '';
+      have = community['have']?.toString() ?? '';
+    }
 
     return {
       'title': title,
@@ -301,8 +308,101 @@ class DiscogsService {
       if (formatLabel.isNotEmpty) 'pressing_format': formatLabel,
       if (rpm != null) 'rpm': rpm,
       if (barcode.isNotEmpty) 'barcode': barcode,
+      if (want.isNotEmpty) 'discogs_want': want,
+      if (have.isNotEmpty) 'discogs_have': have,
       'source': 'discogs',
     };
+  }
+
+  /// Masters d’un artiste triés par want Discogs (proxy « succès »).
+  static Future<List<Map<String, String>>> searchArtistMastersPopular(
+    String artistName, {
+    int limit = 50,
+  }) async {
+    if (!isConfigured) return [];
+    final q = artistName.trim();
+    if (q.length < 2) return [];
+    try {
+      final url = Uri.https('api.discogs.com', '/database/search', {
+        'artist': q,
+        'type': 'master',
+        'sort': 'want',
+        'sort_order': 'desc',
+        'per_page': '${limit.clamp(1, 100)}',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = data['results'] as List<dynamic>? ?? [];
+      final out = <Map<String, String>>[];
+      for (final raw in results) {
+        if (raw is! Map) continue;
+        // Master search hits: type master, id = master id.
+        final id = raw['id']?.toString() ?? '';
+        final title = raw['title']?.toString() ?? '';
+        if (id.isEmpty || title.isEmpty) continue;
+        var artist = '';
+        var albumTitle = title;
+        final dash = title.indexOf(' - ');
+        if (dash > 0) {
+          artist = cleanDiscogsArtistName(title.substring(0, dash).trim());
+          albumTitle = title.substring(dash + 3).trim();
+        }
+        final community = raw['community'];
+        String want = '';
+        String have = '';
+        if (community is Map) {
+          want = community['want']?.toString() ?? '';
+          have = community['have']?.toString() ?? '';
+        }
+        out.add({
+          'title': albumTitle,
+          'artist': artist.isNotEmpty ? artist : cleanDiscogsArtistName(q),
+          'year': raw['year']?.toString() ?? '',
+          'image_url':
+              (raw['cover_image'] ?? raw['thumb'])?.toString() ?? '',
+          'discogs_master_id': id,
+          if (want.isNotEmpty) 'discogs_want': want,
+          if (have.isNotEmpty) 'discogs_have': have,
+          'source': 'discogs',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs artist masters: $e');
+      return [];
+    }
+  }
+
+  /// Stats communauté d’un master (want / have / note).
+  static Future<Map<String, String>?> fetchMasterCommunity(
+    String masterId,
+  ) async {
+    if (!isConfigured) return null;
+    final id = masterId.trim();
+    if (id.isEmpty) return null;
+    try {
+      final url = Uri.https('api.discogs.com', '/masters/$id');
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final community = data['community'];
+      if (community is! Map) return null;
+      final rating = community['rating'];
+      final avg = rating is Map ? rating['average']?.toString() ?? '' : '';
+      final count = rating is Map ? rating['count']?.toString() ?? '' : '';
+      return {
+        if (community['want'] != null)
+          'discogs_want': community['want'].toString(),
+        if (community['have'] != null)
+          'discogs_have': community['have'].toString(),
+        if (avg.isNotEmpty) 'discogs_rating': avg,
+        if (count.isNotEmpty) 'discogs_rating_count': count,
+      };
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs master community: $e');
+      return null;
+    }
   }
 
   /// Collection Discogs d’un utilisateur (dossier « All » = 0).

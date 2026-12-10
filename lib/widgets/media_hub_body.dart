@@ -246,18 +246,27 @@ class _MediaHubBodyState extends State<MediaHubBody>
     );
   }
 
-  /// Tuiles plus larges sur PC pour éviter le « petit + espacé ».
+  /// Largeur pour ~3–5 couvertures visibles (plus grandes sur PC).
   static double _tileWidth(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
-    if (w >= 1200) return 156;
-    if (w >= 900) return 140;
-    if (w >= 700) return 128;
-    return 112;
+    const pad = 40.0;
+    const gap = 14.0;
+    final visible = w >= 1400
+        ? 5.0
+        : w >= 1100
+            ? 4.5
+            : w >= 800
+                ? 3.8
+                : w >= 600
+                    ? 3.3
+                    : 2.7;
+    final raw = (w - pad - gap * (visible - 1)) / visible;
+    return raw.clamp(132.0, 280.0);
   }
 
   static double _railHeight(BuildContext context) {
     final tile = _tileWidth(context);
-    return tile + 36;
+    return tile + 44;
   }
 }
 
@@ -296,9 +305,7 @@ class _HubAlbumRail extends StatelessWidget {
               : ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: itemCount,
-                  separatorBuilder: (_, _) => SizedBox(
-                    width: MediaQuery.sizeOf(context).width >= 900 ? 14 : 10,
-                  ),
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
                   itemBuilder: (context, i) => itemBuilder(context, i, tileW),
                 ),
     );

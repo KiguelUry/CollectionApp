@@ -2,6 +2,7 @@ import '../models/category_metadata.dart';
 import '../utils/media_catalog_clean.dart';
 import 'discogs_service.dart';
 import 'musicbrainz_service.dart';
+import 'rolling_stone_catalog.dart';
 
 /// Vinyles / CD : Discogs en priorité (si token), sinon MusicBrainz.
 class MediaCatalogService {
@@ -181,20 +182,23 @@ class MediaCatalogService {
     return MusicbrainzService.fetchArtistBio(id);
   }
 
-  /// Albums distincts d’un artiste (MB release-groups ou Discogs releases).
+  /// Albums distincts d’un artiste (MB release-groups ou Discogs releases),
+  /// enrichis want/have Discogs + badge Rolling Stone si match.
   static Future<List<Map<String, String>>> fetchArtistAlbums({
     String? musicbrainzArtistId,
     String? discogsArtistId,
     String? artistName,
     int limit = 50,
   }) async {
+    final name = artistName?.trim() ?? '';
+    var albums = <Map<String, String>>[];
+
     final mbId = musicbrainzArtistId?.trim() ?? '';
     if (mbId.isNotEmpty) {
       final groups =
           await MusicbrainzService.fetchArtistReleaseGroups(mbId, limit: limit);
       if (groups.isNotEmpty) {
-        final name = artistName?.trim() ?? '';
-        return [
+        albums = [
           for (final g in groups)
             {
               ...g,
@@ -204,24 +208,176 @@ class MediaCatalogService {
       }
     }
 
-    var dId = discogsArtistId?.trim() ?? '';
-    if (dId.isEmpty && discogsEnabled && (artistName?.trim().isNotEmpty ?? false)) {
-      final hits = await DiscogsService.searchArtists(artistName!, limit: 1);
-      dId = hits.isNotEmpty ? (hits.first['discogs_artist_id'] ?? '') : '';
+    if (albums.isEmpty) {
+      var dId = discogsArtistId?.trim() ?? '';
+      if (dId.isEmpty && discogsEnabled && name.isNotEmpty) {
+        final hits = await DiscogsService.searchArtists(name, limit: 1);
+        dId = hits.isNotEmpty ? (hits.first['discogs_artist_id'] ?? '') : '';
+      }
+      if (dId.isNotEmpty && discogsEnabled) {
+        final releases =
+            await DiscogsService.fetchArtistReleases(dId, limit: limit);
+        albums = [
+          for (final r in releases)
+            {
+              ...r,
+              if (name.isNotEmpty && (r['artist'] ?? '').isEmpty) 'artist': name,
+            },
+        ];
+      }
     }
-    if (dId.isNotEmpty && discogsEnabled) {
-      final releases =
-          await DiscogsService.fetchArtistReleases(dId, limit: limit);
-      final name = artistName?.trim() ?? '';
-      return [
-        for (final r in releases)
-          {
-            ...r,
-            if (name.isNotEmpty && (r['artist'] ?? '').isEmpty) 'artist': name,
-          },
-      ];
+
+    if (albums.isEmpty) return [];
+    albums = await _mergeDiscogsPopularity(albums, artistName: name);
+    albums = await _enrichTopRatings(albums);
+    albums = await RollingStoneCatalog.annotateAlbums(
+      albums,
+      artistFallback: name,
+    );
+    return albums;
+  }
+
+  /// Notes communauté sur les masters les plus want (évite le spam API).
+  static Future<List<Map<String, String>>> _enrichTopRatings(
+    List<Map<String, String>> albums,
+  ) async {
+    if (!discogsEnabled) return albums;
+    final ranked = List<Map<String, String>>.from(albums)
+      ..sort((a, b) {
+        final wa = int.tryParse(a['discogs_want'] ?? '') ?? 0;
+        final wb = int.tryParse(b['discogs_want'] ?? '') ?? 0;
+        return wb.compareTo(wa);
+      });
+    final targets = ranked
+        .where((a) =>
+            (a['discogs_master_id'] ?? '').isNotEmpty &&
+            (a['discogs_rating'] ?? '').isEmpty)
+        .take(12)
+        .toList();
+    if (targets.isEmpty) return albums;
+
+    final stats = await Future.wait([
+      for (final t in targets)
+        DiscogsService.fetchMasterCommunity(t['discogs_master_id']!),
+    ]);
+
+    final byMaster = <String, Map<String, String>>{};
+    for (var i = 0; i < targets.length; i++) {
+      final s = stats[i];
+      if (s == null) continue;
+      byMaster[targets[i]['discogs_master_id']!] = s;
     }
-    return [];
+    if (byMaster.isEmpty) return albums;
+
+    return [
+      for (final a in albums)
+        if (byMaster.containsKey(a['discogs_master_id']))
+          {...a, ...byMaster[a['discogs_master_id']]!}
+        else
+          a,
+    ];
+  }
+
+  /// Fusionne want/have/note depuis une recherche Discogs masters (sort want).
+  static Future<List<Map<String, String>>> _mergeDiscogsPopularity(
+    List<Map<String, String>> albums, {
+    required String artistName,
+  }) async {
+    if (!discogsEnabled || artistName.isEmpty) return albums;
+    final popular = await DiscogsService.searchArtistMastersPopular(
+      artistName,
+      limit: 50,
+    );
+    if (popular.isEmpty) return albums;
+
+    String norm(String s) => s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    final byTitle = <String, Map<String, String>>{};
+    for (final p in popular) {
+      final key = norm(p['title'] ?? '');
+      if (key.isEmpty) continue;
+      byTitle.putIfAbsent(key, () => p);
+    }
+
+    final merged = <Map<String, String>>[];
+    final usedKeys = <String>{};
+    for (final a in albums) {
+      final key = norm(a['title'] ?? '');
+      final hit = byTitle[key];
+      if (hit == null) {
+        merged.add(a);
+        continue;
+      }
+      usedKeys.add(key);
+      merged.add({
+        ...a,
+        if ((a['image_url'] ?? '').isEmpty &&
+            (hit['image_url'] ?? '').isNotEmpty)
+          'image_url': hit['image_url']!,
+        if ((a['discogs_master_id'] ?? '').isEmpty &&
+            (hit['discogs_master_id'] ?? '').isNotEmpty)
+          'discogs_master_id': hit['discogs_master_id']!,
+        if ((hit['discogs_want'] ?? '').isNotEmpty)
+          'discogs_want': hit['discogs_want']!,
+        if ((hit['discogs_have'] ?? '').isNotEmpty)
+          'discogs_have': hit['discogs_have']!,
+        if ((hit['year'] ?? '').isNotEmpty && (a['year'] ?? '').isEmpty)
+          'year': hit['year']!,
+      });
+    }
+
+    // Masters Discogs populaires absents de MB (compilations filtrées etc.).
+    for (final e in byTitle.entries) {
+      if (usedKeys.contains(e.key)) continue;
+      final want = int.tryParse(e.value['discogs_want'] ?? '') ?? 0;
+      if (want < 50) continue; // évite le bruit.
+      merged.add(e.value);
+    }
+    return merged;
+  }
+
+  static List<Map<String, String>> sortArtistAlbums(
+    List<Map<String, String>> albums,
+    ArtistAlbumSort sort,
+  ) {
+    final copy = List<Map<String, String>>.from(albums);
+    int asInt(Map<String, String> a, String k) =>
+        int.tryParse(a[k] ?? '') ?? 0;
+    double asDouble(Map<String, String> a, String k) =>
+        double.tryParse(a[k] ?? '') ?? 0;
+    switch (sort) {
+      case ArtistAlbumSort.year:
+        copy.sort((a, b) => asInt(b, 'year').compareTo(asInt(a, 'year')));
+      case ArtistAlbumSort.popular:
+        copy.sort((a, b) {
+          final c = asInt(b, 'discogs_want').compareTo(asInt(a, 'discogs_want'));
+          if (c != 0) return c;
+          return asInt(b, 'discogs_have').compareTo(asInt(a, 'discogs_have'));
+        });
+      case ArtistAlbumSort.rating:
+        copy.sort((a, b) {
+          final c = asDouble(b, 'discogs_rating')
+              .compareTo(asDouble(a, 'discogs_rating'));
+          if (c != 0) return c;
+          return asInt(b, 'discogs_want').compareTo(asInt(a, 'discogs_want'));
+        });
+      case ArtistAlbumSort.rollingStone:
+        copy.sort((a, b) {
+          final ra = asInt(a, 'rolling_stone_rank');
+          final rb = asInt(b, 'rolling_stone_rank');
+          if (ra == 0 && rb == 0) {
+            return asInt(b, 'year').compareTo(asInt(a, 'year'));
+          }
+          if (ra == 0) return 1;
+          if (rb == 0) return -1;
+          return ra.compareTo(rb);
+        });
+    }
+    return copy;
   }
 
   /// Pressages Discogs d’un master, sinon recherche artiste+titre.
@@ -334,4 +490,11 @@ class MediaCatalogService {
       'Niche · $nicheStyle': results[3],
     };
   }
+}
+
+enum ArtistAlbumSort {
+  year,
+  popular,
+  rating,
+  rollingStone,
 }
