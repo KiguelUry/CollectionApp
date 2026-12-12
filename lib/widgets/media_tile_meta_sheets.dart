@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/category_metadata.dart';
 import '../models/collection_item.dart';
+import '../models/discogs_grade.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
 
@@ -87,6 +88,95 @@ Future<void> showMediaPressingSheet(
                     },
                     child: const Text('Enregistrer'),
                   ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// État sillon (média) + pochette — grades Discogs.
+Future<void> showMediaConditionSheet(
+  BuildContext context, {
+  required CollectionItem item,
+  bool readOnly = false,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) {
+      var media = DiscogsGrade.fromDbValue(
+        item.metadata?['media_condition']?.toString(),
+      );
+      var sleeve = DiscogsGrade.fromDbValue(
+        item.metadata?['sleeve_condition']?.toString(),
+      );
+      return StatefulBuilder(
+        builder: (context, setLocal) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'État du pressage',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Grades Discogs — sillon (média) et pochette.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<DiscogsGrade>(
+                  initialValue: media,
+                  decoration: const InputDecoration(labelText: 'Média / sillon'),
+                  items: [
+                    for (final g in DiscogsGrade.values)
+                      DropdownMenuItem(value: g, child: Text(g.label)),
+                  ],
+                  onChanged: readOnly
+                      ? null
+                      : (v) => setLocal(() => media = v ?? media),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<DiscogsGrade>(
+                  initialValue: sleeve,
+                  decoration: const InputDecoration(labelText: 'Pochette'),
+                  items: [
+                    for (final g in DiscogsGrade.values)
+                      DropdownMenuItem(value: g, child: Text(g.label)),
+                  ],
+                  onChanged: readOnly
+                      ? null
+                      : (v) => setLocal(() => sleeve = v ?? sleeve),
+                ),
+                if (!readOnly) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () async {
+                      await _patchMeta(item, {
+                        'media_condition': media.dbValue,
+                        'sleeve_condition': sleeve.dbValue,
+                      });
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                    child: const Text('Enregistrer'),
+                  ),
+                ],
               ],
             ),
           );

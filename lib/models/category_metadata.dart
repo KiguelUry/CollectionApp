@@ -467,6 +467,19 @@ class CategoryMetadata {
         if ((m['label'] as String?)?.isNotEmpty == true) {
           rows.add(MapEntry('Label', m['label'].toString()));
         }
+        final mediaGrade = (m['media_condition']?.toString() ?? '').trim();
+        final sleeveGrade = (m['sleeve_condition']?.toString() ?? '').trim();
+        if (mediaGrade.isNotEmpty || sleeveGrade.isNotEmpty) {
+          rows.add(
+            MapEntry(
+              'État Discogs',
+              [
+                if (mediaGrade.isNotEmpty) 'Média $mediaGrade',
+                if (sleeveGrade.isNotEmpty) 'Poche $sleeveGrade',
+              ].join(' · '),
+            ),
+          );
+        }
         break;
       case CollectionCategory.lego:
         if ((m['set_number'] as String?)?.isNotEmpty == true) {

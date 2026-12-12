@@ -23,6 +23,7 @@ class MediaHubBody extends StatefulWidget {
   final VoidCallback onImport;
   final VoidCallback onJournal;
   final VoidCallback onLists;
+  final VoidCallback onListenQueue;
   final void Function(CollectionItem item) onOpenOwned;
   final void Function(Map<String, String> hit) onOpenSpotlight;
   final void Function(String artist)? onOpenArtist;
@@ -37,6 +38,7 @@ class MediaHubBody extends StatefulWidget {
     required this.onImport,
     required this.onJournal,
     required this.onLists,
+    required this.onListenQueue,
     required this.onOpenOwned,
     required this.onOpenSpotlight,
     this.onOpenArtist,
@@ -343,6 +345,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
               onDiscover: widget.onDiscover,
               onLists: widget.onLists,
               onJournal: widget.onJournal,
+              onListenQueue: widget.onListenQueue,
             ),
           ],
         ],
@@ -782,6 +785,7 @@ class _ShortcutRow extends StatelessWidget {
   final VoidCallback onDiscover;
   final VoidCallback onLists;
   final VoidCallback onJournal;
+  final VoidCallback onListenQueue;
 
   const _ShortcutRow({
     required this.accent,
@@ -789,6 +793,7 @@ class _ShortcutRow extends StatelessWidget {
     required this.onDiscover,
     required this.onLists,
     required this.onJournal,
+    required this.onListenQueue,
   });
 
   @override
@@ -802,17 +807,19 @@ class _ShortcutRow extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(14),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               child: Column(
                 children: [
-                  Icon(icon, color: color),
-                  const SizedBox(height: 6),
+                  Icon(icon, color: color, size: 22),
+                  const SizedBox(height: 4),
                   Text(
                     label,
                     textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 12,
+                      fontSize: 11,
                       color: color,
                     ),
                   ),
@@ -828,9 +835,12 @@ class _ShortcutRow extends StatelessWidget {
       children: [
         chip('Découvrir', Icons.local_fire_department_rounded,
             Colors.red.shade600, onDiscover),
-        const SizedBox(width: 8),
-        chip('Mes listes', Icons.view_agenda_rounded, accent, onLists),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
+        chip('À écouter', Icons.headphones_rounded, accent, onListenQueue),
+        const SizedBox(width: 6),
+        chip('Listes', Icons.view_agenda_rounded, Colors.blueGrey.shade600,
+            onLists),
+        const SizedBox(width: 6),
         chip('Journal', Icons.auto_stories_rounded, Colors.deepPurple.shade400,
             onJournal),
       ],

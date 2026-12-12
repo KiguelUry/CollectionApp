@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/tech_subcategory.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
+import '../models/discogs_grade.dart';
 import '../models/figure_line.dart';
 import '../models/lego_build_kind.dart';
 import '../models/miniature_system.dart';
@@ -90,6 +91,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   bool _limitedEdition = false;
   PressingType _pressing = PressingType.original;
   final _barcodeController = TextEditingController();
+  DiscogsGrade _mediaCondition = DiscogsGrade.unknown;
+  DiscogsGrade _sleeveCondition = DiscogsGrade.unknown;
 
   // Lego
   late LegoBuildKind _legoKind =
@@ -280,6 +283,10 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
           'pressing': _pressing.dbValue,
           if (_barcodeController.text.trim().isNotEmpty)
             'barcode': _barcodeController.text.trim(),
+          if (_mediaCondition != DiscogsGrade.unknown)
+            'media_condition': _mediaCondition.dbValue,
+          if (_sleeveCondition != DiscogsGrade.unknown)
+            'sleeve_condition': _sleeveCondition.dbValue,
         };
       case CollectionCategory.lego:
         return {
@@ -574,6 +581,28 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
             labelText: 'Code-barres (manuel)',
             hintText: 'Saisie manuelle du code',
           ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<DiscogsGrade>(
+          initialValue: _mediaCondition,
+          decoration: const InputDecoration(labelText: 'État média / sillon'),
+          items: [
+            for (final g in DiscogsGrade.values)
+              DropdownMenuItem(value: g, child: Text(g.label)),
+          ],
+          onChanged: (v) =>
+              setState(() => _mediaCondition = v ?? _mediaCondition),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<DiscogsGrade>(
+          initialValue: _sleeveCondition,
+          decoration: const InputDecoration(labelText: 'État pochette'),
+          items: [
+            for (final g in DiscogsGrade.values)
+              DropdownMenuItem(value: g, child: Text(g.label)),
+          ],
+          onChanged: (v) =>
+              setState(() => _sleeveCondition = v ?? _sleeveCondition),
         ),
       ];
 

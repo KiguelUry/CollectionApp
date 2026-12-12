@@ -3,6 +3,7 @@ import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
+import '../models/discogs_grade.dart';
 import '../models/media_format_ui.dart';
 import '../utils/display_text.dart';
 import '../screens/item_detail_screen.dart';
@@ -454,6 +455,16 @@ class CollectionItemTile extends StatelessWidget {
     );
     final limited = item.metadata?['limited_edition'] == true;
     final rpm = item.metadata?['rpm']?.toString().trim();
+    final mediaGrade = DiscogsGrade.fromDbValue(
+      item.metadata?['media_condition']?.toString(),
+    );
+    final sleeveGrade = DiscogsGrade.fromDbValue(
+      item.metadata?['sleeve_condition']?.toString(),
+    );
+    final gradeLabel = (mediaGrade != DiscogsGrade.unknown ||
+            sleeveGrade != DiscogsGrade.unknown)
+        ? '${mediaGrade.shortLabel}/${sleeveGrade.shortLabel}'
+        : 'État';
     final ratingLabel = item.rating != null
         ? item.rating!.toStringAsFixed(1)
         : '—';
@@ -542,6 +553,16 @@ class CollectionItemTile extends StatelessWidget {
                   label: limited ? 'Éd. lim.' : pressing.label,
                   color: Colors.teal.shade700,
                   onTap: () => showMediaPressingSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
+                ),
+                _mediaChip(
+                  icon: Icons.grading_rounded,
+                  label: gradeLabel,
+                  color: Colors.brown.shade600,
+                  onTap: () => showMediaConditionSheet(
                     context,
                     item: item,
                     readOnly: readOnly,

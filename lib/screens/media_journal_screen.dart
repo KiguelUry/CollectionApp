@@ -158,6 +158,14 @@ class _MediaJournalScreenState extends State<MediaJournalScreen> {
                             icon: _icon(e.kind),
                             color: _color(e.kind),
                             kindLabel: _kindLabel(e.kind),
+                            setlistUrl: e.kind == MediaJournalKind.concert &&
+                                    (e.artist?.isNotEmpty ?? false)
+                                ? Uri.https(
+                                    'www.setlist.fm',
+                                    '/search',
+                                    {'query': e.artist!},
+                                  ).toString()
+                                : null,
                           ),
                           const SizedBox(height: 10),
                         ],
@@ -173,12 +181,14 @@ class _JournalTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String kindLabel;
+  final String? setlistUrl;
 
   const _JournalTile({
     required this.entry,
     required this.icon,
     required this.color,
     required this.kindLabel,
+    this.setlistUrl,
   });
 
   @override
@@ -263,6 +273,21 @@ class _JournalTile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           color: scheme.outline,
+                        ),
+                      ),
+                    ],
+                    if (setlistUrl != null) ...[
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(setlistUrl!),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.queue_music_rounded, size: 16),
+                        label: const Text('Setlist.fm'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: color,
                         ),
                       ),
                     ],

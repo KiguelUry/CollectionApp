@@ -13,6 +13,7 @@ import 'item_detail_screen.dart';
 import 'media_artist_overview_screen.dart';
 import 'media_catalog_grid_screen.dart';
 import 'media_journal_screen.dart';
+import 'media_listen_queue_screen.dart';
 
 /// Hub Vinyles / musique — écran signature (test avant autres cats).
 class MediaCollectionScreen extends StatelessWidget {
@@ -115,6 +116,12 @@ class MediaCollectionScreen extends StatelessWidget {
               onLists: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const UserListsHubScreen()),
+              ),
+              onListenQueue: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const MediaListenQueueScreen(),
+                ),
               ),
               onOpenOwned: (item) => Navigator.push(
                 context,
