@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../utils/platform_input.dart';
 import '../../models/user_list.dart';
 import '../../services/user_list_service.dart';
+import '../../utils/tier_list_metadata.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/collection_cover_image.dart';
+import '../tier_list_editor_screen.dart';
 import 'user_list_detail_screen.dart';
 
 /// Hub listes perso (toutes catégories).
@@ -48,22 +50,26 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
     }
   }
 
-  Future<void> _createList() async {
-    final nameController = TextEditingController();
+  Future<void> _createList({bool asTierList = false}) async {
+    final nameController = TextEditingController(
+      text: asTierList ? 'Ma tier list' : '',
+    );
     final descController = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nouvelle liste'),
+        title: Text(asTierList ? 'Nouvelle tier list' : 'Nouvelle liste'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameController,
               autofocus: kSafeAutofocus,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Nom',
-                hintText: 'À offrir, Top 10, Soirée…',
+                hintText: asTierList
+                    ? 'Albums S-tier, Films 2024…'
+                    : 'À offrir, Top 10, Soirée…',
               ),
             ),
             const SizedBox(height: 12),
@@ -74,6 +80,16 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
               ),
               maxLines: 2,
             ),
+            if (asTierList) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Rangées S / A / B / C / D — objets de toutes tes collections.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
         actions: [
@@ -91,13 +107,68 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
     if (ok != true || !mounted) return;
     final name = nameController.text.trim();
     if (name.isEmpty) return;
-    await _service.create(
+    final created = await _service.create(
       name: name,
       description: descController.text.trim().isEmpty
           ? null
           : descController.text.trim(),
+      iconKey: asTierList ? 'leaderboard' : 'playlist_play',
+      colorHex: asTierList ? '#E53935' : '#00A896',
+      metadata: asTierList ? tierListMetadata() : const {},
+    );
+    if (!mounted) return;
+    if (asTierList) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TierListEditorScreen(listId: created.id),
+        ),
+      );
+    }
+    _load();
+  }
+
+  Future<void> _openList(UserListWithItems bundle) async {
+    final screen = isTierList(bundle.list)
+        ? TierListEditorScreen(listId: bundle.list.id)
+        : UserListDetailScreen(listId: bundle.list.id);
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => screen),
     );
     _load();
+  }
+
+  void _showCreateChooser() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: const Text('Liste classique'),
+              subtitle: const Text('Sélection simple multi-cats'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _createList();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.leaderboard_rounded),
+              title: const Text('Tier list'),
+              subtitle: const Text('Rangées S / A / B / C / D (style TierMaker)'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _createList(asTierList: true);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Color _parseColor(String hex) {
@@ -115,7 +186,7 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
         title: 'Mes listes',
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createList,
+        onPressed: _showCreateChooser,
         backgroundColor: _accent,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
@@ -134,9 +205,9 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
                           child: Padding(
                             padding: EdgeInsets.all(32),
                             child: Text(
-                              'Crée ta première liste.\n'
-                              'Ex. « À offrir », « Top 10 », « Vacances »…\n'
-                              'Jeux, livres, films — tout y passe.',
+                              'Crée une liste ou une tier list.\n'
+                              'Ex. « À offrir », « Top albums S-tier »…\n'
+                              'Jeux, livres, vinyles — tout y passe.',
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -158,17 +229,7 @@ class _UserListsHubScreenState extends State<UserListsHubScreen> {
                         return _ListPosterCard(
                           bundle: bundle,
                           accent: _parseColor(bundle.list.colorHex),
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (ctx) => UserListDetailScreen(
-                                  listId: bundle.list.id,
-                                ),
-                              ),
-                            );
-                            _load();
-                          },
+                          onTap: () => _openList(bundle),
                         );
                       },
                     ),
@@ -244,7 +305,9 @@ class _ListPosterCard extends StatelessWidget {
               ),
             ),
             Text(
-              '${bundle.itemCount} élément(s)',
+              isTierList(bundle.list)
+                  ? 'Tier list · ${bundle.itemCount} objet(s)'
+                  : '${bundle.itemCount} élément(s)',
               style: TextStyle(
                 fontSize: 11,
                 color: Colors.grey.shade600,

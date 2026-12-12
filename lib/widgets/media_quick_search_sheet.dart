@@ -9,6 +9,7 @@ import '../utils/debounced_runner.dart';
 import '../utils/media_catalog_clean.dart';
 import 'bgg_network_image.dart';
 import 'isbn_scan_sheet.dart';
+import 'media_tracklist_panel.dart';
 import 'ui/empty_state.dart';
 
 Future<Map<String, String>?> showMediaQuickSearchSheet(
@@ -527,6 +528,19 @@ class _AlbumGroupTile extends StatelessWidget {
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: 'Pistes',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.queue_music_rounded,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                onPressed: () => showMediaTracklistSheet(
+                  context,
+                  title: a['title'] ?? 'Album',
+                  catalogHit: a,
+                ),
+              ),
               Icon(
                 n > 1 ? Icons.layers_outlined : Icons.add_circle_outline,
                 color: Theme.of(context).colorScheme.primary,
@@ -658,6 +672,23 @@ class _PressingPickerSheet extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                               ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Pistes',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.queue_music_rounded,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            onPressed: () => showMediaTracklistSheet(
+                              context,
+                              title: a['title']?.isNotEmpty == true
+                                  ? a['title']!
+                                  : (head['title'] ?? 'Album'),
+                              catalogHit: a,
                             ),
                           ),
                           Icon(

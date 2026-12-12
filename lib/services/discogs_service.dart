@@ -249,6 +249,78 @@ class DiscogsService {
     return mapped;
   }
 
+  /// Pistes d’un release Discogs (`position`, `title`, `duration`).
+  static Future<List<DiscogsTrack>> fetchReleaseTracklist(String releaseId) async {
+    if (!isConfigured) return [];
+    final id = releaseId.trim();
+    if (id.isEmpty) return [];
+    try {
+      final url = Uri.https('api.discogs.com', '/releases/$id');
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return _parseTracklist(data['tracklist'] as List<dynamic>?);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs tracklist: $e');
+      return [];
+    }
+  }
+
+  /// Master → main_release puis tracklist.
+  static Future<List<DiscogsTrack>> fetchMasterTracklist(String masterId) async {
+    if (!isConfigured) return [];
+    final id = masterId.trim();
+    if (id.isEmpty) return [];
+    try {
+      final url = Uri.https('api.discogs.com', '/masters/$id');
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final mainId = data['main_release']?.toString() ?? '';
+      if (mainId.isEmpty) return [];
+      return fetchReleaseTracklist(mainId);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs master tracklist: $e');
+      return [];
+    }
+  }
+
+  static Future<List<DiscogsTrack>> fetchTracklistForHit(
+    Map<String, String> hit,
+  ) async {
+    final releaseId = hit['discogs_release_id']?.trim() ?? '';
+    if (releaseId.isNotEmpty) {
+      final tracks = await fetchReleaseTracklist(releaseId);
+      if (tracks.isNotEmpty) return tracks;
+    }
+    final masterId = hit['discogs_master_id']?.trim() ?? '';
+    if (masterId.isNotEmpty) {
+      return fetchMasterTracklist(masterId);
+    }
+    return [];
+  }
+
+  static List<DiscogsTrack> _parseTracklist(List<dynamic>? raw) {
+    if (raw == null || raw.isEmpty) return [];
+    final out = <DiscogsTrack>[];
+    for (final t in raw) {
+      if (t is! Map) continue;
+      final type = t['type']?.toString() ?? 'track';
+      if (type != 'track' && type != 'index') continue;
+      final title = t['title']?.toString().trim() ?? '';
+      if (title.isEmpty) continue;
+      out.add(
+        DiscogsTrack(
+          position: t['position']?.toString() ?? '',
+          title: title,
+          duration: t['duration']?.toString() ?? '',
+          isHeading: type == 'index',
+        ),
+      );
+    }
+    return out;
+  }
+
   static Map<String, String>? _mapSearchResult(Map<String, dynamic> r) {
     if (r['type'] != 'release') return null;
 
@@ -801,6 +873,20 @@ class DiscogsMarketStats {
 
   String format(double? v) =>
       v == null ? '—' : '${v.toStringAsFixed(2)} $currency';
+}
+
+class DiscogsTrack {
+  final String position;
+  final String title;
+  final String duration;
+  final bool isHeading;
+
+  const DiscogsTrack({
+    required this.position,
+    required this.title,
+    this.duration = '',
+    this.isHeading = false,
+  });
 }
 
 /// Album distinct (master) + ses pressages / variants recherche.

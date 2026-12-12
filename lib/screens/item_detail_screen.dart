@@ -46,6 +46,7 @@ import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/compact_whereabouts_dropdown.dart';
 import '../widgets/discogs_market_value_card.dart';
 import '../widgets/media_listen_panel.dart';
+import '../widgets/media_tracklist_panel.dart';
 import '../widgets/media_sleeve_header.dart';
 import '../models/media_format_ui.dart';
 import '../utils/media_catalog_clean.dart';
@@ -1718,6 +1719,27 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         child: _buildNotesAndReviewsPanel(
                           ro,
                           showCommunityRating: isBoardgame,
+                        ),
+                      ),
+                    ],
+                    if (_item.category == CollectionCategory.media) ...[
+                      const SizedBox(height: 12),
+                      DetailBentoTile(
+                        icon: Icons.queue_music_rounded,
+                        title: 'Pistes',
+                        subtitle: 'Tracklist Discogs',
+                        accent: Colors.deepPurple.shade400,
+                        expanded: _expandedBento == 'tracklist',
+                        onTap: () => setState(
+                          () => _expandedBento =
+                              _expandedBento == 'tracklist' ? null : 'tracklist',
+                        ),
+                        child: MediaTracklistPanel(
+                          discogsReleaseId: _item.metadata?['discogs_release_id']
+                              ?.toString(),
+                          discogsMasterId: _item.metadata?['discogs_master_id']
+                              ?.toString(),
+                          initiallyExpanded: true,
                         ),
                       ),
                     ],

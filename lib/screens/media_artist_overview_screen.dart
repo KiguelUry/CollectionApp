@@ -7,6 +7,7 @@ import '../services/media_catalog_service.dart';
 import '../utils/media_catalog_clean.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
+import '../widgets/media_tracklist_panel.dart';
 import '../widgets/ui/empty_state.dart';
 import '../widgets/ui/loading_placeholder.dart';
 
@@ -731,6 +732,21 @@ class _ArtistPressingsSheetState extends State<_ArtistPressingsSheet> {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Pistes',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        Icons.queue_music_rounded,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                      onPressed: () => showMediaTracklistSheet(
+                                        context,
+                                        title: widget.title,
+                                        catalogHit: a,
                                       ),
                                     ),
                                     Icon(

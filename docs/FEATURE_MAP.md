@@ -20,7 +20,7 @@ Dernière MAJ : 2026-12-09 · Marque : **Paloma** (ex-Collectingo).
 | Échanges (prêts / doublons / à vendre) | |
 | Stats | Dashboard global |
 | Insights hub | Garanties, prêts >30 j, TCG |
-| Listes perso | Drawer « Mes listes », cross-cat |
+| Listes perso | Drawer « Mes listes », cross-cat · **tier lists** S–D |
 | Export CSV / partage | Par catégorie possible |
 | Notifications in-app | Cloche (9 types) |
 | Profil / trophées / vitrine | |

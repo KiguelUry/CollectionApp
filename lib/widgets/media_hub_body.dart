@@ -132,29 +132,47 @@ class _MediaHubBodyState extends State<MediaHubBody>
       ),
     ];
 
-    final clusterW = narrow ? 340.0 : (MediaQuery.sizeOf(context).width >= 1100 ? 480.0 : 420.0);
-    final heroSize = narrow ? 168.0 : 210.0;
-    final actionSize = narrow ? 78.0 : 96.0;
+    final screenW = MediaQuery.sizeOf(context).width;
+    // GSM étroit : grille 2×2 (labels lisibles). Orbit dès ~380px utiles.
+    final useOrbit = screenW >= 380;
+    final clusterW = !narrow
+        ? (screenW >= 1100 ? 480.0 : 420.0)
+        : (screenW - 24).clamp(280.0, 340.0);
+    final heroSize = narrow ? (useOrbit ? 148.0 : 160.0) : 210.0;
+    final actionSize = narrow ? (useOrbit ? 68.0 : 72.0) : 96.0;
 
     return RefreshIndicator(
       onRefresh: _loadRails,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
         children: [
           Center(
-            child: _VinylOrbitCluster(
-              width: clusterW,
-              heroSize: heroSize,
-              actionSize: actionSize,
-              accent: widget.accent,
-              spin: _spin,
-              centerImageUrl: sample,
-              onCollection: () {
-                AppHaptics.selection();
-                widget.onCollection();
-              },
-              actions: actions,
-            ),
+            child: useOrbit
+                ? _VinylOrbitCluster(
+                    width: clusterW,
+                    heroSize: heroSize,
+                    actionSize: actionSize,
+                    accent: widget.accent,
+                    spin: _spin,
+                    centerImageUrl: sample,
+                    onCollection: () {
+                      AppHaptics.selection();
+                      widget.onCollection();
+                    },
+                    actions: actions,
+                  )
+                : _VinylGridCluster(
+                    heroSize: heroSize,
+                    actionSize: actionSize,
+                    accent: widget.accent,
+                    spin: _spin,
+                    centerImageUrl: sample,
+                    onCollection: () {
+                      AppHaptics.selection();
+                      widget.onCollection();
+                    },
+                    actions: actions,
+                  ),
           ),
           const SizedBox(height: 22),
           _SectionTitle(
@@ -354,21 +372,19 @@ class _VinylOrbitCluster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Hauteur : orbit + labels sous les disques du bas.
-    final labelExtra = 28.0;
-    final height = width * 0.92 + labelExtra;
+    // Slot action = disque + label (évite textes croqués).
+    final slotW = actionSize + 28;
+    final slotH = actionSize + 26;
+    final orbitR = (width * 0.34).clamp(heroSize * 0.62, width * 0.36);
+    final height = math.max(
+      heroSize + 36 + slotH * 0.55,
+      orbitR * 2 + slotH + 12,
+    );
     final cx = width / 2;
-    final cy = height / 2 - 6;
-    // Rayon d’orbit : assez loin du hero, pas collé aux bords.
-    final orbitR = (width * 0.38).clamp(heroSize * 0.72, width * 0.42);
+    final cy = height / 2 - 4;
 
-    // Wishlist NW, Découvrir NE, Chercher SE, Import SW.
-    const angles = <double>[
-      -2.45, // ~ -140°
-      -0.70, // ~ -40°
-      0.70, // ~ 40°
-      2.45, // ~ 140°
-    ];
+    // NW / NE / SE / SW — un peu plus haut pour libérer « Ma collection ».
+    const angles = <double>[-2.55, -0.60, 0.60, 2.55];
 
     return SizedBox(
       width: width,
@@ -376,7 +392,6 @@ class _VinylOrbitCluster extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // Anneau subtil.
           Positioned(
             left: cx - orbitR,
             top: cy - orbitR,
@@ -396,8 +411,9 @@ class _VinylOrbitCluster extends StatelessWidget {
           ),
           for (var i = 0; i < actions.length && i < angles.length; i++)
             Positioned(
-              left: cx + math.cos(angles[i]) * orbitR - (actionSize + 8) / 2,
-              top: cy + math.sin(angles[i]) * orbitR - (actionSize + labelExtra) / 2,
+              left: cx + math.cos(angles[i]) * orbitR - slotW / 2,
+              top: cy + math.sin(angles[i]) * orbitR - slotH / 2,
+              width: slotW,
               child: _SpinningActionDisc(
                 spin: spin,
                 label: actions[i].label,
@@ -413,7 +429,7 @@ class _VinylOrbitCluster extends StatelessWidget {
             ),
           Positioned(
             left: cx - heroSize / 2,
-            top: cy - heroSize / 2 - 10,
+            top: cy - heroSize / 2 - 6,
             width: heroSize,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -425,13 +441,15 @@ class _VinylOrbitCluster extends StatelessWidget {
                   centerImageUrl: centerImageUrl,
                   onTap: onCollection,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   'Ma collection',
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    fontSize: width >= 400 ? 17 : 15,
+                    fontSize: width >= 400 ? 16 : 14,
                     color: accent,
                   ),
                 ),
@@ -440,6 +458,73 @@ class _VinylOrbitCluster extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Fallback GSM très étroit : hero + grille 2×2 (labels complets).
+class _VinylGridCluster extends StatelessWidget {
+  final double heroSize;
+  final double actionSize;
+  final Color accent;
+  final Animation<double> spin;
+  final String? centerImageUrl;
+  final VoidCallback onCollection;
+  final List<_DiscAction> actions;
+
+  const _VinylGridCluster({
+    required this.heroSize,
+    required this.actionSize,
+    required this.accent,
+    required this.spin,
+    required this.onCollection,
+    required this.actions,
+    this.centerImageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _VinylHero(
+          accent: accent,
+          spin: spin,
+          size: heroSize,
+          centerImageUrl: centerImageUrl,
+          onTap: onCollection,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Ma collection',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            color: accent,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 18,
+          runSpacing: 12,
+          children: [
+            for (final a in actions)
+              _SpinningActionDisc(
+                spin: spin,
+                label: a.label,
+                color: a.color,
+                icon: a.icon,
+                coverUrl: a.coverUrl,
+                size: actionSize,
+                onTap: () {
+                  AppHaptics.selection();
+                  a.onTap();
+                },
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -528,67 +613,67 @@ class _SpinningActionDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelSize = size >= 90 ? 13.0 : 11.5;
+    final labelSize = size >= 90 ? 13.0 : 11.0;
     final iconSize = size * 0.22;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        child: SizedBox(
-          width: size + 12,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: size,
-                height: size,
-                child: AnimatedBuilder(
-                  animation: spin,
-                  builder: (context, child) => Transform.rotate(
-                    angle: spin.value * 2 * math.pi,
-                    child: child,
-                  ),
-                  child: CustomPaint(
-                    painter: _VinylPainter(accent: color),
-                    child: Center(
-                      child: ClipOval(
-                        child: SizedBox(
-                          width: size * 0.38,
-                          height: size * 0.38,
-                          child: coverUrl != null && coverUrl!.isNotEmpty
-                              ? BggNetworkImage(
-                                  url: coverUrl!,
-                                  width: size * 0.38,
-                                  height: size * 0.38,
-                                  fit: BoxFit.cover,
-                                )
-                              : ColoredBox(
-                                  color: color,
-                                  child: Icon(
-                                    icon,
-                                    color: Colors.white,
-                                    size: iconSize,
-                                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: size,
+              height: size,
+              child: AnimatedBuilder(
+                animation: spin,
+                builder: (context, child) => Transform.rotate(
+                  angle: spin.value * 2 * math.pi,
+                  child: child,
+                ),
+                child: CustomPaint(
+                  painter: _VinylPainter(accent: color),
+                  child: Center(
+                    child: ClipOval(
+                      child: SizedBox(
+                        width: size * 0.38,
+                        height: size * 0.38,
+                        child: coverUrl != null && coverUrl!.isNotEmpty
+                            ? BggNetworkImage(
+                                url: coverUrl!,
+                                width: size * 0.38,
+                                height: size * 0.38,
+                                fit: BoxFit.cover,
+                              )
+                            : ColoredBox(
+                                color: color,
+                                child: Icon(
+                                  icon,
+                                  color: Colors.white,
+                                  size: iconSize,
                                 ),
-                        ),
+                              ),
                       ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: labelSize,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: labelSize,
+                fontWeight: FontWeight.w800,
+                color: color,
+                height: 1.1,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
