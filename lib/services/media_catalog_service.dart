@@ -427,10 +427,11 @@ class MediaCatalogService {
     return hits.where((v) => resolvedFormat(v, format) == format).toList();
   }
 
-  /// Rails Découvrir (sorts Discogs distincts).
+  /// Rails Découvrir (pages / styles random + rail perso si collection).
   static Future<Map<String, List<Map<String, String>>>> discoverRails({
     MediaFormat format = MediaFormat.vinyl,
     int perRail = 12,
+    List<String> seedArtists = const [],
   }) async {
     if (!discogsEnabled) {
       return {
@@ -440,6 +441,7 @@ class MediaCatalogService {
         'Niche': const [],
       };
     }
+    final rng = DateTime.now().microsecondsSinceEpoch;
     final nicheStyles = const [
       'Jazz',
       'Techno',
@@ -447,48 +449,98 @@ class MediaCatalogService {
       'Soul',
       'Hip Hop',
       'Electronic',
+      'Rock',
+      'Folk',
+      'House',
+      'Metal',
     ];
-    final nicheStyle =
-        nicheStyles[DateTime.now().millisecondsSinceEpoch % nicheStyles.length];
+    final shuffledNiche = [...nicheStyles]..shuffle();
+    final nicheStyle = shuffledNiche[rng % shuffledNiche.length];
 
-    final results = await Future.wait([
+    // Pages 1–8 random pour que « Actualiser » change vraiment le contenu.
+    final basePage = 1 + (rng % 8);
+    int page(int salt) => 1 + (basePage + salt) % 8;
+
+    final artists = [
+      for (final a in seedArtists)
+        if (a.trim().isNotEmpty) cleanDiscogsArtistName(a.trim()),
+    ]..shuffle();
+
+    final futures = <Future<List<Map<String, String>>>>[
       DiscogsService.discoverPopular(
         format: format,
         limit: perRail,
         sort: 'hot',
-        page: 1,
-        shuffle: false,
+        page: page(0),
+        shuffle: true,
       ),
       DiscogsService.discoverPopular(
         format: format,
         limit: perRail,
         sort: 'want',
-        page: 1,
-        shuffle: false,
+        page: page(1),
+        shuffle: true,
       ),
       DiscogsService.discoverPopular(
         format: format,
         limit: perRail,
-        sort: 'have',
-        page: 2,
-        shuffle: false,
+        sort: 'year',
+        sortOrder: 'asc', // classiques = plus anciens
+        page: page(2),
+        shuffle: true,
       ),
       DiscogsService.discoverPopular(
         format: format,
         limit: perRail,
         sort: 'want',
         style: nicheStyle,
-        page: 1,
-        shuffle: false,
+        page: page(3),
+        shuffle: true,
       ),
-    ]);
+    ];
+    if (artists.isNotEmpty) {
+      futures.add(_discoverForArtists(artists.take(3).toList(), format, perRail));
+    }
 
-    return {
+    final results = await Future.wait(futures);
+
+    final out = <String, List<Map<String, String>>>{
       'Récents': results[0],
       'Tendances': results[1],
       'Classiques': results[2],
       'Niche · $nicheStyle': results[3],
     };
+    if (artists.isNotEmpty && results.length > 4 && results[4].isNotEmpty) {
+      out['Pour toi'] = results[4];
+    }
+    return out;
+  }
+
+  /// Albums liés aux artistes déjà possédés (recherche Discogs).
+  static Future<List<Map<String, String>>> _discoverForArtists(
+    List<String> artists,
+    MediaFormat format,
+    int limit,
+  ) async {
+    final out = <Map<String, String>>[];
+    final seen = <String>{};
+    for (final artist in artists) {
+      if (out.length >= limit) break;
+      final hits = await DiscogsService.searchReleases(
+        artist,
+        format: format,
+        limit: 8,
+      );
+      for (final h in hits) {
+        final id = h['discogs_release_id'] ?? h['title'] ?? '';
+        if (id.isEmpty || !seen.add(id)) continue;
+        // Évite de reproposer exactement le même titre artiste déjà en tête.
+        out.add(h);
+        if (out.length >= limit) break;
+      }
+    }
+    out.shuffle();
+    return out;
   }
 }
 

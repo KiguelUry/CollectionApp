@@ -295,37 +295,155 @@ class _CopyUnitTileState extends State<_CopyUnitTile> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.mode == ItemCopyUnitsMode.whereabouts) ...[
-                  if (widget.groups.isNotEmpty) ...[
+                  Text(
+                    'Partagé avec',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  if (widget.unit.groupIds.isEmpty)
                     Text(
-                      'Partagé avec',
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    const SizedBox(height: 6),
+                      'Objet personnel',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    )
+                  else
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
                         for (final g in widget.groups)
-                          FilterChip(
-                            label: Text(g.name),
-                            visualDensity: VisualDensity.compact,
-                            selected: widget.unit.groupIds.contains(g.id),
-                            onSelected: widget.readOnly
-                                ? null
-                                : (on) {
-                                    final ids = {...widget.unit.groupIds};
-                                    on ? ids.add(g.id) : ids.remove(g.id);
-                                    widget.onChanged(
-                                      widget.unit.copyWith(
-                                        groupIds: ids.toList(),
-                                      ),
-                                    );
-                                  },
-                          ),
+                          if (widget.unit.groupIds.contains(g.id))
+                            InputChip(
+                              label: Text(g.name),
+                              visualDensity: VisualDensity.compact,
+                              onDeleted: widget.readOnly
+                                  ? null
+                                  : () {
+                                      final ids = {...widget.unit.groupIds}
+                                        ..remove(g.id);
+                                      widget.onChanged(
+                                        widget.unit.copyWith(
+                                          groupIds: ids.toList(),
+                                        ),
+                                      );
+                                    },
+                            ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                  if (!widget.readOnly && widget.groups.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () async {
+                          final picked = await showModalBottomSheet<Set<String>>(
+                            context: context,
+                            showDragHandle: true,
+                            isScrollControlled: true,
+                            builder: (ctx) {
+                              final selected = {...widget.unit.groupIds};
+                              var query = '';
+                              return StatefulBuilder(
+                                builder: (ctx, setModal) {
+                                  final q = query.trim().toLowerCase();
+                                  final filtered = q.isEmpty
+                                      ? widget.groups
+                                      : widget.groups
+                                          .where(
+                                            (g) => g.name
+                                                .toLowerCase()
+                                                .contains(q),
+                                          )
+                                          .toList();
+                                  return SafeArea(
+                                    child: SizedBox(
+                                      height:
+                                          MediaQuery.sizeOf(ctx).height * 0.6,
+                                      child: Column(
+                                        children: [
+                                          const ListTile(
+                                            title: Text(
+                                              'Partager avec un groupe',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                            ),
+                                            child: TextField(
+                                              decoration: const InputDecoration(
+                                                prefixIcon: Icon(
+                                                  Icons.search_rounded,
+                                                ),
+                                                hintText:
+                                                    'Rechercher un groupe…',
+                                                border: OutlineInputBorder(),
+                                                isDense: true,
+                                              ),
+                                              onChanged: (v) =>
+                                                  setModal(() => query = v),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: ListView(
+                                              children: filtered.map((g) {
+                                                return CheckboxListTile(
+                                                  value: selected.contains(
+                                                    g.id,
+                                                  ),
+                                                  title: Text(g.name),
+                                                  onChanged: (v) {
+                                                    setModal(() {
+                                                      if (v == true) {
+                                                        selected.add(g.id);
+                                                      } else {
+                                                        selected.remove(g.id);
+                                                      }
+                                                    });
+                                                  },
+                                                );
+                                              }).toList(),
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.all(12),
+                                            child: FilledButton(
+                                              onPressed: () => Navigator.pop(
+                                                ctx,
+                                                selected,
+                                              ),
+                                              child: Text(
+                                                selected.isEmpty
+                                                    ? 'Objet personnel'
+                                                    : 'Valider',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          );
+                          if (picked == null) return;
+                          widget.onChanged(
+                            widget.unit.copyWith(groupIds: picked.toList()),
+                          );
+                        },
+                        icon: const Icon(Icons.search_rounded, size: 18),
+                        label: const Text('Choisir un groupe'),
+                      ),
+                    ),
                   ],
+                  const SizedBox(height: 12),
                   CompactWhereaboutsDropdown(
                     groups: widget.groups,
                     selectedGroupIds: widget.unit.groupIds.isEmpty

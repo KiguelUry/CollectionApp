@@ -83,6 +83,110 @@ Set<String> _groupIdsFromItem(CollectionItem item) {
   return ids;
 }
 
+Future<Set<String>?> _pickGroupsSheet(
+  BuildContext context, {
+  required List<CollectionGroup> groups,
+  required Set<String> initial,
+}) async {
+  if (groups.isEmpty) return null;
+  final selected = Set<String>.from(initial);
+  var query = '';
+
+  return showModalBottomSheet<Set<String>>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? groups
+              : groups
+                  .where((g) => g.name.toLowerCase().contains(q))
+                  .toList();
+          final h = MediaQuery.sizeOf(ctx).height * 0.65;
+          return SafeArea(
+            child: SizedBox(
+              height: h,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'Partager avec un groupe',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search_rounded),
+                          hintText: 'Rechercher un groupe…',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (v) => setModalState(() => query = v),
+                      ),
+                    ),
+                    if (selected.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          'Aucun groupe → objet personnel',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView(
+                        children: filtered.map((g) {
+                          return CheckboxListTile(
+                            value: selected.contains(g.id),
+                            onChanged: (v) {
+                              setModalState(() {
+                                if (v == true) {
+                                  selected.add(g.id);
+                                } else {
+                                  selected.remove(g.id);
+                                }
+                              });
+                            },
+                            title: Text(g.name),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: FilledButton(
+                        onPressed: () =>
+                            Navigator.pop(ctx, Set<String>.from(selected)),
+                        child: Text(
+                          selected.isEmpty
+                              ? 'Objet personnel'
+                              : 'Valider (${selected.length})',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 class _BoardgameTileRatingSheet extends StatefulWidget {
   final CollectionItem item;
   final bool readOnly;
@@ -683,28 +787,60 @@ class _BoardgameTileLocationSheetState
                 ),
               ],
               const SizedBox(height: 16),
-              if (!multi && widget.groups.isNotEmpty) ...[
+              if (!multi) ...[
                 Text(
                   'Partagé avec',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final g in widget.groups)
-                      FilterChip(
-                        label: Text(g.name),
-                        selected: groupIds.contains(g.id),
-                        selectedColor: Colors.teal.withValues(alpha: 0.2),
-                        checkmarkColor: Colors.teal.shade700,
-                        onSelected: widget.readOnly || _saving
-                            ? null
-                            : (v) => _toggleGroup(g.id, v),
-                      ),
-                  ],
-                ),
+                if (groupIds.isEmpty)
+                  Text(
+                    'Objet personnel',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final g in widget.groups)
+                        if (groupIds.contains(g.id))
+                          InputChip(
+                            label: Text(g.name),
+                            onDeleted: widget.readOnly || _saving
+                                ? null
+                                : () => _toggleGroup(g.id, false),
+                          ),
+                    ],
+                  ),
+                if (!widget.readOnly && widget.groups.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final picked = await _pickGroupsSheet(
+                              context,
+                              groups: widget.groups,
+                              initial: groupIds,
+                            );
+                            if (picked == null || !mounted) return;
+                            for (final g in widget.groups) {
+                              final want = picked.contains(g.id);
+                              final has = groupIds.contains(g.id);
+                              if (want != has) {
+                                await _toggleGroup(g.id, want);
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.search_rounded, size: 18),
+                    label: const Text('Choisir un groupe'),
+                  ),
+                ],
                 const SizedBox(height: 16),
               ],
               Align(

@@ -12,14 +12,16 @@ abstract final class CollectionGridLayout {
   }
 
   /// `mobile` = colonnes sur app native et web étroit.
+  /// Dense (mobile=3) → plus de colonnes web (tuiles type « inspect »).
   static int columns(BuildContext context, {required int mobile}) {
     if (!kIsWeb) return mobile;
     final w = MediaQuery.sizeOf(context).width;
+    final dense = mobile >= 3;
     if (w < 600) return mobile;
-    if (w < 900) return mobile + 3;
-    if (w < 1200) return mobile + 4;
-    if (w < 1600) return mobile + 5;
-    return mobile + 6;
+    if (w < 900) return mobile + (dense ? 4 : 3);
+    if (w < 1200) return mobile + (dense ? 6 : 4);
+    if (w < 1600) return mobile + (dense ? 7 : 5);
+    return mobile + (dense ? 8 : 6);
   }
 
   static int crossAxisCount(BuildContext context, {int mobile = 3}) =>

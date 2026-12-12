@@ -23,16 +23,18 @@ class _MediaJournalScreenState extends State<MediaJournalScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(force: false);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = true}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final entries = await MediaJournalService.instance.loadFeed();
+      // Réutilise le cache hub (15 min) sauf refresh explicite.
+      final entries =
+          await MediaJournalService.instance.loadFeed(force: force);
       if (!mounted) return;
       setState(() {
         _entries = entries;
@@ -77,7 +79,7 @@ class _MediaJournalScreenState extends State<MediaJournalScreen> {
         actions: [
           IconButton(
             tooltip: 'Actualiser',
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh),
           ),
         ],

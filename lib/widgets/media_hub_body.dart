@@ -109,7 +109,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
     }
   }
 
-  /// Jusqu’à 4 URLs de pochettes distinctes (owned puis spotlight).
+  /// Jusqu’à 5 URLs distinctes (hero + 4 satellites).
   List<String> get _distinctCovers {
     final out = <String>[];
     final seen = <String>{};
@@ -121,11 +121,11 @@ class _MediaHubBodyState extends State<MediaHubBody>
 
     for (final i in _owned) {
       add(i.imageUrl);
-      if (out.length >= 4) return out;
+      if (out.length >= 5) return out;
     }
     for (final h in _spotlight) {
       add(h['image_url']);
-      if (out.length >= 4) return out;
+      if (out.length >= 5) return out;
     }
     return out;
   }
@@ -207,7 +207,15 @@ class _MediaHubBodyState extends State<MediaHubBody>
     final pulse = _pulse;
     final featured = _featured;
 
+    // Hero = covers[0] ; satellites = covers distinctes (jamais le même que le centre).
     String? coverAt(int i) => i < covers.length ? covers[i] : null;
+    final spotlightCover = _spotlight
+        .map((h) => h['image_url']?.trim())
+        .whereType<String>()
+        .where((u) => u.isNotEmpty && u != coverAt(0))
+        .cast<String?>()
+        .followedBy([null])
+        .first;
 
     final actions = [
       _DiscAction(
@@ -221,8 +229,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
         label: 'Découvrir',
         color: Colors.red.shade600,
         icon: Icons.local_fire_department_rounded,
-        coverUrl: coverAt(2) ??
-            (_spotlight.isNotEmpty ? _spotlight.first['image_url'] : null),
+        coverUrl: coverAt(2) ?? spotlightCover,
         onTap: widget.onDiscover,
       ),
       _DiscAction(
@@ -236,7 +243,8 @@ class _MediaHubBodyState extends State<MediaHubBody>
         label: 'Import',
         color: Colors.blueGrey.shade600,
         icon: Icons.download_rounded,
-        coverUrl: coverAt(0),
+        // Pas coverAt(0) (= hero) — sinon même vinyle que « Ma collection ».
+        coverUrl: coverAt(4) ?? coverAt(1) ?? spotlightCover,
         onTap: widget.onImport,
       ),
     ];

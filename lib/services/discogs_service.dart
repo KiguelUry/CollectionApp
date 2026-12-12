@@ -76,6 +76,7 @@ class DiscogsService {
     int? page,
     String? style,
     String? sort,
+    String sortOrder = 'desc',
     bool shuffle = true,
   }) async {
     if (!isConfigured) return [];
@@ -91,7 +92,7 @@ class DiscogsService {
         if (fmt != null) 'format': fmt,
         if (style != null && style.isNotEmpty) 'style': style,
         'sort': resolvedSort,
-        'sort_order': 'desc',
+        'sort_order': sortOrder,
         'page': '$resolvedPage',
         'per_page': '${limit.clamp(1, 50)}',
       });

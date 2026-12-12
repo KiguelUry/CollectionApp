@@ -389,67 +389,99 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Future<Set<String>?> _pickGroups({Set<String>? initial}) async {
     if (_groups.isEmpty) return null;
     final selected = Set<String>.from(initial ?? _selectedGroupIds);
+    var query = '';
 
     return showModalBottomSheet<Set<String>>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            final q = query.trim().toLowerCase();
+            final filtered = q.isEmpty
+                ? _groups
+                : _groups
+                    .where((g) => g.name.toLowerCase().contains(q))
+                    .toList();
+            final h = MediaQuery.sizeOf(ctx).height * 0.7;
             return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        'Choisir un ou plusieurs groupes',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: _groups.map((g) {
-                          return CheckboxListTile(
-                            value: selected.contains(g.id),
-                            onChanged: (v) {
-                              setModalState(() {
-                                if (v == true) {
-                                  selected.add(g.id);
-                                } else {
-                                  selected.remove(g.id);
-                                }
-                              });
-                            },
-                            title: GroupBadge.dropdownLabel(
-                              name: g.name,
-                              avatarUrl: g.avatarUrl,
-                              accentColor: g.accentColor,
-                              iconKey: g.iconKey,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                      child: FilledButton(
-                        onPressed: () =>
-                            Navigator.pop(ctx, Set<String>.from(selected)),
+              child: SizedBox(
+                height: h,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         child: Text(
-                          selected.isEmpty ? 'Retirer des groupes' : 'Valider',
+                          'Partager avec un groupe',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search_rounded),
+                            hintText: 'Rechercher un groupe…',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => setModalState(() => query = v),
+                        ),
+                      ),
+                      if (selected.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Text(
+                            'Aucun groupe → objet personnel',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      Expanded(
+                        child: ListView(
+                          children: filtered.map((g) {
+                            return CheckboxListTile(
+                              value: selected.contains(g.id),
+                              onChanged: (v) {
+                                setModalState(() {
+                                  if (v == true) {
+                                    selected.add(g.id);
+                                  } else {
+                                    selected.remove(g.id);
+                                  }
+                                });
+                              },
+                              title: GroupBadge.dropdownLabel(
+                                name: g.name,
+                                avatarUrl: g.avatarUrl,
+                                accentColor: g.accentColor,
+                                iconKey: g.iconKey,
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: FilledButton(
+                          onPressed: () =>
+                              Navigator.pop(ctx, Set<String>.from(selected)),
+                          child: Text(
+                            selected.isEmpty
+                                ? 'Objet personnel'
+                                : 'Valider (${selected.length})',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -2323,8 +2355,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   }
                   _saveNow();
                 },
-                icon: const Icon(Icons.group_outlined, size: 18),
-                label: const Text('Gestion des groupes'),
+                icon: const Icon(Icons.search_rounded, size: 18),
+                label: const Text('Choisir un groupe'),
               ),
               OutlinedButton.icon(
                 onPressed: () => showHouseholdsSheet(context),

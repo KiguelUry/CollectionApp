@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,12 @@ class MediaJournalService {
   MediaJournalService._();
   static final instance = MediaJournalService._();
 
+  static const _cacheTtl = Duration(minutes: 15);
+
+  List<MediaJournalEntry>? _cachedFeed;
+  DateTime? _cachedAt;
+  Future<List<MediaJournalEntry>>? _inFlight;
+
   static String? get ticketmasterApiKey {
     final v = dotenv.env['TICKETMASTER_API_KEY']?.trim();
     if (v == null || v.isEmpty) return null;
@@ -48,10 +55,54 @@ class MediaJournalService {
 
   static bool get ticketmasterConfigured => ticketmasterApiKey != null;
 
-  Future<List<MediaJournalEntry>> loadFeed({int maxPerSource = 24}) async {
-    final rows = await InventoryService().fetchRows(
-      category: CollectionCategory.media.dbValue,
+  void invalidateCache() {
+    _cachedFeed = null;
+    _cachedAt = null;
+  }
+
+  Future<List<MediaJournalEntry>> loadFeed({
+    int maxPerSource = 24,
+    bool force = false,
+  }) async {
+    final now = DateTime.now();
+    if (!force &&
+        _cachedFeed != null &&
+        _cachedAt != null &&
+        now.difference(_cachedAt!) < _cacheTtl) {
+      return _cachedFeed!;
+    }
+    if (!force && _inFlight != null) return _inFlight!;
+
+    final future = _buildFeed(maxPerSource: maxPerSource);
+    _inFlight = future;
+    // Met à jour le cache même si l’UI a déjà timeout.
+    unawaited(
+      future.then((entries) {
+        if (entries.isNotEmpty) {
+          _cachedFeed = entries;
+          _cachedAt = DateTime.now();
+        }
+      }),
     );
+    try {
+      final entries = await future.timeout(
+        const Duration(seconds: 18),
+        onTimeout: () => _cachedFeed ?? const <MediaJournalEntry>[],
+      );
+      if (entries.isNotEmpty) {
+        _cachedFeed = entries;
+        _cachedAt = DateTime.now();
+      }
+      return entries.isNotEmpty ? entries : (_cachedFeed ?? entries);
+    } finally {
+      if (identical(_inFlight, future)) _inFlight = null;
+    }
+  }
+
+  Future<List<MediaJournalEntry>> _buildFeed({required int maxPerSource}) async {
+    final rows = await InventoryService()
+        .fetchRows(category: CollectionCategory.media.dbValue)
+        .timeout(const Duration(seconds: 8), onTimeout: () => const []);
     final owned = rows
         .map(CollectionItem.fromJson)
         .where((i) => !i.isWishlist && !i.isSold)
@@ -64,26 +115,24 @@ class MediaJournalService {
       );
       if (a.isNotEmpty) artists.add(a);
     }
+    final artistList = artists.toList()..shuffle();
 
-    final artistList = artists.toList();
-    final entries = <MediaJournalEntry>[];
-    entries.addAll(await _rsEntries(owned, maxPerSource));
-    entries.addAll(await _awardEntries(artistList.take(20).toList(), maxPerSource));
-    if (ticketmasterConfigured) {
-      entries.addAll(
-        await _concertEntriesTicketmaster(
-          artistList.take(12).toList(),
-          maxPerSource,
-        ),
-      );
-    } else {
-      entries.addAll(
-        await _concertEntriesMusicBrainz(
-          artistList.take(8).toList(),
-          maxPerSource,
-        ),
-      );
-    }
+    // RS local d’abord, awards + concerts en parallèle.
+    final rs = await _rsEntries(owned, maxPerSource.clamp(1, 12));
+    final awardArtists = artistList.take(4).toList();
+    final awardsF = _awardEntries(awardArtists, maxPerSource.clamp(1, 6));
+    final concertsF = ticketmasterConfigured
+        ? _concertEntriesTicketmaster(
+            artistList.take(4).toList(),
+            maxPerSource.clamp(1, 6),
+          )
+        : _concertEntriesMusicBrainz(
+            artistList.take(2).toList(),
+            maxPerSource.clamp(1, 4),
+          );
+
+    final extras = await Future.wait([awardsF, concertsF]);
+    final entries = <MediaJournalEntry>[...rs, ...extras[0], ...extras[1]];
 
     entries.sort((a, b) {
       final da = a.date ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -95,9 +144,9 @@ class MediaJournalService {
     return entries;
   }
 
-  /// Aperçu hub : 1 carte de chaque type si possible.
+  /// Aperçu hub : feed en cache ou build léger (pas un 2e full feed).
   Future<List<MediaJournalEntry>> loadTeaser({int max = 3}) async {
-    final feed = await loadFeed(maxPerSource: 8);
+    final feed = await loadFeed(maxPerSource: 6);
     final picked = <MediaJournalEntry>[];
     MediaJournalEntry? firstOf(MediaJournalKind k) {
       for (final e in feed) {
@@ -113,8 +162,9 @@ class MediaJournalService {
     }
     if (picked.length < max) {
       for (final e in feed) {
-        if (picked.any((p) => identical(p, e) ||
-            (p.kind == e.kind && p.title == e.title))) {
+        if (picked.any(
+          (p) => p.kind == e.kind && p.title == e.title,
+        )) {
           continue;
         }
         picked.add(e);
@@ -131,27 +181,31 @@ class MediaJournalService {
     final out = <MediaJournalEntry>[];
     for (final artist in artists) {
       if (out.length >= max) break;
-      final events = await MusicbrainzService.searchUpcomingEvents(
-        artist,
-        limit: 3,
-      );
-      for (final e in events) {
-        if (out.length >= max) break;
-        out.add(
-          MediaJournalEntry(
-            kind: MediaJournalKind.concert,
-            title: e['title'] ?? 'Concert',
-            subtitle: [
-              artist,
-              if ((e['event_type'] ?? '').isNotEmpty) e['event_type']!,
-            ].join(' · '),
-            artist: artist,
-            date: DateTime.tryParse(e['date'] ?? ''),
-            url: e['url'],
-          ),
-        );
+      try {
+        final events = await MusicbrainzService.searchUpcomingEvents(
+          artist,
+          limit: 2,
+        ).timeout(const Duration(seconds: 4), onTimeout: () => const []);
+        for (final e in events) {
+          if (out.length >= max) break;
+          out.add(
+            MediaJournalEntry(
+              kind: MediaJournalKind.concert,
+              title: e['title'] ?? 'Concert',
+              subtitle: [
+                artist,
+                if ((e['event_type'] ?? '').isNotEmpty) e['event_type']!,
+              ].join(' · '),
+              artist: artist,
+              date: DateTime.tryParse(e['date'] ?? ''),
+              url: e['url'],
+            ),
+          );
+        }
+      } catch (e) {
+        if (kDebugMode) debugPrint('MB concerts $artist: $e');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      await Future<void>.delayed(const Duration(milliseconds: 900));
     }
     return out;
   }
@@ -198,7 +252,8 @@ class MediaJournalService {
     for (final artist in artists) {
       if (out.length >= max) break;
       try {
-        final awards = await _wikidataAwardsForArtist(artist);
+        final awards = await _wikidataAwardsForArtist(artist)
+            .timeout(const Duration(seconds: 5), onTimeout: () => const []);
         for (final a in awards) {
           if (out.length >= max) break;
           out.add(a);
@@ -206,6 +261,7 @@ class MediaJournalService {
       } catch (e) {
         if (kDebugMode) debugPrint('Wikidata awards $artist: $e');
       }
+      await Future<void>.delayed(const Duration(milliseconds: 350));
     }
     return out;
   }
@@ -224,7 +280,7 @@ SELECT DISTINCT ?awardLabel ?year WHERE {
   OPTIONAL { ?stmt pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr". }
 }
-LIMIT 8
+LIMIT 4
 ''';
     final uri = Uri.https('query.wikidata.org', '/sparql', {
       'format': 'json',
@@ -279,11 +335,13 @@ LIMIT 8
             'apikey': key,
             'keyword': artist,
             'classificationName': 'music',
-            'size': '5',
+            'size': '3',
             'sort': 'date,asc',
           },
         );
-        final res = await http.get(uri);
+        final res = await http
+            .get(uri)
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode != 200) continue;
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final embedded = data['_embedded'];
@@ -341,6 +399,7 @@ LIMIT 8
       } catch (e) {
         if (kDebugMode) debugPrint('Ticketmaster $artist: $e');
       }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     return out;
   }

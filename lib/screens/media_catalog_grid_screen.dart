@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../models/category_metadata.dart';
+import '../models/collection_category.dart';
+import '../models/collection_item.dart';
 import '../models/media_format_ui.dart';
+import '../services/inventory_service.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/collection_grid_layout.dart';
+import '../utils/media_catalog_clean.dart';
+import '../utils/media_quick_add.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
 import '../widgets/catalog/catalog_item_tile.dart';
-import '../utils/media_quick_add.dart';
 import '../widgets/ui/empty_state.dart';
 import '../widgets/ui/loading_placeholder.dart';
 
@@ -70,7 +74,25 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     });
     try {
       if (_isDiscover) {
-        final rails = await MediaCatalogService.discoverRails(format: _format);
+        var seedArtists = <String>[];
+        try {
+          final rows = await InventoryService().fetchRows(
+            category: CollectionCategory.media.dbValue,
+          );
+          for (final row in rows) {
+            final item = CollectionItem.fromJson(row);
+            if (item.isWishlist || item.isSold) continue;
+            final a = cleanDiscogsArtistName(
+              item.metadata?['artist']?.toString() ?? '',
+            );
+            if (a.isNotEmpty) seedArtists.add(a);
+          }
+          seedArtists = seedArtists.toSet().toList();
+        } catch (_) {}
+        final rails = await MediaCatalogService.discoverRails(
+          format: _format,
+          seedArtists: seedArtists,
+        );
         if (!mounted) return;
         setState(() {
           _rails = rails;
