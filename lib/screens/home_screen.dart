@@ -294,7 +294,12 @@ class _HomeScreenState extends State<HomeScreen>
   Color get _accentColor => widget.accentOverride ?? widget.category.color;
 
   void _openFromCatalogHit(Map<String, String> hit) async {
-    var meta = metadataFromCatalogHit(hit, widget.category);
+    var meta = widget.category == CollectionCategory.media
+        ? MediaCatalogService.metadataFromLookup(
+            hit,
+            widget.fixedMediaFormat ?? MediaFormat.vinyl,
+          )
+        : metadataFromCatalogHit(hit, widget.category);
     if (widget.fixedLegoKind != null) {
       meta = {...meta, 'lego_kind': widget.fixedLegoKind!.dbValue};
     }

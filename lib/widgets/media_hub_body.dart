@@ -2,16 +2,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/inventory_service.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/app_haptics.dart';
 import '../utils/media_catalog_clean.dart';
+import '../utils/media_listen.dart';
 import 'bgg_network_image.dart';
-import 'catalog/catalog_item_tile.dart';
 
-/// Hub musique : disque central + actions disque + rails collection / spotlight.
+/// Hub musique : orbit extravagant + blocs qui remplissent (pas de rails PC).
 class MediaHubBody extends StatefulWidget {
   final Color accent;
   final VoidCallback onCollection;
@@ -19,8 +20,11 @@ class MediaHubBody extends StatefulWidget {
   final VoidCallback onDiscover;
   final VoidCallback onSearch;
   final VoidCallback onImport;
+  final VoidCallback onJournal;
+  final VoidCallback onLists;
   final void Function(CollectionItem item) onOpenOwned;
   final void Function(Map<String, String> hit) onOpenSpotlight;
+  final void Function(String artist)? onOpenArtist;
 
   const MediaHubBody({
     super.key,
@@ -30,8 +34,11 @@ class MediaHubBody extends StatefulWidget {
     required this.onDiscover,
     required this.onSearch,
     required this.onImport,
+    required this.onJournal,
+    required this.onLists,
     required this.onOpenOwned,
     required this.onOpenSpotlight,
+    this.onOpenArtist,
   });
 
   @override
@@ -39,30 +46,36 @@ class MediaHubBody extends StatefulWidget {
 }
 
 class _MediaHubBodyState extends State<MediaHubBody>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin;
+    with TickerProviderStateMixin {
+  late final AnimationController _spinSlow;
+  late final AnimationController _spinFast;
   List<CollectionItem> _owned = [];
   List<Map<String, String>> _spotlight = [];
-  bool _loadingRails = true;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _spin = AnimationController(
+    _spinSlow = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 18),
+      duration: const Duration(seconds: 22),
     )..repeat();
-    _loadRails();
+    _spinFast = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 14),
+    )..repeat();
+    _load();
   }
 
   @override
   void dispose() {
-    _spin.dispose();
+    _spinSlow.dispose();
+    _spinFast.dispose();
     super.dispose();
   }
 
-  Future<void> _loadRails() async {
-    setState(() => _loadingRails = true);
+  Future<void> _load() async {
+    setState(() => _loading = true);
     try {
       final rows = await InventoryService().fetchRows(
         category: CollectionCategory.media.dbValue,
@@ -78,73 +91,159 @@ class _MediaHubBodyState extends State<MediaHubBody>
       }
       if (!mounted) return;
       setState(() {
-        _owned = owned.take(16).toList();
+        _owned = owned;
         _spotlight = spotlight;
-        _loadingRails = false;
+        _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingRails = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  String? get _coverSample {
-    for (final i in _owned) {
-      final u = i.imageUrl?.trim();
-      if (u != null && u.isNotEmpty) return u;
+  /// Jusqu’à 4 URLs de pochettes distinctes (owned puis spotlight).
+  List<String> get _distinctCovers {
+    final out = <String>[];
+    final seen = <String>{};
+    void add(String? u) {
+      final t = u?.trim() ?? '';
+      if (t.isEmpty || !seen.add(t)) return;
+      out.add(t);
     }
-    return null;
+
+    for (final i in _owned) {
+      add(i.imageUrl);
+      if (out.length >= 4) return out;
+    }
+    for (final h in _spotlight) {
+      add(h['image_url']);
+      if (out.length >= 4) return out;
+    }
+    return out;
+  }
+
+  bool get _preferCd {
+    var cd = 0;
+    var vinyl = 0;
+    for (final i in _owned) {
+      final f = MediaFormat.fromDbValue(i.metadata?['format']?.toString());
+      if (f == MediaFormat.cd) {
+        cd++;
+      } else if (f == MediaFormat.vinyl) {
+        vinyl++;
+      }
+    }
+    return cd > vinyl;
+  }
+
+  _HubPulse get _pulse {
+    var vinyl = 0, cd = 0, cassette = 0, favs = 0, listens = 0;
+    for (final i in _owned) {
+      switch (MediaFormat.fromDbValue(i.metadata?['format']?.toString())) {
+        case MediaFormat.vinyl:
+          vinyl++;
+        case MediaFormat.cd:
+          cd++;
+        case MediaFormat.cassette:
+          cassette++;
+      }
+      if (i.isFavorite) favs++;
+      listens += mediaListenCount(i.metadata);
+    }
+    return _HubPulse(
+      albums: _owned.length,
+      vinyl: vinyl,
+      cd: cd,
+      cassette: cassette,
+      favorites: favs,
+      listens: listens,
+    );
+  }
+
+  CollectionItem? get _featured {
+    if (_owned.isEmpty) return null;
+    final withArt = _owned
+        .where(
+          (i) =>
+              (i.metadata?['artist']?.toString().trim().isNotEmpty ?? false) &&
+              (i.imageUrl?.trim().isNotEmpty ?? false),
+        )
+        .toList();
+    if (withArt.isNotEmpty) return withArt.first;
+    return _owned.first;
+  }
+
+  List<CollectionItem> get _recentListens {
+    final scored = <CollectionItem>[];
+    for (final i in _owned) {
+      if (mediaListenCount(i.metadata) > 0) scored.add(i);
+    }
+    scored.sort((a, b) {
+      final la = a.metadata?['last_listened']?.toString() ?? '';
+      final lb = b.metadata?['last_listened']?.toString() ?? '';
+      return lb.compareTo(la);
+    });
+    return scored.take(4).toList();
+  }
+
+  List<CollectionItem> get _favorites {
+    return _owned.where((i) => i.isFavorite).take(6).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final sample = _coverSample;
+    final covers = _distinctCovers;
+    final useCd = _preferCd;
+    final pulse = _pulse;
+    final featured = _featured;
+
+    String? coverAt(int i) => i < covers.length ? covers[i] : null;
 
     final actions = [
       _DiscAction(
         label: 'Wishlist',
         color: Colors.pink.shade400,
         icon: Icons.favorite_rounded,
-        coverUrl: sample,
+        coverUrl: coverAt(1),
         onTap: widget.onWishlist,
       ),
       _DiscAction(
         label: 'Découvrir',
         color: Colors.red.shade600,
         icon: Icons.local_fire_department_rounded,
-        coverUrl: _spotlight.isNotEmpty ? _spotlight.first['image_url'] : sample,
+        coverUrl: coverAt(2) ??
+            (_spotlight.isNotEmpty ? _spotlight.first['image_url'] : null),
         onTap: widget.onDiscover,
       ),
       _DiscAction(
         label: 'Chercher',
         color: widget.accent,
         icon: Icons.qr_code_scanner_rounded,
-        coverUrl: sample,
+        coverUrl: coverAt(3),
         onTap: widget.onSearch,
       ),
       _DiscAction(
         label: 'Import',
         color: Colors.blueGrey.shade600,
         icon: Icons.download_rounded,
-        coverUrl: sample,
+        coverUrl: coverAt(0),
         onTap: widget.onImport,
       ),
     ];
 
     final screenW = MediaQuery.sizeOf(context).width;
-    // GSM étroit : grille 2×2 (labels lisibles). Orbit dès ~380px utiles.
     final useOrbit = screenW >= 380;
     final clusterW = !narrow
-        ? (screenW >= 1100 ? 480.0 : 420.0)
-        : (screenW - 24).clamp(280.0, 340.0);
-    final heroSize = narrow ? (useOrbit ? 148.0 : 160.0) : 210.0;
-    final actionSize = narrow ? (useOrbit ? 68.0 : 72.0) : 96.0;
+        ? (screenW >= 1100 ? 500.0 : 440.0)
+        : (screenW - 24).clamp(280.0, 360.0);
+    final heroSize = narrow ? (useOrbit ? 156.0 : 168.0) : 220.0;
+    final actionSize = narrow ? (useOrbit ? 72.0 : 76.0) : 100.0;
 
     return RefreshIndicator(
-      onRefresh: _loadRails,
+      onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 36),
         children: [
           Center(
             child: useOrbit
@@ -153,8 +252,10 @@ class _MediaHubBodyState extends State<MediaHubBody>
                     heroSize: heroSize,
                     actionSize: actionSize,
                     accent: widget.accent,
-                    spin: _spin,
-                    centerImageUrl: sample,
+                    spinHero: _spinSlow,
+                    spinActions: _spinFast,
+                    centerImageUrl: coverAt(0),
+                    isCd: useCd,
                     onCollection: () {
                       AppHaptics.selection();
                       widget.onCollection();
@@ -165,8 +266,10 @@ class _MediaHubBodyState extends State<MediaHubBody>
                     heroSize: heroSize,
                     actionSize: actionSize,
                     accent: widget.accent,
-                    spin: _spin,
-                    centerImageUrl: sample,
+                    spinHero: _spinSlow,
+                    spinActions: _spinFast,
+                    centerImageUrl: coverAt(0),
+                    isCd: useCd,
                     onCollection: () {
                       AppHaptics.selection();
                       widget.onCollection();
@@ -174,136 +277,489 @@ class _MediaHubBodyState extends State<MediaHubBody>
                     actions: actions,
                   ),
           ),
-          const SizedBox(height: 22),
-          _SectionTitle(
-            title: 'Dans ta collection',
-            onSeeAll: widget.onCollection,
-          ),
-          const SizedBox(height: 8),
-          _HubAlbumRail(
-            height: _railHeight(context),
-            loading: _loadingRails && _owned.isEmpty,
-            emptyMessage: 'Aucun album encore — cherche ou scanne.',
-            emptyColor: scheme.onSurfaceVariant,
-            itemCount: _owned.length,
-            itemBuilder: (context, i, tileW) {
-              final item = _owned[i];
-              final artist = cleanDiscogsArtistName(
-                item.metadata?['artist']?.toString() ?? '',
-              );
-              return SizedBox(
-                width: tileW,
-                child: CatalogItemTile(
-                  name: item.title,
-                  imageUrl: item.imageUrl,
-                  subtitle: artist.isEmpty ? null : artist,
-                  accent: widget.accent,
-                  owned: true,
-                  minimalStyle: true,
-                  placeholderIcon: Icons.album_outlined,
-                  onTap: () => widget.onOpenOwned(item),
-                ),
-              );
-            },
-          ),
           const SizedBox(height: 20),
-          _SectionTitle(
-            title: 'Coup de projecteur',
-            onSeeAll: widget.onDiscover,
-          ),
-          const SizedBox(height: 8),
-          _HubAlbumRail(
-            height: _railHeight(context),
-            loading: _loadingRails && _spotlight.isEmpty,
-            emptyMessage: MediaCatalogService.discogsEnabled
-                ? 'Rien à afficher pour l’instant.'
-                : 'Configure Discogs pour le projecteur.',
-            emptyColor: scheme.onSurfaceVariant,
-            itemCount: _spotlight.length,
-            itemBuilder: (context, i, tileW) {
-              final hit = _spotlight[i];
-              return SizedBox(
-                width: tileW,
-                child: CatalogItemTile(
-                  name: hit['title'] ?? '',
-                  imageUrl: hit['image_url'],
-                  subtitle: hit['artist'],
-                  accent: Colors.red.shade600,
-                  minimalStyle: true,
-                  placeholderIcon: Icons.album_outlined,
-                  onTap: () => widget.onOpenSpotlight(hit),
-                  onQuickAdd: () => widget.onOpenSpotlight(hit),
-                ),
-              );
-            },
-          ),
+          if (_loading && _owned.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else ...[
+            _PulseStrip(pulse: pulse, accent: widget.accent),
+            const SizedBox(height: 16),
+            if (featured != null) ...[
+              _FeaturedArtistCard(
+                item: featured,
+                accent: widget.accent,
+                onOpenAlbum: () => widget.onOpenOwned(featured),
+                onOpenArtist: () {
+                  final a = cleanDiscogsArtistName(
+                    featured.metadata?['artist']?.toString() ?? '',
+                  );
+                  if (a.isNotEmpty && widget.onOpenArtist != null) {
+                    widget.onOpenArtist!(a);
+                  } else {
+                    widget.onOpenOwned(featured);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+            _JournalTeaserCard(
+              accent: widget.accent,
+              onOpen: widget.onJournal,
+            ),
+            const SizedBox(height: 16),
+            if (_favorites.isNotEmpty) ...[
+              _MiniAlbumGrid(
+                title: 'Favoris',
+                accent: Colors.pink.shade400,
+                items: _favorites,
+                onOpen: widget.onOpenOwned,
+                onSeeAll: widget.onCollection,
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (_recentListens.isNotEmpty) ...[
+              _MiniAlbumGrid(
+                title: 'Écoutés récemment',
+                accent: widget.accent,
+                items: _recentListens,
+                onOpen: widget.onOpenOwned,
+                onSeeAll: widget.onCollection,
+              ),
+              const SizedBox(height: 16),
+            ],
+            _ShortcutRow(
+              accent: widget.accent,
+              scheme: scheme,
+              onDiscover: widget.onDiscover,
+              onLists: widget.onLists,
+              onJournal: widget.onJournal,
+            ),
+          ],
         ],
       ),
     );
   }
+}
 
-  /// Largeur pour ~3–5 couvertures visibles (plus grandes sur PC).
-  static double _tileWidth(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    const pad = 40.0;
-    const gap = 14.0;
-    final visible = w >= 1400
-        ? 5.0
-        : w >= 1100
-            ? 4.5
-            : w >= 800
-                ? 3.8
-                : w >= 600
-                    ? 3.3
-                    : 2.7;
-    final raw = (w - pad - gap * (visible - 1)) / visible;
-    return raw.clamp(132.0, 280.0);
-  }
+class _HubPulse {
+  final int albums;
+  final int vinyl;
+  final int cd;
+  final int cassette;
+  final int favorites;
+  final int listens;
 
-  static double _railHeight(BuildContext context) {
-    final tile = _tileWidth(context);
-    return tile + 44;
+  const _HubPulse({
+    required this.albums,
+    required this.vinyl,
+    required this.cd,
+    required this.cassette,
+    required this.favorites,
+    required this.listens,
+  });
+}
+
+class _PulseStrip extends StatelessWidget {
+  final _HubPulse pulse;
+  final Color accent;
+
+  const _PulseStrip({required this.pulse, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cells = <(String, String, IconData)>[
+      ('${pulse.albums}', 'Albums', Icons.library_music_rounded),
+      if (pulse.vinyl > 0) ('${pulse.vinyl}', 'Vinyles', Icons.album),
+      if (pulse.cd > 0) ('${pulse.cd}', 'CD', Icons.album_outlined),
+      if (pulse.cassette > 0)
+        ('${pulse.cassette}', 'K7', Icons.surround_sound_outlined),
+      ('${pulse.favorites}', 'Favoris', Icons.favorite_rounded),
+      if (pulse.listens > 0)
+        ('${pulse.listens}', 'Écoutes', Icons.headphones_rounded),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          colors: [
+            accent.withValues(alpha: 0.14),
+            scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Row(
+        children: [
+          for (final c in cells)
+            Expanded(
+              child: Column(
+                children: [
+                  Icon(c.$3, size: 18, color: accent),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.$1,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    c.$2,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
-class _HubAlbumRail extends StatelessWidget {
-  final double height;
-  final bool loading;
-  final String emptyMessage;
-  final Color emptyColor;
-  final int itemCount;
-  final Widget Function(BuildContext context, int index, double tileW)
-      itemBuilder;
+class _FeaturedArtistCard extends StatelessWidget {
+  final CollectionItem item;
+  final Color accent;
+  final VoidCallback onOpenAlbum;
+  final VoidCallback onOpenArtist;
 
-  const _HubAlbumRail({
-    required this.height,
-    required this.loading,
-    required this.emptyMessage,
-    required this.emptyColor,
-    required this.itemCount,
-    required this.itemBuilder,
+  const _FeaturedArtistCard({
+    required this.item,
+    required this.accent,
+    required this.onOpenAlbum,
+    required this.onOpenArtist,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tileW = _MediaHubBodyState._tileWidth(context);
-    return SizedBox(
-      height: height,
-      child: loading
-          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-          : itemCount == 0
-              ? Center(
-                  child: Text(
-                    emptyMessage,
-                    style: TextStyle(color: emptyColor, fontSize: 13),
+    final scheme = Theme.of(context).colorScheme;
+    final artist = cleanDiscogsArtistName(
+      item.metadata?['artist']?.toString() ?? '',
+    );
+    final year = item.metadata?['year']?.toString() ?? '';
+
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpenArtist,
+        child: SizedBox(
+          height: 132,
+          child: Row(
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                    ? BggNetworkImage(url: item.imageUrl!, fit: BoxFit.cover)
+                    : ColoredBox(
+                        color: accent.withValues(alpha: 0.2),
+                        child: Icon(Icons.album, color: accent, size: 40),
+                      ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cette semaine',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        artist.isEmpty ? item.title : artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          item.title,
+                          if (year.isNotEmpty) year,
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: onOpenAlbum,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: accent,
+                        ),
+                        child: const Text('Ouvrir l’album'),
+                      ),
+                    ],
                   ),
-                )
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: itemCount,
-                  separatorBuilder: (_, _) => const SizedBox(width: 14),
-                  itemBuilder: (context, i) => itemBuilder(context, i, tileW),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JournalTeaserCard extends StatelessWidget {
+  final Color accent;
+  final VoidCallback onOpen;
+
+  const _JournalTeaserCard({required this.accent, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [accent, accent.withValues(alpha: 0.55)],
+                  ),
+                ),
+                child: const Icon(Icons.auto_stories_rounded,
+                    color: Colors.white),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Journal musique',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Concerts, awards, Rolling Stone — le fil de ta collection.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniAlbumGrid extends StatelessWidget {
+  final String title;
+  final Color accent;
+  final List<CollectionItem> items;
+  final void Function(CollectionItem) onOpen;
+  final VoidCallback onSeeAll;
+
+  const _MiniAlbumGrid({
+    required this.title,
+    required this.accent,
+    required this.items,
+    required this.onOpen,
+    required this.onSeeAll,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const Spacer(),
+            TextButton(onPressed: onSeeAll, child: const Text('Tout voir')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cross = c.maxWidth >= 700 ? 6 : (c.maxWidth >= 480 ? 4 : 3);
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: items.length.clamp(0, cross * 2),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cross,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 0.78,
+              ),
+              itemBuilder: (context, i) {
+                final item = items[i];
+                final artist = cleanDiscogsArtistName(
+                  item.metadata?['artist']?.toString() ?? '',
+                );
+                return Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onOpen(item),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: item.imageUrl != null &&
+                                  item.imageUrl!.isNotEmpty
+                              ? BggNetworkImage(
+                                  url: item.imageUrl!,
+                                  fit: BoxFit.cover,
+                                )
+                              : ColoredBox(
+                                  color: accent.withValues(alpha: 0.15),
+                                  child: Icon(Icons.album, color: accent),
+                                ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (artist.isNotEmpty)
+                                Text(
+                                  artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ShortcutRow extends StatelessWidget {
+  final Color accent;
+  final ColorScheme scheme;
+  final VoidCallback onDiscover;
+  final VoidCallback onLists;
+  final VoidCallback onJournal;
+
+  const _ShortcutRow({
+    required this.accent,
+    required this.scheme,
+    required this.onDiscover,
+    required this.onLists,
+    required this.onJournal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, IconData icon, Color color, VoidCallback onTap) {
+      return Expanded(
+        child: Material(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+              child: Column(
+                children: [
+                  Icon(icon, color: color),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        chip('Découvrir', Icons.local_fire_department_rounded,
+            Colors.red.shade600, onDiscover),
+        const SizedBox(width: 8),
+        chip('Mes listes', Icons.view_agenda_rounded, accent, onLists),
+        const SizedBox(width: 8),
+        chip('Journal', Icons.auto_stories_rounded, Colors.deepPurple.shade400,
+            onJournal),
+      ],
     );
   }
 }
@@ -324,38 +780,15 @@ class _DiscAction {
   });
 }
 
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  final VoidCallback onSeeAll;
-
-  const _SectionTitle({required this.title, required this.onSeeAll});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-        ),
-        const Spacer(),
-        TextButton(
-          onPressed: onSeeAll,
-          child: const Text('Tout voir'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Disque central + 4 actions en rondade (plus grands, plus serrés).
 class _VinylOrbitCluster extends StatelessWidget {
   final double width;
   final double heroSize;
   final double actionSize;
   final Color accent;
-  final Animation<double> spin;
+  final Animation<double> spinHero;
+  final Animation<double> spinActions;
   final String? centerImageUrl;
+  final bool isCd;
   final VoidCallback onCollection;
   final List<_DiscAction> actions;
 
@@ -364,15 +797,16 @@ class _VinylOrbitCluster extends StatelessWidget {
     required this.heroSize,
     required this.actionSize,
     required this.accent,
-    required this.spin,
+    required this.spinHero,
+    required this.spinActions,
     required this.onCollection,
     required this.actions,
+    required this.isCd,
     this.centerImageUrl,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Slot action = disque + label (évite textes croqués).
     final slotW = actionSize + 28;
     final slotH = actionSize + 26;
     final orbitR = (width * 0.34).clamp(heroSize * 0.62, width * 0.36);
@@ -382,8 +816,6 @@ class _VinylOrbitCluster extends StatelessWidget {
     );
     final cx = width / 2;
     final cy = height / 2 - 4;
-
-    // NW / NE / SE / SW — un peu plus haut pour libérer « Ma collection ».
     const angles = <double>[-2.55, -0.60, 0.60, 2.55];
 
     return SizedBox(
@@ -392,6 +824,26 @@ class _VinylOrbitCluster extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          Positioned(
+            left: cx - orbitR - 8,
+            top: cy - orbitR - 8,
+            child: IgnorePointer(
+              child: Container(
+                width: (orbitR + 8) * 2,
+                height: (orbitR + 8) * 2,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.18),
+                      blurRadius: 36,
+                      spreadRadius: 4,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Positioned(
             left: cx - orbitR,
             top: cy - orbitR,
@@ -402,8 +854,8 @@ class _VinylOrbitCluster extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: accent.withValues(alpha: 0.14),
-                    width: 1.2,
+                    color: accent.withValues(alpha: 0.22),
+                    width: 1.4,
                   ),
                 ),
               ),
@@ -415,12 +867,14 @@ class _VinylOrbitCluster extends StatelessWidget {
               top: cy + math.sin(angles[i]) * orbitR - slotH / 2,
               width: slotW,
               child: _SpinningActionDisc(
-                spin: spin,
+                spin: spinActions,
+                phase: i * 0.18,
                 label: actions[i].label,
                 color: actions[i].color,
                 icon: actions[i].icon,
                 coverUrl: actions[i].coverUrl,
                 size: actionSize,
+                isCd: isCd && i.isOdd,
                 onTap: () {
                   AppHaptics.selection();
                   actions[i].onTap();
@@ -436,9 +890,10 @@ class _VinylOrbitCluster extends StatelessWidget {
               children: [
                 _VinylHero(
                   accent: accent,
-                  spin: spin,
+                  spin: spinHero,
                   size: heroSize,
                   centerImageUrl: centerImageUrl,
+                  isCd: isCd,
                   onTap: onCollection,
                 ),
                 const SizedBox(height: 6),
@@ -462,13 +917,14 @@ class _VinylOrbitCluster extends StatelessWidget {
   }
 }
 
-/// Fallback GSM très étroit : hero + grille 2×2 (labels complets).
 class _VinylGridCluster extends StatelessWidget {
   final double heroSize;
   final double actionSize;
   final Color accent;
-  final Animation<double> spin;
+  final Animation<double> spinHero;
+  final Animation<double> spinActions;
   final String? centerImageUrl;
+  final bool isCd;
   final VoidCallback onCollection;
   final List<_DiscAction> actions;
 
@@ -476,9 +932,11 @@ class _VinylGridCluster extends StatelessWidget {
     required this.heroSize,
     required this.actionSize,
     required this.accent,
-    required this.spin,
+    required this.spinHero,
+    required this.spinActions,
     required this.onCollection,
     required this.actions,
+    required this.isCd,
     this.centerImageUrl,
   });
 
@@ -489,9 +947,10 @@ class _VinylGridCluster extends StatelessWidget {
       children: [
         _VinylHero(
           accent: accent,
-          spin: spin,
+          spin: spinHero,
           size: heroSize,
           centerImageUrl: centerImageUrl,
+          isCd: isCd,
           onTap: onCollection,
         ),
         const SizedBox(height: 8),
@@ -509,17 +968,19 @@ class _VinylGridCluster extends StatelessWidget {
           spacing: 18,
           runSpacing: 12,
           children: [
-            for (final a in actions)
+            for (var i = 0; i < actions.length; i++)
               _SpinningActionDisc(
-                spin: spin,
-                label: a.label,
-                color: a.color,
-                icon: a.icon,
-                coverUrl: a.coverUrl,
+                spin: spinActions,
+                phase: i * 0.18,
+                label: actions[i].label,
+                color: actions[i].color,
+                icon: actions[i].icon,
+                coverUrl: actions[i].coverUrl,
                 size: actionSize,
+                isCd: isCd && i.isOdd,
                 onTap: () {
                   AppHaptics.selection();
-                  a.onTap();
+                  actions[i].onTap();
                 },
               ),
           ],
@@ -534,6 +995,7 @@ class _VinylHero extends StatelessWidget {
   final Animation<double> spin;
   final double size;
   final String? centerImageUrl;
+  final bool isCd;
   final VoidCallback onTap;
 
   const _VinylHero({
@@ -541,11 +1003,13 @@ class _VinylHero extends StatelessWidget {
     required this.spin,
     required this.size,
     required this.onTap,
+    required this.isCd,
     this.centerImageUrl,
   });
 
   @override
   Widget build(BuildContext context) {
+    final labelRatio = isCd ? 0.52 : 0.32;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -559,28 +1023,42 @@ class _VinylHero extends StatelessWidget {
               angle: spin.value * 2 * math.pi,
               child: child,
             ),
-            child: CustomPaint(
-              painter: _VinylPainter(accent: accent),
-              child: Center(
-                child: ClipOval(
-                  child: SizedBox(
-                    width: size * 0.32,
-                    height: size * 0.32,
-                    child: centerImageUrl != null
-                        ? BggNetworkImage(
-                            url: centerImageUrl!,
-                            width: size * 0.32,
-                            height: size * 0.32,
-                            fit: BoxFit.cover,
-                          )
-                        : ColoredBox(
-                            color: accent,
-                            child: const Icon(
-                              Icons.library_music_rounded,
-                              color: Colors.white,
-                              size: 28,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.35),
+                    blurRadius: 22,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: CustomPaint(
+                painter: _DiscPainter(accent: accent, isCd: isCd),
+                child: Center(
+                  child: ClipOval(
+                    child: SizedBox(
+                      width: size * labelRatio,
+                      height: size * labelRatio,
+                      child: centerImageUrl != null
+                          ? BggNetworkImage(
+                              url: centerImageUrl!,
+                              width: size * labelRatio,
+                              height: size * labelRatio,
+                              fit: BoxFit.cover,
+                            )
+                          : ColoredBox(
+                              color: accent,
+                              child: Icon(
+                                isCd
+                                    ? Icons.album_outlined
+                                    : Icons.library_music_rounded,
+                                color: Colors.white,
+                                size: 28,
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -594,20 +1072,24 @@ class _VinylHero extends StatelessWidget {
 
 class _SpinningActionDisc extends StatelessWidget {
   final Animation<double> spin;
+  final double phase;
   final String label;
   final Color color;
   final IconData icon;
   final String? coverUrl;
   final double size;
+  final bool isCd;
   final VoidCallback onTap;
 
   const _SpinningActionDisc({
     required this.spin,
+    required this.phase,
     required this.label,
     required this.color,
     required this.icon,
     required this.onTap,
     required this.size,
+    required this.isCd,
     this.coverUrl,
   });
 
@@ -615,6 +1097,7 @@ class _SpinningActionDisc extends StatelessWidget {
   Widget build(BuildContext context) {
     final labelSize = size >= 90 ? 13.0 : 11.0;
     final iconSize = size * 0.22;
+    final coverRatio = isCd ? 0.58 : 0.38;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -629,21 +1112,21 @@ class _SpinningActionDisc extends StatelessWidget {
               child: AnimatedBuilder(
                 animation: spin,
                 builder: (context, child) => Transform.rotate(
-                  angle: spin.value * 2 * math.pi,
+                  angle: (spin.value + phase) * 2 * math.pi,
                   child: child,
                 ),
                 child: CustomPaint(
-                  painter: _VinylPainter(accent: color),
+                  painter: _DiscPainter(accent: color, isCd: isCd),
                   child: Center(
                     child: ClipOval(
                       child: SizedBox(
-                        width: size * 0.38,
-                        height: size * 0.38,
+                        width: size * coverRatio,
+                        height: size * coverRatio,
                         child: coverUrl != null && coverUrl!.isNotEmpty
                             ? BggNetworkImage(
                                 url: coverUrl!,
-                                width: size * 0.38,
-                                height: size * 0.38,
+                                width: size * coverRatio,
+                                height: size * coverRatio,
                                 fit: BoxFit.cover,
                               )
                             : ColoredBox(
@@ -680,36 +1163,61 @@ class _SpinningActionDisc extends StatelessWidget {
   }
 }
 
-class _VinylPainter extends CustomPainter {
+class _DiscPainter extends CustomPainter {
   final Color accent;
+  final bool isCd;
 
-  _VinylPainter({required this.accent});
+  _DiscPainter({required this.accent, required this.isCd});
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final r = size.width / 2;
-    final disc = Paint()
-      ..shader = RadialGradient(
-        colors: const [Color(0xFF2A2A2A), Color(0xFF111111), Color(0xFF1C1C1C)],
-        stops: const [0.15, 0.55, 1],
-      ).createShader(Rect.fromCircle(center: c, radius: r));
-    canvas.drawCircle(c, r, disc);
-    final groove = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Colors.white.withValues(alpha: 0.06);
-    for (var i = 3; i < 14; i++) {
-      canvas.drawCircle(c, r * (i / 16), groove);
+
+    if (isCd) {
+      final disc = Paint()
+        ..shader = SweepGradient(
+          colors: [
+            const Color(0xFFD0D4DA),
+            const Color(0xFF8A93A0),
+            const Color(0xFFE8ECF2),
+            const Color(0xFF6E7888),
+            const Color(0xFFD0D4DA),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r));
+      canvas.drawCircle(c, r, disc);
+      final inner = Paint()..color = const Color(0xFF2A2E36);
+      canvas.drawCircle(c, r * 0.22, inner);
+      final hole = Paint()..color = const Color(0xFF111318);
+      canvas.drawCircle(c, r * 0.08, hole);
+    } else {
+      final disc = Paint()
+        ..shader = RadialGradient(
+          colors: const [
+            Color(0xFF2A2A2A),
+            Color(0xFF111111),
+            Color(0xFF1C1C1C),
+          ],
+          stops: const [0.15, 0.55, 1],
+        ).createShader(Rect.fromCircle(center: c, radius: r));
+      canvas.drawCircle(c, r, disc);
+      final groove = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withValues(alpha: 0.06);
+      for (var i = 3; i < 14; i++) {
+        canvas.drawCircle(c, r * (i / 16), groove);
+      }
     }
+
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..color = accent.withValues(alpha: 0.65);
+      ..strokeWidth = isCd ? 2.0 : 2.5
+      ..color = accent.withValues(alpha: 0.7);
     canvas.drawCircle(c, r - 1.5, ring);
   }
 
   @override
-  bool shouldRepaint(covariant _VinylPainter oldDelegate) =>
-      oldDelegate.accent != accent;
+  bool shouldRepaint(covariant _DiscPainter oldDelegate) =>
+      oldDelegate.accent != accent || oldDelegate.isCd != isCd;
 }

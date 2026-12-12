@@ -175,6 +175,26 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     _cachedGrouped = null;
     _groupedSourceRef = null;
     _visibleCount = _pageSize;
+    final owned = _ownedMediaFormats();
+    if (_mediaFormatFilter != null &&
+        !owned.contains(_mediaFormatFilter)) {
+      _mediaFormatFilter = null;
+    }
+  }
+
+  /// Formats réellement présents en collection (hors wishlist).
+  List<MediaFormat> _ownedMediaFormats() {
+    final found = <MediaFormat>{};
+    for (final item in widget.items) {
+      if (item.isWishlist) continue;
+      found.add(
+        MediaFormat.fromDbValue(item.metadata?['format']?.toString()),
+      );
+    }
+    return [
+      for (final f in MediaFormat.values)
+        if (found.contains(f)) f,
+    ];
   }
 
   List<CollectionItem> _filteredItems() {
@@ -728,7 +748,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     },
                   ),
                 ),
-                for (final f in MediaFormat.values)
+                for (final f in _ownedMediaFormats())
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FilterChip(

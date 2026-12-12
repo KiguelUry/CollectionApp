@@ -574,9 +574,37 @@ class DiscogsService {
       final response = await http.get(url, headers: _headers);
       if (response.statusCode != 200) return null;
 
-      return _parseMarketStats(response.body);
+      final prices = _parseMarketStats(response.body);
+      final community = await fetchCommunityHaveWant(releaseId);
+      if (prices == null && community == null) return null;
+      return (prices ?? DiscogsMarketStats.empty(resolvedReleaseId: releaseId))
+          .copyWith(
+        resolvedReleaseId: releaseId,
+        have: community?.$1,
+        want: community?.$2,
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('Discogs market stats: $e');
+      return null;
+    }
+  }
+
+  /// have / want Discogs (signal utile si pas d’annonces).
+  static Future<(int, int)?> fetchCommunityHaveWant(int releaseId) async {
+    if (!isConfigured) return null;
+    try {
+      final url = Uri.https('api.discogs.com', '/releases/$releaseId');
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final community = data['community'];
+      if (community is! Map) return null;
+      final have = (community['have'] as num?)?.toInt();
+      final want = (community['want'] as num?)?.toInt();
+      if (have == null && want == null) return null;
+      return (have ?? 0, want ?? 0);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs community: $e');
       return null;
     }
   }
@@ -793,7 +821,7 @@ class DiscogsService {
         final id = int.tryParse(hit['discogs_release_id'] ?? '');
         if (id == null) continue;
         final stats = await fetchMarketStats(id);
-        if (stats != null) {
+        if (stats != null && (stats.hasPrices || stats.hasCommunity)) {
           return stats.copyWith(
             fromFallbackSearch: true,
             resolvedReleaseId: id,
@@ -840,6 +868,8 @@ class DiscogsMarketStats {
   final String currency;
   final bool fromFallbackSearch;
   final int? resolvedReleaseId;
+  final int? have;
+  final int? want;
 
   const DiscogsMarketStats({
     this.lowest,
@@ -848,6 +878,8 @@ class DiscogsMarketStats {
     this.currency = 'EUR',
     this.fromFallbackSearch = false,
     this.resolvedReleaseId,
+    this.have,
+    this.want,
   });
 
   factory DiscogsMarketStats.empty({int? resolvedReleaseId}) {
@@ -857,9 +889,14 @@ class DiscogsMarketStats {
   bool get hasPrices =>
       lowest != null || median != null || highest != null;
 
+  bool get hasCommunity =>
+      (have != null && have! > 0) || (want != null && want! > 0);
+
   DiscogsMarketStats copyWith({
     bool? fromFallbackSearch,
     int? resolvedReleaseId,
+    int? have,
+    int? want,
   }) {
     return DiscogsMarketStats(
       lowest: lowest,
@@ -868,6 +905,8 @@ class DiscogsMarketStats {
       currency: currency,
       fromFallbackSearch: fromFallbackSearch ?? this.fromFallbackSearch,
       resolvedReleaseId: resolvedReleaseId ?? this.resolvedReleaseId,
+      have: have ?? this.have,
+      want: want ?? this.want,
     );
   }
 

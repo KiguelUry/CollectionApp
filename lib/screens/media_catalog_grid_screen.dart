@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../models/category_metadata.dart';
-import '../models/collection_category.dart';
 import '../models/media_format_ui.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/collection_grid_layout.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
 import '../widgets/catalog/catalog_item_tile.dart';
+import '../utils/media_quick_add.dart';
 import '../widgets/ui/empty_state.dart';
 import '../widgets/ui/loading_placeholder.dart';
-import 'home_screen.dart';
 
 enum MediaCatalogSource { discover, search }
 
@@ -97,18 +96,20 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     }
   }
 
-  void _openHit(Map<String, String> hit) {
-    Navigator.push(
+  Future<void> _openHit(Map<String, String> hit) async {
+    final added = await quickAddMediaFromHit(
       context,
-      MaterialPageRoute(
-        builder: (_) => HomeScreen(
-          category: CollectionCategory.media,
-          screenTitle: hit['title'] ?? _format.label,
-          fixedMediaFormat: _format,
-          pendingCatalogHit: hit,
-        ),
-      ),
+      hit,
+      format: _format,
     );
+    if (added && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${hit['title'] ?? 'Album'} ajouté'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override

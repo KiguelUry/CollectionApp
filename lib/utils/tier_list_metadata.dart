@@ -101,3 +101,59 @@ UserList withoutItemTier(UserList list, String itemId) {
   meta[kTierListItemTiers] = map;
   return list.copyWith(metadata: meta);
 }
+
+const kMaxTierRows = 10;
+
+final _extraTierPalette = <Color>[
+  const Color(0xFF8E24AA),
+  const Color(0xFF00897B),
+  const Color(0xFF5D4037),
+  const Color(0xFF546E7A),
+  const Color(0xFFC0CA33),
+];
+
+UserList withTiers(UserList list, List<TierDef> tiers) {
+  final meta = Map<String, dynamic>.from(list.metadata);
+  meta['kind'] = kTierListKind;
+  meta[kTierListTiers] = [for (final t in tiers) t.toJson()];
+  meta[kTierListItemTiers] = itemTiersFromList(list);
+  return list.copyWith(metadata: meta);
+}
+
+UserList renameTier(UserList list, String tierId, String label) {
+  final tiers = [
+    for (final t in tiersFromList(list))
+      if (t.id == tierId)
+        TierDef(id: t.id, label: label.trim().isEmpty ? t.label : label.trim(), color: t.color)
+      else
+        t,
+  ];
+  return withTiers(list, tiers);
+}
+
+UserList? addTierRow(UserList list, {String? label}) {
+  final tiers = List<TierDef>.from(tiersFromList(list));
+  if (tiers.length >= kMaxTierRows) return null;
+  final used = tiers.map((t) => t.id).toSet();
+  var n = tiers.length + 1;
+  var id = 'T$n';
+  while (used.contains(id)) {
+    n++;
+    id = 'T$n';
+  }
+  final color = _extraTierPalette[tiers.length % _extraTierPalette.length];
+  tiers.add(TierDef(id: id, label: label?.trim().isNotEmpty == true ? label!.trim() : id, color: color));
+  return withTiers(list, tiers);
+}
+
+UserList removeTierRow(UserList list, String tierId) {
+  final tiers = tiersFromList(list).where((t) => t.id != tierId).toList();
+  if (tiers.isEmpty) return list;
+  final map = Map<String, String>.from(itemTiersFromList(list))
+    ..removeWhere((_, v) => v == tierId);
+  final meta = Map<String, dynamic>.from(list.metadata);
+  meta['kind'] = kTierListKind;
+  meta[kTierListTiers] = [for (final t in tiers) t.toJson()];
+  meta[kTierListItemTiers] = map;
+  return list.copyWith(metadata: meta);
+}

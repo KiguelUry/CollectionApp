@@ -58,6 +58,29 @@ class FavoriteService {
     ];
   }
 
+  /// Même logique sur des rows brutes (`fetchRows` / cache catégorie).
+  Future<List<Map<String, dynamic>>> hydrateRows(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return rows;
+    final ids = await fetchFavoriteIds();
+    if (ids.isEmpty) return rows;
+    for (final row in rows) {
+      final id = row['id']?.toString() ?? '';
+      final rawMeta = row['metadata'];
+      final meta = rawMeta is Map
+          ? Map<String, dynamic>.from(rawMeta)
+          : <String, dynamic>{};
+      if (ids.contains(id)) {
+        meta['is_favorite'] = true;
+      } else {
+        meta.remove('is_favorite');
+      }
+      row['metadata'] = meta;
+    }
+    return rows;
+  }
+
   Future<CollectionItem> hydrateOne(CollectionItem item) async {
     final list = await hydrate([item]);
     return list.first;

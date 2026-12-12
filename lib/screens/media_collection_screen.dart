@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
+import '../utils/media_quick_add.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/collection_import_sheets.dart';
 import '../widgets/media_hub_body.dart';
 import '../widgets/media_quick_search_sheet.dart';
+import 'book/user_lists_hub_screen.dart';
 import 'home_screen.dart';
 import 'item_detail_screen.dart';
+import 'media_artist_overview_screen.dart';
 import 'media_catalog_grid_screen.dart';
+import 'media_journal_screen.dart';
 
 /// Hub Vinyles / musique — écran signature (test avant autres cats).
 class MediaCollectionScreen extends StatelessWidget {
@@ -45,24 +50,39 @@ class MediaCollectionScreen extends StatelessWidget {
     );
   }
 
-  void _openCatalogHit(BuildContext context, Map<String, String> hit) {
-    Navigator.push(
+  Future<void> _openCatalogHit(
+    BuildContext context,
+    Map<String, String> hit,
+  ) async {
+    final added = await quickAddMediaFromHit(
       context,
-      MaterialPageRoute(
-        builder: (_) => HomeScreen(
-          category: CollectionCategory.media,
-          screenTitle: hit['title'] ?? 'Album',
-          pendingCatalogHit: hit,
-        ),
-      ),
+      hit,
+      format: MediaFormat.fromDbValue(hit['format']),
     );
+    if (added && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${hit['title'] ?? 'Album'} ajouté'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _openSearch(BuildContext context) async {
     final hit = await showMediaQuickSearchSheet(context);
     if (hit != null && context.mounted) {
-      _openCatalogHit(context, hit);
+      await _openCatalogHit(context, hit);
     }
+  }
+
+  void _openArtist(BuildContext context, String artist) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaArtistOverviewScreen(initialQuery: artist),
+      ),
+    );
   }
 
   @override
@@ -88,6 +108,14 @@ class MediaCollectionScreen extends StatelessWidget {
               onDiscover: () => _openDiscover(context),
               onSearch: () => _openSearch(context),
               onImport: () => showDiscogsImportSheet(context),
+              onJournal: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MediaJournalScreen()),
+              ),
+              onLists: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UserListsHubScreen()),
+              ),
               onOpenOwned: (item) => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -95,6 +123,7 @@ class MediaCollectionScreen extends StatelessWidget {
                 ),
               ),
               onOpenSpotlight: (hit) => _openCatalogHit(context, hit),
+              onOpenArtist: (artist) => _openArtist(context, artist),
             ),
           ),
         ],

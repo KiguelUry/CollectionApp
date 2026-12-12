@@ -176,6 +176,7 @@ class InventoryService {
         raw.add(map);
       } catch (_) {}
     }
+    await FavoriteService.instance.hydrateRows(raw);
     _catRaw[category] = raw;
     _catAt[category] = DateTime.now();
     return raw;
@@ -244,6 +245,7 @@ class InventoryService {
         } catch (_) {}
       }
       final items = await FavoriteService.instance.hydrate(parsed);
+      await FavoriteService.instance.hydrateRows(raw);
       _rawCache = raw;
       _cache = items;
       _cacheAt = DateTime.now();

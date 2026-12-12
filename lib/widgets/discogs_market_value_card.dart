@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/category_metadata.dart';
 import '../services/discogs_service.dart';
 
 /// Bloc « Valeur du Marché » Discogs pour vinyles / CD.
@@ -60,7 +61,9 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
       releaseId: id,
       artist: widget.artist,
       title: widget.albumTitle,
-      format: null,
+      format: widget.formatDb == null || widget.formatDb!.isEmpty
+          ? null
+          : MediaFormat.fromDbValue(widget.formatDb),
     );
     if (mounted) {
       setState(() {
@@ -159,13 +162,35 @@ class _DiscogsMarketValueCardState extends State<DiscogsMarketValueCard> {
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           ],
-        ] else
+        ] else ...[
           Text(
             'Pas d’annonces Discogs pour ce pressage (souvent le cas hors '
-            'pressages très échangés). Tu peux ouvrir le marketplace Discogs '
-            'pour voir les ventes en cours — MusicBrainz / CAA n’ont pas de prix.',
+            'pressages très échangés).',
             style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
           ),
+          if (_stats?.hasCommunity == true) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _priceCell(
+                  'Have',
+                  '${_stats!.have ?? 0}',
+                  accent,
+                ),
+                _priceCell(
+                  'Want',
+                  '${_stats!.want ?? 0}',
+                  accent,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Signal communauté Discogs (pas un prix).',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ],
+        ],
         if (id != null) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(

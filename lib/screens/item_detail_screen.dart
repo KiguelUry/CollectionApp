@@ -1308,10 +1308,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               _item.metadata?['artist']?.toString() ?? '',
                             );
                             if (artist.isEmpty) {
-                              return const SizedBox(height: 12);
+                              return const SizedBox(height: 8);
                             }
                             return Padding(
-                              padding: const EdgeInsets.only(top: 4, bottom: 12),
+                              padding: const EdgeInsets.only(top: 4, bottom: 8),
                               child: Text(
                                 artist,
                                 style: Theme.of(context)
@@ -1328,6 +1328,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             );
                           },
                         ),
+                        MediaTracklistPanel(
+                          discogsReleaseId: _item
+                              .metadata?['discogs_release_id']
+                              ?.toString(),
+                          discogsMasterId: _item
+                              .metadata?['discogs_master_id']
+                              ?.toString(),
+                          initiallyExpanded: true,
+                          compactHeader: true,
+                          readOnly: ro,
+                          metadata: _item.metadata,
+                          onMetadataChanged: ro
+                              ? null
+                              : (meta) {
+                                  setState(
+                                    () =>
+                                        _item = _item.copyWith(metadata: meta),
+                                  );
+                                  _saveNow();
+                                },
+                        ),
+                        const SizedBox(height: 12),
                       ] else
                         const SizedBox(height: 12),
                     ],
@@ -1722,27 +1744,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         ),
                       ),
                     ],
-                    if (_item.category == CollectionCategory.media) ...[
-                      const SizedBox(height: 12),
-                      DetailBentoTile(
-                        icon: Icons.queue_music_rounded,
-                        title: 'Pistes',
-                        subtitle: 'Tracklist Discogs',
-                        accent: Colors.deepPurple.shade400,
-                        expanded: _expandedBento == 'tracklist',
-                        onTap: () => setState(
-                          () => _expandedBento =
-                              _expandedBento == 'tracklist' ? null : 'tracklist',
-                        ),
-                        child: MediaTracklistPanel(
-                          discogsReleaseId: _item.metadata?['discogs_release_id']
-                              ?.toString(),
-                          discogsMasterId: _item.metadata?['discogs_master_id']
-                              ?.toString(),
-                          initiallyExpanded: true,
-                        ),
-                      ),
-                    ],
                     if (_item.category == CollectionCategory.media &&
                         !isWishlist) ...[
                       const SizedBox(height: 12),
@@ -1810,7 +1811,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             : (ownedQty > 0 && !_item.isSold
                                 ? 'Dans ta collection'
                                 : 'Indisponible'),
-                        accent: Colors.blue.shade700,
+                        accent: Colors.teal.shade700,
                         expanded: _expandedBento == 'loan',
                         onTap: () => setState(
                           () => _expandedBento =
