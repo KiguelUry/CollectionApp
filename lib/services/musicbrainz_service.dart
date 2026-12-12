@@ -267,4 +267,52 @@ class MusicbrainzService {
       return [];
     }
   }
+
+  /// Concerts / events à venir liés à un artiste (couverture MB inégale).
+  static Future<List<Map<String, String>>> searchUpcomingEvents(
+    String artistName, {
+    int limit = 5,
+  }) async {
+    final name = artistName.trim();
+    if (name.length < 2) return const [];
+    final safe = name.replaceAll('"', '');
+    final year = DateTime.now().year;
+    try {
+      final url = Uri.https('musicbrainz.org', '/ws/2/event', {
+        'query': 'artist:"$safe" AND begin:[$year-01-01 TO 2099-12-31]',
+        'fmt': 'json',
+        'limit': '$limit',
+      });
+      final response = await http.get(url, headers: _headers);
+      if (response.statusCode != 200) return const [];
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final events = data['events'] as List<dynamic>? ?? const [];
+      final out = <Map<String, String>>[];
+      for (final raw in events) {
+        if (raw is! Map) continue;
+        final title = raw['name']?.toString() ?? '';
+        if (title.isEmpty) continue;
+        final id = raw['id']?.toString() ?? '';
+        final life = raw['life-span'];
+        String begin = '';
+        if (life is Map) {
+          begin = life['begin']?.toString() ?? '';
+        }
+        final type = raw['type']?.toString() ?? '';
+        out.add({
+          'title': title,
+          if (begin.isNotEmpty) 'date': begin,
+          if (type.isNotEmpty) 'event_type': type,
+          if (id.isNotEmpty) 'musicbrainz_event_id': id,
+          'artist': name,
+          'source': 'musicbrainz',
+          if (id.isNotEmpty) 'url': 'https://musicbrainz.org/event/$id',
+        });
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('MusicBrainz events: $e');
+      return const [];
+    }
+  }
 }

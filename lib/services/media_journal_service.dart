@@ -8,6 +8,7 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../utils/media_catalog_clean.dart';
 import 'inventory_service.dart';
+import 'musicbrainz_service.dart';
 import 'rolling_stone_catalog.dart';
 
 enum MediaJournalKind { rollingStone, award, concert }
@@ -64,12 +65,23 @@ class MediaJournalService {
       if (a.isNotEmpty) artists.add(a);
     }
 
+    final artistList = artists.toList();
     final entries = <MediaJournalEntry>[];
     entries.addAll(await _rsEntries(owned, maxPerSource));
-    entries.addAll(await _awardEntries(artists.take(20).toList(), maxPerSource));
+    entries.addAll(await _awardEntries(artistList.take(20).toList(), maxPerSource));
     if (ticketmasterConfigured) {
       entries.addAll(
-        await _concertEntries(artists.take(12).toList(), maxPerSource),
+        await _concertEntriesTicketmaster(
+          artistList.take(12).toList(),
+          maxPerSource,
+        ),
+      );
+    } else {
+      entries.addAll(
+        await _concertEntriesMusicBrainz(
+          artistList.take(8).toList(),
+          maxPerSource,
+        ),
       );
     }
 
@@ -81,6 +93,67 @@ class MediaJournalService {
       return a.title.compareTo(b.title);
     });
     return entries;
+  }
+
+  /// Aperçu hub : 1 carte de chaque type si possible.
+  Future<List<MediaJournalEntry>> loadTeaser({int max = 3}) async {
+    final feed = await loadFeed(maxPerSource: 8);
+    final picked = <MediaJournalEntry>[];
+    MediaJournalEntry? firstOf(MediaJournalKind k) {
+      for (final e in feed) {
+        if (e.kind == k) return e;
+      }
+      return null;
+    }
+
+    for (final k in MediaJournalKind.values) {
+      final e = firstOf(k);
+      if (e != null) picked.add(e);
+      if (picked.length >= max) break;
+    }
+    if (picked.length < max) {
+      for (final e in feed) {
+        if (picked.any((p) => identical(p, e) ||
+            (p.kind == e.kind && p.title == e.title))) {
+          continue;
+        }
+        picked.add(e);
+        if (picked.length >= max) break;
+      }
+    }
+    return picked;
+  }
+
+  Future<List<MediaJournalEntry>> _concertEntriesMusicBrainz(
+    List<String> artists,
+    int max,
+  ) async {
+    final out = <MediaJournalEntry>[];
+    for (final artist in artists) {
+      if (out.length >= max) break;
+      final events = await MusicbrainzService.searchUpcomingEvents(
+        artist,
+        limit: 3,
+      );
+      for (final e in events) {
+        if (out.length >= max) break;
+        out.add(
+          MediaJournalEntry(
+            kind: MediaJournalKind.concert,
+            title: e['title'] ?? 'Concert',
+            subtitle: [
+              artist,
+              if ((e['event_type'] ?? '').isNotEmpty) e['event_type']!,
+            ].join(' · '),
+            artist: artist,
+            date: DateTime.tryParse(e['date'] ?? ''),
+            url: e['url'],
+          ),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+    }
+    return out;
   }
 
   Future<List<MediaJournalEntry>> _rsEntries(
@@ -189,7 +262,7 @@ LIMIT 8
     return out;
   }
 
-  Future<List<MediaJournalEntry>> _concertEntries(
+  Future<List<MediaJournalEntry>> _concertEntriesTicketmaster(
     List<String> artists,
     int max,
   ) async {

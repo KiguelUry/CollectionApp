@@ -104,20 +104,22 @@ class _MediaJournalScreenState extends State<MediaJournalScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                     children: [
-                      if (!tmOk)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Concerts : ajoute TICKETMASTER_API_KEY dans .env '
-                            '(clé gratuite sur developer.ticketmaster.com). '
-                            'Songkick n’accepte plus les nouvelles clés hobby.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                              height: 1.35,
-                            ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          tmOk
+                              ? 'Concerts via Ticketmaster. Awards Wikidata · '
+                                  'Rolling Stone local.'
+                              : 'Concerts : MusicBrainz (couverture inégale). '
+                                  'Pour plus de dates, ajoute TICKETMASTER_API_KEY '
+                                  'dans .env (gratuit). Songkick = partenariat payant.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                            height: 1.35,
                           ),
                         ),
+                      ),
                       if (_entries.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 32),

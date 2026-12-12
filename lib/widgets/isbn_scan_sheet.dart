@@ -91,21 +91,26 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   bool _handled = false;
   bool _rafale = true;
   bool _busy = false;
+  /// PC web : caméra masquée par défaut ; l’utilisateur peut forcer.
+  bool _forceCamera = false;
   String? _lastIsbn;
   DateTime? _lastIsbnAt;
   final List<IsbnRafaleHistoryEntry> _history = [];
 
-  /// Caméra native mobile ; web mobile étroit uniquement.
-  /// PC web : EAN 1D quasi illisible à la webcam → saisie manuelle d’abord.
+  /// Caméra native mobile ; web mobile étroit ; ou forcée sur PC web.
   bool get _canScan {
+    if (_forceCamera) return true;
     if (!kIsWeb) {
       return defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS;
     }
-    // Web desktop large : pas de preview caméra (trop peu fiable pour EAN).
+    // Web desktop large : saisie d’abord (EAN 1D peu fiable à la webcam).
     final w = MediaQuery.maybeSizeOf(context)?.width ?? 800;
     return w < 720;
   }
+
+  bool get _desktopWebNoCamera =>
+      kIsWeb && !_forceCamera && (MediaQuery.maybeSizeOf(context)?.width ?? 800) >= 720;
 
   bool get _rafaleEnabled => widget.onRafaleScan != null && _rafale;
 
@@ -134,6 +139,30 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
       });
     } else {
       _rafale = false;
+    }
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_canScan) _focusNode.requestFocus();
+      });
+    }
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Presse-papiers vide')),
+      );
+      return;
+    }
+    _manualController.text = text;
+    _manualController.selection = TextSelection.collapsed(offset: text.length);
+    if (_rafaleEnabled) {
+      await _enqueueRafale(text);
+    } else {
+      _submitUnitary(text);
     }
   }
 
@@ -338,17 +367,6 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     }
   }
 
-  void _focusManualEntry() {
-    _focusNode.requestFocus();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Saisis les chiffres sous le code-barres (EAN), puis Valider.',
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -392,6 +410,14 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (_desktopWebNoCamera) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => _forceCamera = true),
+                  icon: const Icon(Icons.videocam_outlined, size: 18),
+                  label: const Text('Essayer la caméra quand même'),
+                ),
+              ],
               if (_canScan) ...[
                 const SizedBox(height: 12),
                 ClipRRect(
@@ -494,10 +520,10 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.tonalIcon(
-                        onPressed: _focusManualEntry,
-                        icon: const Icon(Icons.keyboard_outlined, size: 18),
+                        onPressed: _pasteFromClipboard,
+                        icon: const Icon(Icons.content_paste_rounded, size: 18),
                         label: const Text(
-                          'Saisir l’EAN',
+                          'Coller',
                           style: TextStyle(fontSize: 12),
                         ),
                       ),
@@ -509,14 +535,30 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
               TextField(
                 controller: _manualController,
                 focusNode: _focusNode,
+                autofocus: kIsWeb && !_canScan,
                 decoration: InputDecoration(
                   labelText: _allowCatno ? 'EAN / n° catalogue' : 'ISBN / EAN',
                   hintText: _allowCatno ? '359697… ou ABCS 1502' : '3596974065826',
                   border: const OutlineInputBorder(),
                   helperText: kIsWeb
-                      ? 'Sur PC web, la caméra lit mal les EAN 1D — '
-                          'saisie manuelle recommandée.'
+                      ? (_canScan
+                          ? 'Sur le web, rapproche le code et tiens stable — '
+                              'sinon saisis / colle l’EAN.'
+                          : 'Sur PC web, saisis ou colle l’EAN (ou n° cat.) — '
+                              'la caméra reste optionnelle.')
                       : null,
+                  suffixIcon: IconButton(
+                    tooltip: 'Valider',
+                    onPressed: () {
+                      final v = _manualController.text;
+                      if (_rafaleEnabled) {
+                        _enqueueRafale(v);
+                      } else {
+                        _submitUnitary(v);
+                      }
+                    },
+                    icon: const Icon(Icons.check_rounded),
+                  ),
                 ),
                 keyboardType: _allowCatno
                     ? TextInputType.text

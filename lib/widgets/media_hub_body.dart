@@ -7,6 +7,7 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/inventory_service.dart';
 import '../services/media_catalog_service.dart';
+import '../services/media_journal_service.dart';
 import '../utils/app_haptics.dart';
 import '../utils/media_catalog_clean.dart';
 import '../utils/media_listen.dart';
@@ -51,6 +52,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
   late final AnimationController _spinFast;
   List<CollectionItem> _owned = [];
   List<Map<String, String>> _spotlight = [];
+  List<MediaJournalEntry> _journalTeaser = const [];
   bool _loading = true;
 
   @override
@@ -89,10 +91,15 @@ class _MediaHubBodyState extends State<MediaHubBody>
       if (MediaCatalogService.discogsEnabled) {
         spotlight = await MediaCatalogService.discover(limit: 12);
       }
+      List<MediaJournalEntry> teaser = const [];
+      try {
+        teaser = await MediaJournalService.instance.loadTeaser(max: 3);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _owned = owned;
         _spotlight = spotlight;
+        _journalTeaser = teaser;
         _loading = false;
       });
     } catch (_) {
@@ -304,8 +311,9 @@ class _MediaHubBodyState extends State<MediaHubBody>
               ),
               const SizedBox(height: 16),
             ],
-            _JournalTeaserCard(
+            _JournalTeaserBlock(
               accent: widget.accent,
+              entries: _journalTeaser,
               onOpen: widget.onJournal,
             ),
             const SizedBox(height: 16),
@@ -526,66 +534,132 @@ class _FeaturedArtistCard extends StatelessWidget {
   }
 }
 
-class _JournalTeaserCard extends StatelessWidget {
+class _JournalTeaserBlock extends StatelessWidget {
   final Color accent;
+  final List<MediaJournalEntry> entries;
   final VoidCallback onOpen;
 
-  const _JournalTeaserCard({required this.accent, required this.onOpen});
+  const _JournalTeaserBlock({
+    required this.accent,
+    required this.entries,
+    required this.onOpen,
+  });
+
+  IconData _icon(MediaJournalKind k) => switch (k) {
+        MediaJournalKind.rollingStone => Icons.emoji_events_outlined,
+        MediaJournalKind.award => Icons.military_tech_rounded,
+        MediaJournalKind.concert => Icons.nightlife_rounded,
+      };
+
+  Color _color(MediaJournalKind k) => switch (k) {
+        MediaJournalKind.rollingStone => Colors.amber.shade800,
+        MediaJournalKind.award => Colors.deepPurple.shade400,
+        MediaJournalKind.concert => Colors.pink.shade400,
+      };
+
+  String _label(MediaJournalKind k) => switch (k) {
+        MediaJournalKind.rollingStone => 'RS',
+        MediaJournalKind.award => 'Award',
+        MediaJournalKind.concert => 'Live',
+      };
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [accent, accent.withValues(alpha: 0.55)],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Journal',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const Spacer(),
+            TextButton(onPressed: onOpen, child: const Text('Ouvrir')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (entries.isEmpty)
+          Material(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: onOpen,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  'Concerts, awards, Rolling Stone — le fil se construit '
+                  'à partir de ta collection.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-                child: const Icon(Icons.auto_stories_rounded,
-                    color: Colors.white),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Journal musique',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                        color: scheme.onSurface,
+            ),
+          )
+        else
+          for (final e in entries) ...[
+            Material(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: onOpen,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(_icon(e.kind), color: _color(e.kind), size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _label(e.kind),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: _color(e.kind),
+                              ),
+                            ),
+                            Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (e.subtitle != null)
+                              Text(
+                                e.subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Concerts, awards, Rolling Stone — le fil de ta collection.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                      Icon(Icons.chevron_right_rounded, color: accent),
+                    ],
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: accent),
-            ],
-          ),
-        ),
-      ),
+            ),
+            const SizedBox(height: 8),
+          ],
+      ],
     );
   }
 }
