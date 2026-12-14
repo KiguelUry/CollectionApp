@@ -3,97 +3,102 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Paloma — démo hub mains (hors app)</title>
+  <title>Paloma — démo hub mains 3D</title>
   <style>
     :root {
-      --bg: #12141a;
-      --ink: #e8e6e1;
+      --bg: #0e1014;
+      --ink: #eceae4;
       --muted: #9aa0ab;
       --accent: #e07040;
-      --table: #2a231c;
-      --felt: #1a3d32;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       font-family: "Segoe UI", system-ui, sans-serif;
-      background:
-        radial-gradient(ellipse at 50% 0%, #1c2230 0%, var(--bg) 55%);
+      background: radial-gradient(ellipse at 50% 10%, #1a2030 0%, var(--bg) 55%);
       color: var(--ink);
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 24px 16px 48px;
+      padding: 20px 14px 40px;
     }
-    h1 {
-      font-weight: 800;
-      font-size: 1.35rem;
-      margin: 0 0 6px;
-      letter-spacing: -0.02em;
-    }
-    p.lead {
-      margin: 0 0 20px;
+    h1 { margin: 0 0 6px; font-size: 1.3rem; font-weight: 800; }
+    .lead {
+      margin: 0 0 14px;
       color: var(--muted);
-      max-width: 42rem;
+      max-width: 40rem;
       text-align: center;
+      font-size: 0.92rem;
       line-height: 1.45;
-      font-size: 0.95rem;
     }
-    .stage {
-      position: relative;
-      width: min(920px, 100%);
+    #stage {
+      width: min(960px, 100%);
       aspect-ratio: 16 / 10;
-      border-radius: 18px;
+      border-radius: 16px;
       overflow: hidden;
-      background: linear-gradient(180deg, #1a1f28 0%, #0e1014 100%);
-      box-shadow: 0 24px 60px rgba(0,0,0,.45);
       border: 1px solid #2a3140;
+      box-shadow: 0 24px 60px rgba(0,0,0,.5);
+      background: #000;
+      position: relative;
     }
-    canvas { width: 100%; height: 100%; display: block; }
+    #stage canvas { display: block; width: 100%; height: 100%; }
+    #status {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(0,0,0,.55);
+      font-weight: 700;
+      pointer-events: none;
+      transition: opacity .4s;
+    }
+    #status.hidden { opacity: 0; }
     .controls {
-      margin-top: 18px;
+      margin-top: 14px;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       justify-content: center;
     }
     button {
-      appearance: none;
       border: 1px solid #3a4254;
       background: #1c2230;
       color: var(--ink);
-      padding: 10px 16px;
+      padding: 10px 14px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       cursor: pointer;
     }
-    button:hover { border-color: var(--accent); color: #fff; }
-    button.active {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #1a1008;
-    }
+    button:hover { border-color: var(--accent); }
+    button.active { background: var(--accent); border-color: var(--accent); color: #1a1008; }
     .note {
-      margin-top: 16px;
+      margin-top: 12px;
       max-width: 40rem;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       color: var(--muted);
       text-align: center;
       line-height: 1.4;
     }
   </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
-  <h1>Démo hub — deux mains &amp; objets de table</h1>
+  <h1>Démo hub — mains 3D (hors app)</h1>
   <p class="lead">
-    Prototype hors Flutter (Canvas 2D). Mains stylisées + tricks simples
-    (éventail de cartes, spin pion, tap table). Pas photoréaliste — juste pour
-    valider le feeling avant d’investir dans Rive / Three.js.
+    Vraies meshes skinnées (Godot XR Tools, CC0). Les doigts et poignets bougent
+    selon le trick — pas des saucisses 2D. Toujours une démo web, pas du cinéma.
   </p>
-  <div class="stage">
-    <canvas id="c" width="1280" height="800"></canvas>
+  <div id="stage">
+    <div id="status">Chargement des mains 3D…</div>
   </div>
   <div class="controls">
     <button type="button" data-trick="fan" class="active">Éventail cartes</button>
@@ -102,12 +107,191 @@
     <button type="button" data-trick="dice">Jetons / dé</button>
   </div>
   <p class="note">
-    Ouvre ce fichier dans un navigateur (<code>demos/hands-hub/index.html</code>).
-    Intégration app plus tard seulement si le concept te plaît (Rive asset ou WebView).
+    Modèles : Hand Models for Godot XR Tools (CC0). Three.js via CDN.
+    Fichier local : <code>demos/hands-hub/index.html</code> (serveur local recommandé
+    si le navigateur bloque les modules file://).
   </p>
-  <script>
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const stage = document.getElementById('stage');
+    const statusEl = document.getElementById('status');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x12151c);
+    scene.fog = new THREE.Fog(0x12151c, 4.5, 9);
+
+    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.05, 40);
+    // Vue « joueur » : on voit bien paumes + doigts au-dessus du feutre.
+    camera.position.set(0, 1.55, 1.55);
+    camera.lookAt(0, 0.2, 0.15);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    scene.add(new THREE.AmbientLight(0xb0c0d8, 0.55));
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.35);
+    key.position.set(1.4, 3.2, 2.2);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x88a0ff, 0.45);
+    fill.position.set(-2, 1.5, -1);
+    scene.add(fill);
+
+    // Table
+    const table = new THREE.Group();
+    const wood = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.35, 1.4, 0.08, 64),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7, metalness: 0.05 })
+    );
+    wood.position.y = 0.04;
+    table.add(wood);
+    const felt = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.18, 1.18, 0.02, 64),
+      new THREE.MeshStandardMaterial({ color: 0x1a4a3a, roughness: 0.92 })
+    );
+    felt.position.y = 0.09;
+    table.add(felt);
+    scene.add(table);
+
+    function makeCard(faceUp = false) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color: faceUp ? 0xf4f0e8 : 0x1e3a7a,
+        roughness: 0.55,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.002, 0.18), mat);
+      g.add(mesh);
+      if (faceUp) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128; canvas.height = 192;
+        const c = canvas.getContext('2d');
+        c.fillStyle = '#f4f0e8'; c.fillRect(0, 0, 128, 192);
+        c.fillStyle = '#c0392b'; c.font = 'bold 48px serif';
+        c.textAlign = 'center'; c.fillText('A♥', 64, 110);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const face = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.11, 0.165),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        face.rotation.x = -Math.PI / 2;
+        face.position.y = 0.002;
+        g.add(face);
+      }
+      return g;
+    }
+
+    function makePawn() {
+      const g = new THREE.Group();
+      const gold = new THREE.MeshStandardMaterial({
+        color: 0xd4af37, metalness: 0.65, roughness: 0.35,
+      });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.02, 24), gold);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.08, 16), gold);
+      stem.position.y = 0.05;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.028, 20, 16), gold);
+      head.position.y = 0.11;
+      g.add(base, stem, head);
+      return g;
+    }
+
+    function makeDie() {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.06, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.45 })
+      );
+      return mesh;
+    }
+
+    const props = {
+      cards: [],
+      pawn: makePawn(),
+      dice: [makeDie(), makeDie(), makeDie(), makeDie()],
+    };
+    for (let i = 0; i < 7; i++) {
+      const card = makeCard(i % 2 === 0);
+      props.cards.push(card);
+      scene.add(card);
+    }
+    scene.add(props.pawn);
+    props.dice.forEach((d) => scene.add(d));
+
+    /** @type {Record<string, THREE.Object3D>} */
+    let leftBones = {};
+    /** @type {Record<string, THREE.Object3D>} */
+    let rightBones = {};
+    let leftRoot = null;
+    let rightRoot = null;
+    let leftRest = {};
+    let rightRest = {};
+
+    function collectBones(root, map, rest) {
+      root.traverse((o) => {
+        if (o.isBone || (o.name && /Thumb|Index|Middle|Ring|Little|Wrist|Palm/.test(o.name))) {
+          map[o.name] = o;
+          rest[o.name] = {
+            rx: o.rotation.x,
+            ry: o.rotation.y,
+            rz: o.rotation.z,
+          };
+        }
+      });
+    }
+
+    function curlFinger(bones, rest, prefix, side, amount) {
+      // OpenXR / Godot XR : flexion principale sur X (négatif = fermer).
+      const suf = side === 'L' ? '_L' : '_R';
+      const joints = [
+        `${prefix}_Proximal${suf}`,
+        `${prefix}_Intermediate${suf}`,
+        `${prefix}_Distal${suf}`,
+      ];
+      joints.forEach((name, i) => {
+        const b = bones[name];
+        const r = rest[name];
+        if (!b || !r) return;
+        const bend = amount * (0.85 + i * 0.45);
+        b.rotation.x = r.rx - bend;
+      });
+    }
+
+    function setGrip(side, amount, thumb = amount) {
+      const bones = side === 'L' ? leftBones : rightBones;
+      const rest = side === 'L' ? leftRest : rightRest;
+      ['Index', 'Middle', 'Ring', 'Little'].forEach((f) =>
+        curlFinger(bones, rest, f, side, amount)
+      );
+      const suf = side === 'L' ? '_L' : '_R';
+      const prox = `Thumb_Proximal${suf}`;
+      const meta = `Thumb_Metacarpal${suf}`;
+      const dist = `Thumb_Distal${suf}`;
+      if (bones[meta] && rest[meta]) {
+        bones[meta].rotation.y = rest[meta].ry + thumb * (side === 'L' ? 0.55 : -0.55);
+        bones[meta].rotation.x = rest[meta].rx - thumb * 0.25;
+      }
+      if (bones[prox] && rest[prox]) {
+        bones[prox].rotation.x = rest[prox].rx - thumb * 0.55;
+      }
+      if (bones[dist] && rest[dist]) {
+        bones[dist].rotation.x = rest[dist].rx - thumb * 0.4;
+      }
+    }
+
+    function hideProps() {
+      props.cards.forEach((c) => { c.visible = false; });
+      props.pawn.visible = false;
+      props.dice.forEach((d) => { d.visible = false; });
+    }
+
     let trick = 'fan';
     let t0 = performance.now();
 
@@ -120,184 +304,154 @@
       });
     });
 
-    function ease(x) {
-      return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    function resize() {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
     }
+    window.addEventListener('resize', resize);
+    resize();
 
-    function drawTable() {
-      const w = canvas.width, h = canvas.height;
-      // table top
-      ctx.fillStyle = '#2a231c';
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.72, w * 0.42, h * 0.18, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#1a3d32';
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.70, w * 0.36, h * 0.14, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    function drawHand(x, y, mirror, open) {
-      ctx.save();
-      ctx.translate(x, y);
-      if (mirror) ctx.scale(-1, 1);
-      // forearm
-      ctx.fillStyle = '#c4a484';
-      ctx.beginPath();
-      ctx.moveTo(-20, 40);
-      ctx.quadraticCurveTo(-10, 90, 10, 120);
-      ctx.lineTo(50, 110);
-      ctx.quadraticCurveTo(40, 70, 35, 40);
-      ctx.closePath();
-      ctx.fill();
-      // palm
-      ctx.beginPath();
-      ctx.ellipse(20, 10, 38, 28, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      // fingers
-      const spread = open ? 1 : 0.55;
-      for (let i = 0; i < 4; i++) {
-        const a = -0.55 + i * 0.32 * spread;
-        ctx.save();
-        ctx.translate(8 + i * 10, -8);
-        ctx.rotate(a);
-        ctx.fillStyle = '#c4a484';
-        ctx.fillRect(-7, -48, 14, 52);
-        ctx.beginPath();
-        ctx.arc(0, -48, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      // thumb
-      ctx.save();
-      ctx.translate(-8, 8);
-      ctx.rotate(open ? -0.9 : -0.4);
-      ctx.fillRect(-6, -28, 12, 32);
-      ctx.restore();
-      ctx.restore();
-    }
-
-    function drawCard(x, y, rot, face) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.fillStyle = face ? '#f4f0e8' : '#2b4c8c';
-      ctx.strokeStyle = '#111';
-      ctx.lineWidth = 2;
-      roundRect(-28, -40, 56, 80, 6);
-      ctx.fill();
-      ctx.stroke();
-      if (face) {
-        ctx.fillStyle = '#c0392b';
-        ctx.font = 'bold 22px serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('A♥', 0, 8);
-      } else {
-        ctx.fillStyle = '#7eb0ff';
-        ctx.fillRect(-16, -24, 32, 48);
-      }
-      ctx.restore();
-    }
-
-    function roundRect(x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
-    }
-
-    function drawPawn(x, y, rot) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.fillStyle = '#d4af37';
-      ctx.beginPath();
-      ctx.ellipse(0, 22, 18, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(-8, -10, 16, 28);
-      ctx.beginPath();
-      ctx.arc(0, -18, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    function drawDie(x, y, bounce) {
-      ctx.save();
-      ctx.translate(x, y - bounce);
-      ctx.fillStyle = '#eee';
-      ctx.fillRect(-16, -16, 32, 32);
-      ctx.fillStyle = '#222';
-      [[0,0],[-8,-8],[8,8]].forEach(([dx, dy]) => {
-        ctx.beginPath();
-        ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+    const loader = new GLTFLoader();
+    async function loadHand(url) {
+      const gltf = await loader.loadAsync(url);
+      const root = gltf.scene;
+      root.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.frustumCulled = false;
+          // Garde le matériau d’origine (skinned) ; teinte peau douce.
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            m.color = new THREE.Color(0xc9a07a);
+            m.roughness = 0.55;
+            m.metalness = 0.02;
+            m.needsUpdate = true;
+          });
+        }
       });
-      ctx.restore();
+      root.scale.setScalar(2.8);
+      return { root, gltf };
+    }
+
+    try {
+      // GLB nettoyés (même source CC0) — un peu plus propres à charger.
+      const left = await loadHand('./models/left.glb');
+      const right = await loadHand('./models/right.glb');
+      leftRoot = left.root;
+      rightRoot = right.root;
+      scene.add(leftRoot, rightRoot);
+      collectBones(leftRoot, leftBones, leftRest);
+      collectBones(rightRoot, rightBones, rightRest);
+
+      leftRoot.position.set(-0.32, 0.28, 0.55);
+      rightRoot.position.set(0.32, 0.28, 0.55);
+      // Paumes vers le bas / centre.
+      leftRoot.rotation.set(1.15, Math.PI, 0.4);
+      rightRoot.rotation.set(1.15, Math.PI, -0.4);
+
+      // Debug bornes
+      const box = new THREE.Box3().setFromObject(leftRoot);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      window.__handDebug = {
+        bonesL: Object.keys(leftBones).length,
+        size: size.toArray().map((n) => +n.toFixed(3)),
+        tip: leftBones.Index_Tip_L?.getWorldPosition(new THREE.Vector3()).toArray(),
+      };
+
+      statusEl.classList.add('hidden');
+    } catch (e) {
+      console.error(e);
+      statusEl.textContent =
+        'Échec chargement GLTF. Lance un petit serveur local dans demos/hands-hub ' +
+        '(ex. npx serve .) — file:// bloque souvent les modules.';
+    }
+
+    function animateHands(t) {
+      if (!leftRoot || !rightRoot) return;
+      hideProps();
+
+      if (trick === 'fan') {
+        const p = (Math.sin(t * 1.35) + 1) / 2;
+        setGrip('L', 0.2 + p * 0.35, 0.55);
+        setGrip('R', 0.15, 0.25);
+        leftRoot.position.set(-0.2, 0.18 + p * 0.03, 0.55);
+        leftRoot.rotation.set(-1.45, 0.45, 0.55);
+        rightRoot.position.set(0.42, 0.2, 0.85);
+        rightRoot.rotation.set(-1.25, -0.25, -0.25);
+        props.cards.forEach((c, i) => {
+          c.visible = true;
+          const u = i / (props.cards.length - 1);
+          const ang = (-0.85 + u * 1.7) * (0.25 + p * 0.95);
+          c.position.set(
+            -0.05 + Math.sin(ang) * 0.28,
+            0.115 + i * 0.0015,
+            0.35 + Math.cos(ang) * 0.12
+          );
+          c.rotation.set(0, ang, 0);
+        });
+        leftRoot.position.x = -0.18 + Math.sin(t * 1.35) * 0.04;
+      } else if (trick === 'spin') {
+        const spin = t * 7;
+        setGrip('R', 0.72, 0.85);
+        setGrip('L', 0.2, 0.25);
+        leftRoot.position.set(-0.48, 0.22, 0.9);
+        leftRoot.rotation.set(-1.3, 0.2, 0.3);
+        rightRoot.position.set(0.08, 0.2 + Math.abs(Math.sin(spin)) * 0.015, 0.42);
+        rightRoot.rotation.set(-1.55, 0.05, -0.55);
+        props.pawn.visible = true;
+        props.pawn.position.set(0.02, 0.2, 0.28);
+        props.pawn.rotation.y = spin;
+        if (rightBones.Wrist_R && rightRest.Wrist_R) {
+          rightBones.Wrist_R.rotation.y =
+            rightRest.Wrist_R.ry + Math.sin(spin) * 0.25;
+        }
+      } else if (trick === 'tap') {
+        const pulse = Math.max(0, Math.sin(t * 6.5));
+        const down = pulse > 0.55 ? (pulse - 0.55) * 0.35 : 0;
+        setGrip('R', 0.92, 0.4);
+        setGrip('L', 0.25, 0.2);
+        rightRoot.position.set(0.05, 0.32 - down, 0.55);
+        rightRoot.rotation.set(-1.6 + down * 1.8, 0, 0);
+        leftRoot.position.set(-0.5, 0.22, 0.9);
+        leftRoot.rotation.set(-1.3, 0.25, 0.3);
+        props.pawn.visible = true;
+        props.pawn.position.set(-0.18, 0.11, 0.25);
+        props.dice[0].visible = true;
+        props.dice[0].position.set(0.22, 0.12 + pulse * 0.05, 0.3);
+        props.dice[0].rotation.set(t * 2, t * 1.5, 0);
+      } else if (trick === 'dice') {
+        const toss = (Math.sin(t * 2.2) + 1) / 2;
+        setGrip('L', 0.15 + (1 - toss) * 0.55, 0.5);
+        setGrip('R', 0.15 + (1 - toss) * 0.55, 0.5);
+        leftRoot.position.set(-0.35, 0.28 + toss * 0.08, 0.7);
+        rightRoot.position.set(0.35, 0.28 + toss * 0.08, 0.7);
+        leftRoot.rotation.set(-1.1 - toss * 0.3, 0.35, 0.2);
+        rightRoot.rotation.set(-1.1 - toss * 0.3, -0.35, -0.2);
+        props.dice.forEach((d, i) => {
+          d.visible = true;
+          const phase = t * 3.2 + i * 0.85;
+          const flight = (Math.sin(phase) + 1) / 2;
+          d.position.set(
+            -0.22 + i * 0.15 + Math.sin(phase) * 0.04,
+            0.12 + flight * 0.4,
+            0.2 + Math.cos(phase * 0.7) * 0.1
+          );
+          d.rotation.set(phase * 2.2, phase * 1.6, phase);
+        });
+        props.pawn.visible = true;
+        props.pawn.position.set(0.4, 0.11, 0.35);
+      }
     }
 
     function frame(now) {
-      const w = canvas.width, h = canvas.height;
       const t = (now - t0) / 1000;
-      ctx.clearRect(0, 0, w, h);
-      drawTable();
-
-      const leftX = w * 0.28, rightX = w * 0.72, handY = h * 0.42;
-      let leftOpen = 0.6, rightOpen = 0.6;
-
-      if (trick === 'fan') {
-        const p = ease((Math.sin(t * 1.4) + 1) / 2);
-        leftOpen = 0.4 + p * 0.6;
-        rightOpen = 0.5;
-        const n = 7;
-        for (let i = 0; i < n; i++) {
-          const u = i / (n - 1);
-          const ang = (-0.7 + u * 1.4) * p;
-          drawCard(
-            w * 0.5 + Math.sin(ang) * 90,
-            h * 0.58 - Math.cos(ang) * 20,
-            ang,
-            i % 2 === 0
-          );
-        }
-      } else if (trick === 'spin') {
-        leftOpen = 0.35;
-        rightOpen = 0.35;
-        drawPawn(w * 0.5, h * 0.58, t * 6);
-        drawCard(w * 0.42, h * 0.66, 0.1, true);
-        drawCard(w * 0.58, h * 0.67, -0.15, false);
-      } else if (trick === 'tap') {
-        const tap = Math.max(0, Math.sin(t * 8));
-        leftOpen = 0.2;
-        rightOpen = 0.2;
-        const dy = tap > 0.85 ? 14 : 0;
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.beginPath();
-        ctx.ellipse(w * 0.5, h * 0.62 + dy * 0.2, 40 + tap * 20, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-        drawPawn(w * 0.46, h * 0.60, 0);
-        drawDie(w * 0.55, h * 0.60, tap * 8);
-        // knuckle shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.beginPath();
-        ctx.ellipse(w * 0.5, h * 0.55 + dy, 28, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (trick === 'dice') {
-        leftOpen = 0.7;
-        rightOpen = 0.7;
-        for (let i = 0; i < 5; i++) {
-          const bx = w * 0.42 + i * 36 + Math.sin(t * 3 + i) * 6;
-          const by = h * 0.60 + Math.abs(Math.sin(t * 4 + i * 0.7)) * 18;
-          drawDie(bx, by, 0);
-        }
-        drawPawn(w * 0.62, h * 0.62, Math.sin(t) * 0.2);
-      }
-
-      drawHand(leftX, handY + (trick === 'tap' ? Math.max(0, Math.sin(t * 8)) * 18 : 0), false, leftOpen > 0.5);
-      drawHand(rightX, handY, true, rightOpen > 0.5);
-
+      animateHands(t);
+      renderer.render(scene, camera);
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

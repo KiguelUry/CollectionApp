@@ -1,0 +1,6 @@
+Hand meshes (models/hand_l.gltf, models/hand_r.gltf):
+  Hand Models for Godot XR Tools — CC0 1.0
+  Source: https://github.com/GodotVR/godot-xr-tools
+  Author dedication: DigitalN8m4r3 aka Miodrag Sejic
+
+Scene / Three.js demo code: part of CollectionApp demos (same project licence).
