@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/media_journal_service.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
+import 'media_rolling_stone_screen.dart';
 
 /// Journal musique — fil concerts / awards / Rolling Stone.
 class MediaJournalScreen extends StatefulWidget {
@@ -107,19 +108,47 @@ class _MediaJournalScreenState extends State<MediaJournalScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          tmOk
-                              ? 'Concerts via Ticketmaster. Awards Wikidata · '
-                                  'Rolling Stone local.'
-                              : 'Concerts : MusicBrainz (couverture inégale). '
-                                  'Pour plus de dates, ajoute TICKETMASTER_API_KEY '
-                                  'dans .env (gratuit). Songkick = partenariat payant.',
+                          'Fil lié à ta collection : albums que tu possèdes '
+                          'présents dans le Top 500 Rolling Stone, awards '
+                          'Wikidata et dates de concerts — pas le classement entier.',
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,
                             height: 1.35,
                           ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          tmOk
+                              ? 'Concerts : Ticketmaster Discovery. '
+                                  'Songkick = partenariat payant (non utilisé).'
+                              : 'Concerts : MusicBrainz (couverture limitée). '
+                                  'Pour plus de dates, une clé gratuite '
+                                  'Ticketmaster Discovery (developer.ticketmaster.com) '
+                                  'dans .env sous TICKETMASTER_API_KEY.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const MediaRollingStoneScreen(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.format_list_numbered_rounded),
+                          label: const Text('Voir le Top 500 Rolling Stone'),
                         ),
                       ),
                       if (_entries.isEmpty)

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Paloma — démo hub mains (hors app)</title>
+  <style>
+    :root {
+      --bg: #12141a;
+      --ink: #e8e6e1;
+      --muted: #9aa0ab;
+      --accent: #e07040;
+      --table: #2a231c;
+      --felt: #1a3d32;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse at 50% 0%, #1c2230 0%, var(--bg) 55%);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 48px;
+    }
+    h1 {
+      font-weight: 800;
+      font-size: 1.35rem;
+      margin: 0 0 6px;
+      letter-spacing: -0.02em;
+    }
+    p.lead {
+      margin: 0 0 20px;
+      color: var(--muted);
+      max-width: 42rem;
+      text-align: center;
+      line-height: 1.45;
+      font-size: 0.95rem;
+    }
+    .stage {
+      position: relative;
+      width: min(920px, 100%);
+      aspect-ratio: 16 / 10;
+      border-radius: 18px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #1a1f28 0%, #0e1014 100%);
+      box-shadow: 0 24px 60px rgba(0,0,0,.45);
+      border: 1px solid #2a3140;
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    button {
+      appearance: none;
+      border: 1px solid #3a4254;
+      background: #1c2230;
+      color: var(--ink);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); color: #fff; }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #1a1008;
+    }
+    .note {
+      margin-top: 16px;
+      max-width: 40rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <h1>Démo hub — deux mains &amp; objets de table</h1>
+  <p class="lead">
+    Prototype hors Flutter (Canvas 2D). Mains stylisées + tricks simples
+    (éventail de cartes, spin pion, tap table). Pas photoréaliste — juste pour
+    valider le feeling avant d’investir dans Rive / Three.js.
+  </p>
+  <div class="stage">
+    <canvas id="c" width="1280" height="800"></canvas>
+  </div>
+  <div class="controls">
+    <button type="button" data-trick="fan" class="active">Éventail cartes</button>
+    <button type="button" data-trick="spin">Spin pion</button>
+    <button type="button" data-trick="tap">Tap table</button>
+    <button type="button" data-trick="dice">Jetons / dé</button>
+  </div>
+  <p class="note">
+    Ouvre ce fichier dans un navigateur (<code>demos/hands-hub/index.html</code>).
+    Intégration app plus tard seulement si le concept te plaît (Rive asset ou WebView).
+  </p>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let trick = 'fan';
+    let t0 = performance.now();
+
+    document.querySelectorAll('[data-trick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-trick]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        trick = btn.dataset.trick;
+        t0 = performance.now();
+      });
+    });
+
+    function ease(x) {
+      return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    }
+
+    function drawTable() {
+      const w = canvas.width, h = canvas.height;
+      // table top
+      ctx.fillStyle = '#2a231c';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.72, w * 0.42, h * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a3d32';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.70, w * 0.36, h * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawHand(x, y, mirror, open) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (mirror) ctx.scale(-1, 1);
+      // forearm
+      ctx.fillStyle = '#c4a484';
+      ctx.beginPath();
+      ctx.moveTo(-20, 40);
+      ctx.quadraticCurveTo(-10, 90, 10, 120);
+      ctx.lineTo(50, 110);
+      ctx.quadraticCurveTo(40, 70, 35, 40);
+      ctx.closePath();
+      ctx.fill();
+      // palm
+      ctx.beginPath();
+      ctx.ellipse(20, 10, 38, 28, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      // fingers
+      const spread = open ? 1 : 0.55;
+      for (let i = 0; i < 4; i++) {
+        const a = -0.55 + i * 0.32 * spread;
+        ctx.save();
+        ctx.translate(8 + i * 10, -8);
+        ctx.rotate(a);
+        ctx.fillStyle = '#c4a484';
+        ctx.fillRect(-7, -48, 14, 52);
+        ctx.beginPath();
+        ctx.arc(0, -48, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // thumb
+      ctx.save();
+      ctx.translate(-8, 8);
+      ctx.rotate(open ? -0.9 : -0.4);
+      ctx.fillRect(-6, -28, 12, 32);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawCard(x, y, rot, face) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = face ? '#f4f0e8' : '#2b4c8c';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      roundRect(-28, -40, 56, 80, 6);
+      ctx.fill();
+      ctx.stroke();
+      if (face) {
+        ctx.fillStyle = '#c0392b';
+        ctx.font = 'bold 22px serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('A♥', 0, 8);
+      } else {
+        ctx.fillStyle = '#7eb0ff';
+        ctx.fillRect(-16, -24, 32, 48);
+      }
+      ctx.restore();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawPawn(x, y, rot) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = '#d4af37';
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 18, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-8, -10, 16, 28);
+      ctx.beginPath();
+      ctx.arc(0, -18, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawDie(x, y, bounce) {
+      ctx.save();
+      ctx.translate(x, y - bounce);
+      ctx.fillStyle = '#eee';
+      ctx.fillRect(-16, -16, 32, 32);
+      ctx.fillStyle = '#222';
+      [[0,0],[-8,-8],[8,8]].forEach(([dx, dy]) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function frame(now) {
+      const w = canvas.width, h = canvas.height;
+      const t = (now - t0) / 1000;
+      ctx.clearRect(0, 0, w, h);
+      drawTable();
+
+      const leftX = w * 0.28, rightX = w * 0.72, handY = h * 0.42;
+      let leftOpen = 0.6, rightOpen = 0.6;
+
+      if (trick === 'fan') {
+        const p = ease((Math.sin(t * 1.4) + 1) / 2);
+        leftOpen = 0.4 + p * 0.6;
+        rightOpen = 0.5;
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const u = i / (n - 1);
+          const ang = (-0.7 + u * 1.4) * p;
+          drawCard(
+            w * 0.5 + Math.sin(ang) * 90,
+            h * 0.58 - Math.cos(ang) * 20,
+            ang,
+            i % 2 === 0
+          );
+        }
+      } else if (trick === 'spin') {
+        leftOpen = 0.35;
+        rightOpen = 0.35;
+        drawPawn(w * 0.5, h * 0.58, t * 6);
+        drawCard(w * 0.42, h * 0.66, 0.1, true);
+        drawCard(w * 0.58, h * 0.67, -0.15, false);
+      } else if (trick === 'tap') {
+        const tap = Math.max(0, Math.sin(t * 8));
+        leftOpen = 0.2;
+        rightOpen = 0.2;
+        const dy = tap > 0.85 ? 14 : 0;
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.62 + dy * 0.2, 40 + tap * 20, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawPawn(w * 0.46, h * 0.60, 0);
+        drawDie(w * 0.55, h * 0.60, tap * 8);
+        // knuckle shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.55 + dy, 28, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (trick === 'dice') {
+        leftOpen = 0.7;
+        rightOpen = 0.7;
+        for (let i = 0; i < 5; i++) {
+          const bx = w * 0.42 + i * 36 + Math.sin(t * 3 + i) * 6;
+          const by = h * 0.60 + Math.abs(Math.sin(t * 4 + i * 0.7)) * 18;
+          drawDie(bx, by, 0);
+        }
+        drawPawn(w * 0.62, h * 0.62, Math.sin(t) * 0.2);
+      }
+
+      drawHand(leftX, handY + (trick === 'tap' ? Math.max(0, Math.sin(t * 8)) * 18 : 0), false, leftOpen > 0.5);
+      drawHand(rightX, handY, true, rightOpen > 0.5);
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

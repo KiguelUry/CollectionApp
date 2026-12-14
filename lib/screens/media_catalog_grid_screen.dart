@@ -75,23 +75,28 @@ class _MediaCatalogGridScreenState extends State<MediaCatalogGridScreen> {
     try {
       if (_isDiscover) {
         var seedArtists = <String>[];
+        var ownedKeys = <String>{};
         try {
           final rows = await InventoryService().fetchRows(
             category: CollectionCategory.media.dbValue,
           );
+          final owned = <CollectionItem>[];
           for (final row in rows) {
             final item = CollectionItem.fromJson(row);
             if (item.isWishlist || item.isSold) continue;
+            owned.add(item);
             final a = cleanDiscogsArtistName(
               item.metadata?['artist']?.toString() ?? '',
             );
             if (a.isNotEmpty) seedArtists.add(a);
           }
           seedArtists = seedArtists.toSet().toList();
+          ownedKeys = MediaCatalogService.ownedDiscogsKeys(owned);
         } catch (_) {}
         final rails = await MediaCatalogService.discoverRails(
           format: _format,
           seedArtists: seedArtists,
+          ownedKeys: ownedKeys,
         );
         if (!mounted) return;
         setState(() {

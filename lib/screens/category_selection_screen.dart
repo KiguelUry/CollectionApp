@@ -10,6 +10,7 @@ import '../models/user_collection_type.dart';
 import '../models/user_profile.dart';
 import '../utils/collection_grid_layout.dart';
 import 'all_collection_screen.dart';
+import 'boardgame/boardgame_collection_screen.dart';
 import 'books_collection_screen.dart';
 import 'home_screen.dart';
 import 'media_collection_screen.dart';
@@ -334,11 +335,8 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       context,
       MaterialPageRoute(
         builder: (context) => switch (category) {
-          CollectionCategory.boardgame => const HomeScreen(
-              category: CollectionCategory.boardgame,
-              screenTitle: 'Mes jeux de société',
-              accentOverride: Colors.orange,
-            ),
+          CollectionCategory.boardgame =>
+            const BoardgameCollectionScreen(),
           CollectionCategory.book => const BooksCollectionScreen(),
           // Entrée directe collection/wishlist (comme JdS) — hubs via « Découvrir ».
           CollectionCategory.card => const HomeScreen(

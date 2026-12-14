@@ -81,6 +81,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
+      // 1) Inventory d’abord → orbit + favoris tout de suite.
       final rows = await InventoryService().fetchRows(
         category: CollectionCategory.media.dbValue,
       );
@@ -89,21 +90,33 @@ class _MediaHubBodyState extends State<MediaHubBody>
           .where((i) => !i.isWishlist && !i.isSold)
           .toList();
       owned.shuffle();
-      List<Map<String, String>> spotlight = [];
-      if (MediaCatalogService.discogsEnabled) {
-        spotlight = await MediaCatalogService.discover(limit: 12);
-      }
-      List<MediaJournalEntry> teaser = const [];
-      try {
-        teaser = await MediaJournalService.instance.loadTeaser(max: 3);
-      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _owned = owned;
-        _spotlight = spotlight;
-        _journalTeaser = teaser;
         _loading = false;
       });
+
+      // 2) Discogs + teaser journal en parallèle (ne bloque plus le 1er paint).
+      final futures = <Future<void>>[
+        () async {
+          if (!MediaCatalogService.discogsEnabled) return;
+          try {
+            final spotlight =
+                await MediaCatalogService.discover(limit: 12);
+            if (!mounted) return;
+            setState(() => _spotlight = spotlight);
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            final teaser =
+                await MediaJournalService.instance.loadHubTeaser(max: 3);
+            if (!mounted) return;
+            setState(() => _journalTeaser = teaser);
+          } catch (_) {}
+        }(),
+      ];
+      await Future.wait(futures);
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -601,8 +614,8 @@ class _JournalTeaserBlock extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Text(
-                  'Concerts, awards, Rolling Stone — le fil se construit '
-                  'à partir de ta collection.',
+                  'Fil perso : tes albums dans le Top 500 RS, awards et '
+                  'concerts liés à ta collection — pas le classement entier.',
                   style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurfaceVariant,
@@ -706,25 +719,20 @@ class _MiniAlbumGrid extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, c) {
-            final cross = c.maxWidth >= 700 ? 6 : (c.maxWidth >= 480 ? 4 : 3);
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: items.length.clamp(0, cross * 2),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cross,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.78,
-              ),
-              itemBuilder: (context, i) {
-                final item = items[i];
-                final artist = cleanDiscogsArtistName(
-                  item.metadata?['artist']?.toString() ?? '',
-                );
-                return Material(
+        SizedBox(
+          height: 148,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final item = items[i];
+              final artist = cleanDiscogsArtistName(
+                item.metadata?['artist']?.toString() ?? '',
+              );
+              return SizedBox(
+                width: 110,
+                child: Material(
                   color: Theme.of(context).colorScheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(12),
                   clipBehavior: Clip.antiAlias,
@@ -777,10 +785,10 @@ class _MiniAlbumGrid extends StatelessWidget {
                       ],
                     ),
                   ),
-                );
-              },
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

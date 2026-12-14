@@ -20,6 +20,8 @@ class RollingStoneCatalog {
               rank: (e['rank'] as num?)?.toInt() ?? 0,
               artist: _norm(e['artist']?.toString() ?? ''),
               album: _norm(e['album']?.toString() ?? ''),
+              displayArtist: (e['artist']?.toString() ?? '').trim(),
+              displayAlbum: (e['album']?.toString() ?? '').trim(),
             ),
       ]..removeWhere((e) => e.rank <= 0 || e.artist.isEmpty || e.album.isEmpty);
     } catch (e) {
@@ -67,6 +69,21 @@ class RollingStoneCatalog {
     return null;
   }
 
+  /// Classement entier (pour écran Top 500).
+  static Future<List<({int rank, String artist, String album})>> allEntries() async {
+    await ensureLoaded();
+    final entries = [...(_cache ?? const <_RsEntry>[])]
+      ..sort((a, b) => a.rank.compareTo(b.rank));
+    return [
+      for (final e in entries)
+        (
+          rank: e.rank,
+          artist: e.displayArtist.isNotEmpty ? e.displayArtist : e.artist,
+          album: e.displayAlbum.isNotEmpty ? e.displayAlbum : e.album,
+        ),
+    ];
+  }
+
   static Future<List<Map<String, String>>> annotateAlbums(
     List<Map<String, String>> albums, {
     String? artistFallback,
@@ -91,10 +108,14 @@ class _RsEntry {
   final int rank;
   final String artist;
   final String album;
+  final String displayArtist;
+  final String displayAlbum;
 
   const _RsEntry({
     required this.rank,
     required this.artist,
     required this.album,
+    this.displayArtist = '',
+    this.displayAlbum = '',
   });
 }

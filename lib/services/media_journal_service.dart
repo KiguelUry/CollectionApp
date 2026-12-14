@@ -144,9 +144,33 @@ class MediaJournalService {
     return entries;
   }
 
-  /// Aperçu hub : feed en cache ou build léger (pas un 2e full feed).
+  /// Aperçu hub : RS local uniquement (rapide). Awards/concerts = écran Journal.
+  Future<List<MediaJournalEntry>> loadHubTeaser({int max = 3}) async {
+    if (_cachedFeed != null && _cachedFeed!.isNotEmpty) {
+      return _pickTeaser(_cachedFeed!, max);
+    }
+    try {
+      final rows = await InventoryService()
+          .fetchRows(category: CollectionCategory.media.dbValue)
+          .timeout(const Duration(seconds: 6), onTimeout: () => const []);
+      final owned = rows
+          .map(CollectionItem.fromJson)
+          .where((i) => !i.isWishlist && !i.isSold)
+          .toList();
+      final rs = await _rsEntries(owned, max.clamp(1, 8));
+      return rs.take(max).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Aperçu complet (cache feed ou build).
   Future<List<MediaJournalEntry>> loadTeaser({int max = 3}) async {
     final feed = await loadFeed(maxPerSource: 6);
+    return _pickTeaser(feed, max);
+  }
+
+  List<MediaJournalEntry> _pickTeaser(List<MediaJournalEntry> feed, int max) {
     final picked = <MediaJournalEntry>[];
     MediaJournalEntry? firstOf(MediaJournalKind k) {
       for (final e in feed) {

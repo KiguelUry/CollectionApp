@@ -1,4 +1,5 @@
 import '../models/category_metadata.dart';
+import '../models/collection_item.dart';
 import '../utils/media_catalog_clean.dart';
 import 'discogs_service.dart';
 import 'musicbrainz_service.dart';
@@ -432,6 +433,7 @@ class MediaCatalogService {
     MediaFormat format = MediaFormat.vinyl,
     int perRail = 12,
     List<String> seedArtists = const [],
+    Set<String> ownedKeys = const {},
   }) async {
     if (!discogsEnabled) {
       return {
@@ -499,7 +501,14 @@ class MediaCatalogService {
       ),
     ];
     if (artists.isNotEmpty) {
-      futures.add(_discoverForArtists(artists.take(3).toList(), format, perRail));
+      futures.add(
+        _discoverForArtists(
+          artists.take(8).toList(),
+          format,
+          perRail,
+          ownedKeys: ownedKeys,
+        ),
+      );
     }
 
     final results = await Future.wait(futures);
@@ -517,30 +526,80 @@ class MediaCatalogService {
   }
 
   /// Albums liés aux artistes déjà possédés (recherche Discogs).
+  /// Round-robin, max 2 / artiste, exclut titres déjà en collection.
   static Future<List<Map<String, String>>> _discoverForArtists(
     List<String> artists,
     MediaFormat format,
-    int limit,
-  ) async {
-    final out = <Map<String, String>>[];
-    final seen = <String>{};
-    for (final artist in artists) {
-      if (out.length >= limit) break;
+    int limit, {
+    Set<String> ownedKeys = const {},
+  }) async {
+    final pool = artists.take(8).toList();
+    if (pool.isEmpty) return const [];
+
+    final perArtist = <String, List<Map<String, String>>>{};
+    for (final artist in pool) {
       final hits = await DiscogsService.searchReleases(
         artist,
         format: format,
         limit: 8,
       );
+      final kept = <Map<String, String>>[];
+      final seenArtist = <String>{};
       for (final h in hits) {
+        final id = (h['discogs_release_id'] ?? '').trim();
+        final title = (h['title'] ?? '').trim().toLowerCase();
+        final art = cleanDiscogsArtistName(h['artist'] ?? artist).toLowerCase();
+        final key = id.isNotEmpty ? 'id:$id' : 't:$art|$title';
+        if (id.isEmpty && title.isEmpty) continue;
+        if (ownedKeys.contains(key) ||
+            ownedKeys.contains('t:$art|$title') ||
+            (id.isNotEmpty && ownedKeys.contains('id:$id'))) {
+          continue;
+        }
+        if (!seenArtist.add(key)) continue;
+        kept.add(h);
+        if (kept.length >= 2) break; // max 2 / artiste
+      }
+      if (kept.isNotEmpty) perArtist[artist] = kept;
+    }
+
+    // Round-robin pour éviter qu’un seul artiste mange tout le rail.
+    final out = <Map<String, String>>[];
+    final seen = <String>{};
+    var round = 0;
+    while (out.length < limit) {
+      var added = false;
+      for (final artist in pool) {
+        final list = perArtist[artist];
+        if (list == null || round >= list.length) continue;
+        final h = list[round];
         final id = h['discogs_release_id'] ?? h['title'] ?? '';
         if (id.isEmpty || !seen.add(id)) continue;
-        // Évite de reproposer exactement le même titre artiste déjà en tête.
         out.add(h);
+        added = true;
         if (out.length >= limit) break;
       }
+      if (!added) break;
+      round++;
     }
     out.shuffle();
     return out;
+  }
+
+  static Set<String> ownedDiscogsKeys(Iterable<CollectionItem> owned) {
+    final keys = <String>{};
+    for (final i in owned) {
+      final id = i.metadata?['discogs_release_id']?.toString().trim() ?? '';
+      if (id.isNotEmpty) keys.add('id:$id');
+      final art = cleanDiscogsArtistName(
+        i.metadata?['artist']?.toString() ?? '',
+      ).toLowerCase();
+      final title = i.title.trim().toLowerCase();
+      if (art.isNotEmpty && title.isNotEmpty) {
+        keys.add('t:$art|$title');
+      }
+    }
+    return keys;
   }
 }
 
