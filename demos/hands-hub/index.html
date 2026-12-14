@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Paloma — démo hub mains 3D</title>
+  <title>Paloma — hub mains (clips aléatoires)</title>
   <style>
     :root {
-      --bg: #0e1014;
+      --bg: #12141a;
       --ink: #eceae4;
       --muted: #9aa0ab;
       --accent: #e07040;
@@ -16,14 +16,14 @@
       margin: 0;
       min-height: 100vh;
       font-family: "Segoe UI", system-ui, sans-serif;
-      background: radial-gradient(ellipse at 50% 10%, #1a2030 0%, var(--bg) 55%);
+      background: radial-gradient(ellipse at 50% 0%, #1c2230 0%, var(--bg) 55%);
       color: var(--ink);
       display: flex;
       flex-direction: column;
       align-items: center;
       padding: 20px 14px 40px;
     }
-    h1 { margin: 0 0 6px; font-size: 1.3rem; font-weight: 800; }
+    h1 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 800; }
     .lead {
       margin: 0 0 14px;
       color: var(--muted);
@@ -34,26 +34,31 @@
     }
     #stage {
       width: min(960px, 100%);
-      aspect-ratio: 16 / 10;
+      aspect-ratio: 16 / 9;
       border-radius: 16px;
       overflow: hidden;
       border: 1px solid #2a3140;
       box-shadow: 0 24px 60px rgba(0,0,0,.5);
-      background: #000;
+      background: #0a0b0e;
       position: relative;
     }
-    #stage canvas { display: block; width: 100%; height: 100%; }
-    #status {
+    #stage video, #stage img.poster {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #label {
       position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
+      left: 12px;
+      bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
       background: rgba(0,0,0,.55);
+      font-size: 0.8rem;
       font-weight: 700;
       pointer-events: none;
-      transition: opacity .4s;
     }
-    #status.hidden { opacity: 0; }
     .controls {
       margin-top: 14px;
       display: flex;
@@ -82,379 +87,92 @@
       line-height: 1.4;
     }
   </style>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-    }
-  }
-  </script>
 </head>
 <body>
-  <h1>Démo hub — mains 3D (hors app)</h1>
+  <h1>Hub mains — clips aléatoires</h1>
   <p class="lead">
-    Vraies meshes skinnées (Godot XR Tools, CC0). Les doigts et poignets bougent
-    selon le trick — pas des saucisses 2D. Toujours une démo web, pas du cinéma.
+    Illustration IA + micro-anims en vidéo. Lecture auto, clip suivant au hasard
+    à la fin (ou bouton). Même pool que l’app Flutter.
   </p>
   <div id="stage">
-    <div id="status">Chargement des mains 3D…</div>
+    <img class="poster" id="poster" src="clips/hero.jpg" alt="" />
+    <video id="v" playsinline muted></video>
+    <div id="label">…</div>
   </div>
-  <div class="controls">
-    <button type="button" data-trick="fan" class="active">Éventail cartes</button>
-    <button type="button" data-trick="spin">Spin pion</button>
-    <button type="button" data-trick="tap">Tap table</button>
-    <button type="button" data-trick="dice">Jetons / dé</button>
-  </div>
+  <div class="controls" id="btns"></div>
   <p class="note">
-    Modèles : Hand Models for Godot XR Tools (CC0). Three.js via CDN.
-    Fichier local : <code>demos/hands-hub/index.html</code> (serveur local recommandé
-    si le navigateur bloque les modules file://).
+    Fichiers dans <code>clips/</code>. Serveur local : <code>npx serve demos/hands-hub</code>.
   </p>
+  <script>
+    const CLIPS = [
+      { id: 'fan_cards', file: 'clips/fan_cards.mp4', label: 'Éventail cartes' },
+      { id: 'chip_finger_spin', file: 'clips/chip_finger_spin.mp4', label: 'Jeton entre doigts' },
+      { id: 'card_vanish', file: 'clips/card_vanish.mp4', label: 'Cartes disparaît' },
+      { id: 'pawn_twirl', file: 'clips/pawn_twirl.mp4', label: 'Spin pion' },
+      { id: 'tap_dice', file: 'clips/tap_dice.mp4', label: 'Tap / dé' },
+    ];
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    const video = document.getElementById('v');
+    const poster = document.getElementById('poster');
+    const label = document.getElementById('label');
+    const btns = document.getElementById('btns');
+    let current = -1;
+    let auto = true;
 
-    const stage = document.getElementById('stage');
-    const statusEl = document.getElementById('status');
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    stage.appendChild(renderer.domElement);
+    CLIPS.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = c.label;
+      b.dataset.i = String(i);
+      b.addEventListener('click', () => playAt(i, false));
+      btns.appendChild(b);
+    });
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.textContent = 'Aléatoire ON';
+    autoBtn.className = 'active';
+    autoBtn.addEventListener('click', () => {
+      auto = !auto;
+      autoBtn.textContent = auto ? 'Aléatoire ON' : 'Aléatoire OFF';
+      autoBtn.classList.toggle('active', auto);
+    });
+    btns.appendChild(autoBtn);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x12151c);
-    scene.fog = new THREE.Fog(0x12151c, 4.5, 9);
-
-    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.05, 40);
-    // Vue « joueur » : on voit bien paumes + doigts au-dessus du feutre.
-    camera.position.set(0, 1.55, 1.55);
-    camera.lookAt(0, 0.2, 0.15);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
-    scene.add(new THREE.AmbientLight(0xb0c0d8, 0.55));
-    const key = new THREE.DirectionalLight(0xfff2e0, 1.35);
-    key.position.set(1.4, 3.2, 2.2);
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0x88a0ff, 0.45);
-    fill.position.set(-2, 1.5, -1);
-    scene.add(fill);
-
-    // Table
-    const table = new THREE.Group();
-    const wood = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.35, 1.4, 0.08, 64),
-      new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7, metalness: 0.05 })
-    );
-    wood.position.y = 0.04;
-    table.add(wood);
-    const felt = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.18, 1.18, 0.02, 64),
-      new THREE.MeshStandardMaterial({ color: 0x1a4a3a, roughness: 0.92 })
-    );
-    felt.position.y = 0.09;
-    table.add(felt);
-    scene.add(table);
-
-    function makeCard(faceUp = false) {
-      const g = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({
-        color: faceUp ? 0xf4f0e8 : 0x1e3a7a,
-        roughness: 0.55,
+    function markActive(i) {
+      [...btns.querySelectorAll('button[data-i]')].forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.i) === i);
       });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.002, 0.18), mat);
-      g.add(mesh);
-      if (faceUp) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 128; canvas.height = 192;
-        const c = canvas.getContext('2d');
-        c.fillStyle = '#f4f0e8'; c.fillRect(0, 0, 128, 192);
-        c.fillStyle = '#c0392b'; c.font = 'bold 48px serif';
-        c.textAlign = 'center'; c.fillText('A♥', 64, 110);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const face = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.11, 0.165),
-          new THREE.MeshBasicMaterial({ map: tex })
-        );
-        face.rotation.x = -Math.PI / 2;
-        face.position.y = 0.002;
-        g.add(face);
+    }
+
+    function playAt(i, fromAuto) {
+      current = i;
+      const c = CLIPS[i];
+      label.textContent = c.label;
+      markActive(i);
+      poster.style.display = 'none';
+      video.style.display = 'block';
+      video.src = c.file;
+      video.play().catch(() => {});
+    }
+
+    function nextRandom() {
+      if (CLIPS.length < 2) {
+        playAt(0, true);
+        return;
       }
-      return g;
+      let n = current;
+      while (n === current) n = Math.floor(Math.random() * CLIPS.length);
+      playAt(n, true);
     }
 
-    function makePawn() {
-      const g = new THREE.Group();
-      const gold = new THREE.MeshStandardMaterial({
-        color: 0xd4af37, metalness: 0.65, roughness: 0.35,
-      });
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.02, 24), gold);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.08, 16), gold);
-      stem.position.y = 0.05;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.028, 20, 16), gold);
-      head.position.y = 0.11;
-      g.add(base, stem, head);
-      return g;
-    }
-
-    function makeDie() {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.06, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.45 })
-      );
-      return mesh;
-    }
-
-    const props = {
-      cards: [],
-      pawn: makePawn(),
-      dice: [makeDie(), makeDie(), makeDie(), makeDie()],
-    };
-    for (let i = 0; i < 7; i++) {
-      const card = makeCard(i % 2 === 0);
-      props.cards.push(card);
-      scene.add(card);
-    }
-    scene.add(props.pawn);
-    props.dice.forEach((d) => scene.add(d));
-
-    /** @type {Record<string, THREE.Object3D>} */
-    let leftBones = {};
-    /** @type {Record<string, THREE.Object3D>} */
-    let rightBones = {};
-    let leftRoot = null;
-    let rightRoot = null;
-    let leftRest = {};
-    let rightRest = {};
-
-    function collectBones(root, map, rest) {
-      root.traverse((o) => {
-        if (o.isBone || (o.name && /Thumb|Index|Middle|Ring|Little|Wrist|Palm/.test(o.name))) {
-          map[o.name] = o;
-          rest[o.name] = {
-            rx: o.rotation.x,
-            ry: o.rotation.y,
-            rz: o.rotation.z,
-          };
-        }
-      });
-    }
-
-    function curlFinger(bones, rest, prefix, side, amount) {
-      // OpenXR / Godot XR : flexion principale sur X (négatif = fermer).
-      const suf = side === 'L' ? '_L' : '_R';
-      const joints = [
-        `${prefix}_Proximal${suf}`,
-        `${prefix}_Intermediate${suf}`,
-        `${prefix}_Distal${suf}`,
-      ];
-      joints.forEach((name, i) => {
-        const b = bones[name];
-        const r = rest[name];
-        if (!b || !r) return;
-        const bend = amount * (0.85 + i * 0.45);
-        b.rotation.x = r.rx - bend;
-      });
-    }
-
-    function setGrip(side, amount, thumb = amount) {
-      const bones = side === 'L' ? leftBones : rightBones;
-      const rest = side === 'L' ? leftRest : rightRest;
-      ['Index', 'Middle', 'Ring', 'Little'].forEach((f) =>
-        curlFinger(bones, rest, f, side, amount)
-      );
-      const suf = side === 'L' ? '_L' : '_R';
-      const prox = `Thumb_Proximal${suf}`;
-      const meta = `Thumb_Metacarpal${suf}`;
-      const dist = `Thumb_Distal${suf}`;
-      if (bones[meta] && rest[meta]) {
-        bones[meta].rotation.y = rest[meta].ry + thumb * (side === 'L' ? 0.55 : -0.55);
-        bones[meta].rotation.x = rest[meta].rx - thumb * 0.25;
-      }
-      if (bones[prox] && rest[prox]) {
-        bones[prox].rotation.x = rest[prox].rx - thumb * 0.55;
-      }
-      if (bones[dist] && rest[dist]) {
-        bones[dist].rotation.x = rest[dist].rx - thumb * 0.4;
-      }
-    }
-
-    function hideProps() {
-      props.cards.forEach((c) => { c.visible = false; });
-      props.pawn.visible = false;
-      props.dice.forEach((d) => { d.visible = false; });
-    }
-
-    let trick = 'fan';
-    let t0 = performance.now();
-
-    document.querySelectorAll('[data-trick]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-trick]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        trick = btn.dataset.trick;
-        t0 = performance.now();
-      });
+    video.addEventListener('ended', () => {
+      if (auto) nextRandom();
+      else video.play().catch(() => {});
     });
 
-    function resize() {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    }
-    window.addEventListener('resize', resize);
-    resize();
-
-    const loader = new GLTFLoader();
-    async function loadHand(url) {
-      const gltf = await loader.loadAsync(url);
-      const root = gltf.scene;
-      root.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.frustumCulled = false;
-          // Garde le matériau d’origine (skinned) ; teinte peau douce.
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          mats.forEach((m) => {
-            if (!m) return;
-            m.color = new THREE.Color(0xc9a07a);
-            m.roughness = 0.55;
-            m.metalness = 0.02;
-            m.needsUpdate = true;
-          });
-        }
-      });
-      root.scale.setScalar(2.8);
-      return { root, gltf };
-    }
-
-    try {
-      // GLB nettoyés (même source CC0) — un peu plus propres à charger.
-      const left = await loadHand('./models/left.glb');
-      const right = await loadHand('./models/right.glb');
-      leftRoot = left.root;
-      rightRoot = right.root;
-      scene.add(leftRoot, rightRoot);
-      collectBones(leftRoot, leftBones, leftRest);
-      collectBones(rightRoot, rightBones, rightRest);
-
-      leftRoot.position.set(-0.32, 0.28, 0.55);
-      rightRoot.position.set(0.32, 0.28, 0.55);
-      // Paumes vers le bas / centre.
-      leftRoot.rotation.set(1.15, Math.PI, 0.4);
-      rightRoot.rotation.set(1.15, Math.PI, -0.4);
-
-      // Debug bornes
-      const box = new THREE.Box3().setFromObject(leftRoot);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      window.__handDebug = {
-        bonesL: Object.keys(leftBones).length,
-        size: size.toArray().map((n) => +n.toFixed(3)),
-        tip: leftBones.Index_Tip_L?.getWorldPosition(new THREE.Vector3()).toArray(),
-      };
-
-      statusEl.classList.add('hidden');
-    } catch (e) {
-      console.error(e);
-      statusEl.textContent =
-        'Échec chargement GLTF. Lance un petit serveur local dans demos/hands-hub ' +
-        '(ex. npx serve .) — file:// bloque souvent les modules.';
-    }
-
-    function animateHands(t) {
-      if (!leftRoot || !rightRoot) return;
-      hideProps();
-
-      if (trick === 'fan') {
-        const p = (Math.sin(t * 1.35) + 1) / 2;
-        setGrip('L', 0.2 + p * 0.35, 0.55);
-        setGrip('R', 0.15, 0.25);
-        leftRoot.position.set(-0.2, 0.18 + p * 0.03, 0.55);
-        leftRoot.rotation.set(-1.45, 0.45, 0.55);
-        rightRoot.position.set(0.42, 0.2, 0.85);
-        rightRoot.rotation.set(-1.25, -0.25, -0.25);
-        props.cards.forEach((c, i) => {
-          c.visible = true;
-          const u = i / (props.cards.length - 1);
-          const ang = (-0.85 + u * 1.7) * (0.25 + p * 0.95);
-          c.position.set(
-            -0.05 + Math.sin(ang) * 0.28,
-            0.115 + i * 0.0015,
-            0.35 + Math.cos(ang) * 0.12
-          );
-          c.rotation.set(0, ang, 0);
-        });
-        leftRoot.position.x = -0.18 + Math.sin(t * 1.35) * 0.04;
-      } else if (trick === 'spin') {
-        const spin = t * 7;
-        setGrip('R', 0.72, 0.85);
-        setGrip('L', 0.2, 0.25);
-        leftRoot.position.set(-0.48, 0.22, 0.9);
-        leftRoot.rotation.set(-1.3, 0.2, 0.3);
-        rightRoot.position.set(0.08, 0.2 + Math.abs(Math.sin(spin)) * 0.015, 0.42);
-        rightRoot.rotation.set(-1.55, 0.05, -0.55);
-        props.pawn.visible = true;
-        props.pawn.position.set(0.02, 0.2, 0.28);
-        props.pawn.rotation.y = spin;
-        if (rightBones.Wrist_R && rightRest.Wrist_R) {
-          rightBones.Wrist_R.rotation.y =
-            rightRest.Wrist_R.ry + Math.sin(spin) * 0.25;
-        }
-      } else if (trick === 'tap') {
-        const pulse = Math.max(0, Math.sin(t * 6.5));
-        const down = pulse > 0.55 ? (pulse - 0.55) * 0.35 : 0;
-        setGrip('R', 0.92, 0.4);
-        setGrip('L', 0.25, 0.2);
-        rightRoot.position.set(0.05, 0.32 - down, 0.55);
-        rightRoot.rotation.set(-1.6 + down * 1.8, 0, 0);
-        leftRoot.position.set(-0.5, 0.22, 0.9);
-        leftRoot.rotation.set(-1.3, 0.25, 0.3);
-        props.pawn.visible = true;
-        props.pawn.position.set(-0.18, 0.11, 0.25);
-        props.dice[0].visible = true;
-        props.dice[0].position.set(0.22, 0.12 + pulse * 0.05, 0.3);
-        props.dice[0].rotation.set(t * 2, t * 1.5, 0);
-      } else if (trick === 'dice') {
-        const toss = (Math.sin(t * 2.2) + 1) / 2;
-        setGrip('L', 0.15 + (1 - toss) * 0.55, 0.5);
-        setGrip('R', 0.15 + (1 - toss) * 0.55, 0.5);
-        leftRoot.position.set(-0.35, 0.28 + toss * 0.08, 0.7);
-        rightRoot.position.set(0.35, 0.28 + toss * 0.08, 0.7);
-        leftRoot.rotation.set(-1.1 - toss * 0.3, 0.35, 0.2);
-        rightRoot.rotation.set(-1.1 - toss * 0.3, -0.35, -0.2);
-        props.dice.forEach((d, i) => {
-          d.visible = true;
-          const phase = t * 3.2 + i * 0.85;
-          const flight = (Math.sin(phase) + 1) / 2;
-          d.position.set(
-            -0.22 + i * 0.15 + Math.sin(phase) * 0.04,
-            0.12 + flight * 0.4,
-            0.2 + Math.cos(phase * 0.7) * 0.1
-          );
-          d.rotation.set(phase * 2.2, phase * 1.6, phase);
-        });
-        props.pawn.visible = true;
-        props.pawn.position.set(0.4, 0.11, 0.35);
-      }
-    }
-
-    function frame(now) {
-      const t = (now - t0) / 1000;
-      animateHands(t);
-      renderer.render(scene, camera);
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    // Kick off
+    video.style.display = 'none';
+    playAt(Math.floor(Math.random() * CLIPS.length), true);
   </script>
 </body>
 </html>

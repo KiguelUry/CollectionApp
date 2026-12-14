@@ -1,12 +1,12 @@
-# Démo hub mains 3D (hors app)
+# Hub mains — clips IA aléatoires
 
-Ouvre via un serveur local (les modules ES + GLTF ne marchent pas bien en `file://`) :
+Still + 5 micro-anims (éventail, jeton, disparition, pion, dé).
 
 ```bash
 cd demos/hands-hub
-npx --yes serve .
+npx --yes serve . -p 5179
 ```
 
-Puis ouvre l’URL affichée (souvent http://localhost:3000).
+Ouvre http://localhost:5179 — lecture auto, clip suivant au hasard.
 
-Mains skinnées CC0 (Godot XR Tools). Tricks : éventail, spin pion, tap, dés.
+Assets app Flutter : `assets/hub_hands/` (mêmes fichiers).
