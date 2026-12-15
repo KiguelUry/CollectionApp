@@ -56,17 +56,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('Ranger layouts restent dans le tapis (2 à 12 boîtes)', () {
-    const xMin = 0.07, xMax = 0.93, yMin = 0.08, yMax = 0.66;
-    for (var layout = 0; layout < 3; layout++) {
-      for (var n = 2; n <= 12; n++) {
-        final poses = computeFreeTableTidyPoses(layout: layout, count: n);
-        expect(poses.length, n, reason: 'layout $layout n=$n');
-        for (final p in poses) {
-          expect(p.nx, inInclusiveRange(xMin, xMax), reason: 'nx l=$layout n=$n');
-          expect(p.ny, inInclusiveRange(yMin, yMax), reason: 'ny l=$layout n=$n');
-        }
-      }
-    }
+  test('TableLayoutMode ne contient que Rangé et Éventail', () {
+    expect(TableLayoutMode.values, containsAll([
+      TableLayoutMode.neat,
+      TableLayoutMode.fan,
+    ]));
+    expect(TableLayoutMode.values.length, 2);
   });
 }

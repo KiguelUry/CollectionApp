@@ -46,8 +46,8 @@ class KallaxLayoutConfig {
       );
 
   void clamp() {
-    // Jusqu'à 30 rangées pour scroller toute la collection (1 boîte / case).
-    rows = rows.clamp(2, 30);
+    // Disposition fixe (pas de scroll) : 2–5 rangées → ~14–35 cases max.
+    rows = rows.clamp(2, 5);
     centerCols = centerCols.clamp(3, 7);
     leftWingCols = leftWingCols.clamp(0, 2);
     rightWingCols = rightWingCols.clamp(0, 2);

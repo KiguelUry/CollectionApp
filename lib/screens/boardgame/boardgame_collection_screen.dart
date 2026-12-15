@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../models/collection_category.dart';
 import '../../models/collection_item.dart';
+import '../../services/global_play_history_service.dart';
 import '../../services/inventory_service.dart';
 import '../../widgets/boardgame_room_hero.dart';
 import '../../widgets/category_hub_header.dart';
@@ -27,6 +29,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
 
   List<CollectionItem> _owned = [];
   List<CollectionItem> _wishlist = [];
+  List<GlobalPlayHistoryEntry> _recentPlays = [];
   bool _loading = true;
 
   @override
@@ -44,10 +47,16 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
       final all = rows.map(CollectionItem.fromJson).toList();
       final owned = all.where((i) => !i.isWishlist && !i.isSold).toList();
       final wish = all.where((i) => i.isWishlist && !i.isSold).toList();
+      List<GlobalPlayHistoryEntry> recent = [];
+      try {
+        final entries = await GlobalPlayHistoryService().loadAllEntries();
+        recent = entries.take(3).toList();
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _owned = owned;
         _wishlist = wish;
+        _recentPlays = recent;
         _loading = false;
       });
     } catch (_) {
@@ -181,11 +190,288 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
                             ),
                           ),
                         ),
+                        _buildBentoSection(context),
                       ],
                     ),
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  List<CollectionItem> get _unplayedSoon =>
+      _owned.where((i) => (i.gamesPlayed ?? 0) == 0).take(3).toList();
+
+  List<CollectionItem> get _favoritesPreview =>
+      _owned.where((i) => i.isFavorite).take(3).toList();
+
+  List<CollectionItem> get _loansPreview =>
+      _owned.where((i) => i.isOnLoan).take(3).toList();
+
+  String? _playersSubtitle(CollectionItem item) {
+    final min = item.minPlayers;
+    final max = item.maxPlayers;
+    if (min == null && max == null) return null;
+    if (min != null && max != null && min != max) return '$min–$max joueurs';
+    return '${min ?? max} joueurs';
+  }
+
+  Widget _buildBentoSection(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final maxW = isDesktop ? 980.0 : double.infinity;
+
+    final thirdTitle = _loanCount > 0 ? 'Prêts' : 'Coups de cœur';
+    final thirdItems =
+        _loanCount > 0 ? _loansPreview : _favoritesPreview;
+    final thirdEmpty = _loanCount > 0
+        ? 'Aucun prêt en cours'
+        : 'Aucun favori pour l’instant';
+
+    final cards = [
+      _BentoCard(
+        title: 'Dernières parties',
+        emptyLabel: 'Pas encore de parties',
+        onSeeAll: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const GlobalPlayHistoryScreen()),
+        ),
+        children: [
+          for (final e in _recentPlays)
+            _BentoRow(
+              title: e.title,
+              subtitle: DateFormat('dd/MM/yyyy').format(e.session.date),
+              onTap: e.itemId == null
+                  ? null
+                  : () {
+                      CollectionItem? full;
+                      for (final o in _owned) {
+                        if (o.id == e.itemId) {
+                          full = o;
+                          break;
+                        }
+                      }
+                      if (full == null) return;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ItemDetailScreen(item: full!),
+                        ),
+                      );
+                    },
+            ),
+        ],
+      ),
+      _BentoCard(
+        title: 'À sortir bientôt',
+        emptyLabel: 'Tous vos jeux ont été sortis',
+        onSeeAll: () => _openHome(screenTitle: 'Tous les jeux'),
+        children: [
+          for (final item in _unplayedSoon)
+            _BentoRow(
+              title: item.title,
+              subtitle: _playersSubtitle(item) ?? 'Jamais joué',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
+              ),
+            ),
+        ],
+      ),
+      _BentoCard(
+        title: thirdTitle,
+        emptyLabel: thirdEmpty,
+        onSeeAll: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => _loanCount > 0
+                ? const LoansScreen()
+                : HomeScreen(
+                    category: CollectionCategory.boardgame,
+                    screenTitle: 'Favoris',
+                  ),
+          ),
+        ),
+        children: [
+          for (final item in thirdItems)
+            _BentoRow(
+              title: item.title,
+              subtitle: _loanCount > 0
+                  ? (item.loanedToName ?? 'En prêt')
+                  : (_playersSubtitle(item) ?? 'Favori'),
+              onTap: () {
+                if (_loanCount > 0) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LoansScreen()),
+                  );
+                  return;
+                }
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ItemDetailScreen(item: item),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    ];
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxW),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            isDesktop ? 24 : 16,
+            8,
+            isDesktop ? 24 : 16,
+            28,
+          ),
+          child: isDesktop
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < cards.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 14),
+                      Expanded(child: cards[i]),
+                    ],
+                  ],
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < cards.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      cards[i],
+                    ],
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BentoCard extends StatelessWidget {
+  const _BentoCard({
+    required this.title,
+    required this.emptyLabel,
+    required this.onSeeAll,
+    required this.children,
+  });
+
+  final String title;
+  final String emptyLabel;
+  final VoidCallback onSeeAll;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xFFF4F4F5),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onSeeAll,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFF59E0B),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Tout voir',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (children.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  emptyLabel,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 12.5,
+                  ),
+                ),
+              )
+            else
+              ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BentoRow extends StatelessWidget {
+  const _BentoRow({
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFFF4F4F5),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

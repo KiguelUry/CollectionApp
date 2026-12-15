@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../services/image_edge_color_cache.dart';
 import 'bgg_network_image.dart';
 import 'boardgame_room_box_format.dart';
 
-/// Boîte 3D en volume (face + côté + bas) pour la table.
-/// Jaquette en `BoxFit.contain` sur fond RGB de bord (zéro crop, zéro barre blanche).
+/// Jaquette premium plate sur la table (plus de faux côtés 3D colorés).
 class BoardgameRoomTableBox3D extends StatelessWidget {
   const BoardgameRoomTableBox3D({
     super.key,
@@ -38,124 +36,140 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Ratio proche du carré (vraie boîte de jeu), pas carte haute.
-    final faceH = width * 1.06;
-    final side = (width * format.sideDepthRatio).clamp(8.0, 40.0);
-    final bottom = (side * 0.55).clamp(5.0, 20.0);
+    final faceH = width * 1.05;
     final elev = stackElevation.clamp(0, 8);
     final lit = isHovered || isSelected || showTitle;
     final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
-
-    Widget faceArt = hasImage
-        ? EdgeTintedCoverPad(
-            imageUrl: imageUrl!,
-            borderRadius: 6,
-            child: BggNetworkImage(
-              url: imageUrl!,
-              fit: BoxFit.contain,
-              boxedCover: false,
-            ),
-          )
-        : ColoredBox(color: color);
+    final lift = lit ? 8.0 : 0.0;
 
     return SizedBox(
-      width: width + side,
-      height: faceH + bottom + (lit ? 22 : 0),
+      width: width,
+      height: faceH + (lit ? 26 : 10),
       child: Stack(
         clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
         children: [
-          if (goldHalo)
-            Positioned(
-              left: -6,
-              top: -6,
-              right: side * 0.1,
-              bottom: bottom * 0.2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-                      blurRadius: 18,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          // Soft contact shadow on the mat
           Positioned(
-            left: 4,
-            right: side * 0.2,
-            bottom: lit ? 22 : 0,
-            height: 10 + elev * 3.0,
+            left: 6,
+            right: 6,
+            top: faceH - 4 + lift,
+            height: 14 + elev * 2.0,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.48 + elev * 0.06),
-                    blurRadius: 14 + elev * 3.5,
-                    offset: Offset(2, 7.0 + elev * 2.8),
+                    color: Colors.black.withValues(alpha: 0.42 + elev * 0.05),
+                    blurRadius: 16 + elev * 2,
+                    spreadRadius: 0.5,
+                    offset: Offset(0, 6 + elev.toDouble()),
                   ),
                 ],
               ),
             ),
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            width: width,
-            height: faceH,
-            child: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0012)
-                ..rotateY(isHovered ? -0.04 : 0.0),
+          if (goldHalo)
+            Positioned(
+              left: -5,
+              top: lift - 5,
+              right: -5,
+              height: faceH + 10,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                    color: goldHalo
-                        ? const Color(0xFFF59E0B)
-                        : Colors.white.withValues(alpha: lit ? 0.35 : 0.14),
-                    width: goldHalo ? 1.6 : 1,
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                      blurRadius: 16,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            left: 0,
+            top: lift,
+            width: width,
+            height: faceH,
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 180),
+              scale: lit ? 1.04 : 1.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: lit ? 0.5 : 0.32),
+                      blurRadius: lit ? 18 : 10,
+                      offset: Offset(0, lit ? 10 : 5),
+                    ),
+                  ],
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(12),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      faceArt,
+                      ColoredBox(color: color),
+                      if (hasImage)
+                        BggNetworkImage(
+                          url: imageUrl!,
+                          fit: BoxFit.cover,
+                          boxedCover: false,
+                        )
+                      else
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      // Fine luminous inner rim
+                      IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: goldHalo
+                                  ? const Color(0xFFF59E0B)
+                                  : Colors.white.withValues(alpha: 0.14),
+                              width: goldHalo ? 1.6 : 1.1,
+                            ),
+                          ),
+                        ),
+                      ),
                       if (isHovered)
                         IgnorePointer(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment(
-                                  -1 + glintOffset.dx * 0.5,
+                                  -0.8 + glintOffset.dx * 0.4,
                                   -1,
                                 ),
-                                end: Alignment(1 + glintOffset.dx * 0.5, 1),
+                                end: Alignment(0.8 + glintOffset.dx * 0.4, 1),
                                 colors: [
                                   Colors.transparent,
-                                  Colors.white.withValues(alpha: 0.16),
+                                  Colors.white.withValues(alpha: 0.14),
                                   Colors.transparent,
                                 ],
-                                stops: const [0.3, 0.5, 0.7],
+                                stops: const [0.28, 0.5, 0.72],
                               ),
                             ),
-                          ),
-                        ),
-                      if (format == BoxFormat.pouch)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 8,
-                          child: ColoredBox(
-                            color: Color.lerp(color, Colors.black, 0.35)!
-                                .withValues(alpha: 0.7),
                           ),
                         ),
                       ?childOverlay,
@@ -165,77 +179,31 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
               ),
             ),
           ),
-          // Côté latéral
-          Positioned(
-            left: width - 1,
-            top: side * 0.28,
-            width: side,
-            height: faceH - side * 0.15,
-            child: Transform(
-              alignment: Alignment.centerLeft,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.001)
-                ..rotateY(-1.05),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(3),
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.lerp(color, Colors.white, 0.12)!,
-                      color,
-                      Color.lerp(color, Colors.black, 0.35)!,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Dessous
-          Positioned(
-            left: side * 0.15,
-            top: faceH - 2,
-            width: width - side * 0.1,
-            height: bottom,
-            child: Transform(
-              alignment: Alignment.topCenter,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.001)
-                ..rotateX(1.05),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(3),
-                  ),
-                  color: Color.lerp(color, Colors.black, 0.45),
-                ),
-              ),
-            ),
-          ),
-          if (lit || showTitle)
+          if (lit)
             Positioned(
-              left: 0,
-              right: side,
+              left: 4,
+              right: 4,
               bottom: 0,
               child: Center(
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
+                    color: const Color(0xFF18181E).withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
                   ),
                   child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Color(0xFFF4F4F5),
+                      color: Colors.white,
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
