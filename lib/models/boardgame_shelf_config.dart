@@ -69,7 +69,6 @@ class BoardgameShelfConfig {
 
   static const Map<String, dynamic> defaultDecor = {
     'warmMug': true,
-    'amberCandle': true,
     'diceTray': true,
     'showLampshade': true,
   };

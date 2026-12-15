@@ -194,6 +194,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   TableSurfaceTheme _tableSurface = TableSurfaceTheme.greenFelt;
   RoomDecorSettings _decor = RoomDecorSettings();
   double _mugPuff = 0;
+  bool _mugEmpty = false;
+  late final AnimationController _mugSteamCtrl;
+  late final AnimationController _mugLiftCtrl;
   String? _diceWinnerHaloId;
   static const _maxTableBoxes = 12;
   final BoardgameRoomSound _sound = BoardgameRoomSound.instance;
@@ -312,6 +315,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _suctionCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 620),
+    );
+    _mugSteamCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
+    _mugLiftCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
     );
 
     _physicsTicker = createTicker(_onPhysicsTick);
@@ -465,7 +476,41 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _diceHoldCtrl.dispose();
     _boxOpenCtrl.dispose();
     _suctionCtrl.dispose();
+    _mugSteamCtrl.dispose();
+    _mugLiftCtrl.dispose();
     super.dispose();
+  }
+
+  void _onMugTap() {
+    if (!_decor.warmMug) return;
+    HapticFeedback.selectionClick();
+    if (_mugEmpty) {
+      setState(() => _mugEmpty = false);
+      _showToast('☕ Café servi');
+      return;
+    }
+    setState(() => _mugPuff = 1.0);
+    _mugLiftCtrl.forward(from: 0).then((_) {
+      if (!mounted) return;
+      _mugLiftCtrl.reverse();
+    });
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _mugPuff = 0);
+    });
+  }
+
+  void _onMugLongPress() {
+    if (!_decor.warmMug || _mugEmpty) return;
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _mugEmpty = true;
+      _mugPuff = 0;
+    });
+    _mugLiftCtrl.forward(from: 0).then((_) {
+      if (!mounted) return;
+      _mugLiftCtrl.reverse();
+    });
+    _showToast('☕ Tasse vidée — tape pour resservir');
   }
 
   void _ensurePhysicsRunning() {
@@ -1282,9 +1327,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   ...[
                     ('Tasse chaude', _decor.warmMug, (v) {
                       _decor.warmMug = v;
-                    }),
-                    ('Bougie', _decor.amberCandle, (v) {
-                      _decor.amberCandle = v;
                     }),
                     ('Abat-jour', _decor.showLampshade, (v) {
                       _decor.showLampshade = v;
@@ -2273,46 +2315,44 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             ),
                           ),
                         ),
-                        // Tasse + bougie ancrées sur le tapis (pas de pilule Éventail ici).
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: ListenableBuilder(
-                              listenable: _fx,
-                              builder: (context, _) => CustomPaint(
-                                painter: TableCornerDecorPainter(
-                                  showMug: _decor.warmMug,
-                                  showCandle: _decor.amberCandle,
-                                  lampOn: _fx.lampOn,
-                                  tavern: _fx.tavernCandleMode,
-                                  steamTime: _fx.lampSwayTime,
-                                  mugPuff: _mugPuff,
-                                  compact: isMobile,
+                        // Tasse ancrée coin haut-droit (plus de bougie / rectangle jaune).
+                        if (_decor.warmMug)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _mugSteamCtrl,
+                                  _mugLiftCtrl,
+                                ]),
+                                builder: (context, _) => CustomPaint(
+                                  painter: TableCornerDecorPainter(
+                                    showMug: true,
+                                    steamTime: _mugSteamCtrl.value * math.pi * 2,
+                                    mugPuff: _mugPuff,
+                                    mugLift: _mugLiftCtrl.value,
+                                    mugEmpty: _mugEmpty,
+                                    compact: isMobile,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
                         if (_decor.warmMug)
                           Positioned(
-                            right: isMobile ? 18 : 28,
-                            top: isMobile ? 18 : 24,
-                            width: isMobile ? 44 : 48,
-                            height: isMobile ? 48 : 52,
+                            right: isMobile ? 10 : 18,
+                            top: isMobile ? 14 : 18,
+                            width: isMobile ? 72 : 88,
+                            height: isMobile ? 78 : 96,
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                setState(() => _mugPuff = 1.0);
-                                _ensurePhysicsRunning();
-                                Future.delayed(
-                                  const Duration(milliseconds: 900),
-                                  () {
-                                    if (mounted) {
-                                      setState(() => _mugPuff = 0);
-                                    }
-                                  },
-                                );
-                              },
-                              child: const SizedBox.expand(),
+                              onTap: _onMugTap,
+                              onLongPress: _onMugLongPress,
+                              child: Tooltip(
+                                message: _mugEmpty
+                                    ? 'Tap : resservir'
+                                    : 'Tap : soulever · Appui long : vider',
+                                child: const SizedBox.expand(),
+                              ),
                             ),
                           ),
                       ],
@@ -2749,16 +2789,20 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             ),
           if (_camera == BoardgameRoomCamera.table) const SizedBox(width: 8),
           if (_camera == BoardgameRoomCamera.table)
-            OutlinedButton(
-              onPressed: () => _returnGameToShelf(selectedItem.id),
+            OutlinedButton.icon(
+              onPressed: () => _returnGameToShelf(
+                selectedItem.id,
+                toast: 'Retiré de la table',
+              ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFF4F4F5),
                 side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
-              child: const Text(
-                'Ranger',
+              icon: const Icon(Icons.remove_circle_outline, size: 16),
+              label: const Text(
+                'Enlever de la table',
                 style: TextStyle(fontSize: 12.5),
               ),
             ),
@@ -2778,6 +2822,29 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               label: const Text(
                 'Poser sur la table',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+              ),
+            ),
+          if (_camera == BoardgameRoomCamera.shelf) const SizedBox(width: 8),
+          if (_camera == BoardgameRoomCamera.shelf)
+            OutlinedButton.icon(
+              onPressed: () {
+                final idx = _highlightedCubbyIndex ??
+                    _cubbyIndexOf(selectedItem.id);
+                if (idx != null) {
+                  _clearCubby(idx);
+                  _showToast('Retiré de l\'armoire');
+                }
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFF4F4F5),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+              icon: const Icon(Icons.remove_circle_outline, size: 16),
+              label: const Text(
+                'Enlever de l\'armoire',
+                style: TextStyle(fontSize: 12.5),
               ),
             ),
           if (_camera == BoardgameRoomCamera.shelf) const SizedBox(width: 8),
@@ -2810,23 +2877,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             ),
             child: const Text('Voir la fiche', style: TextStyle(fontSize: 12.5)),
           ),
-          if (_camera == BoardgameRoomCamera.shelf) ...[
-            const SizedBox(width: 2),
-            IconButton(
-              tooltip: 'Vider la case',
-              visualDensity: VisualDensity.compact,
-              onPressed: () {
-                final idx = _highlightedCubbyIndex ??
-                    _cubbyIndexOf(selectedItem.id);
-                if (idx != null) _clearCubby(idx);
-              },
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: Color(0xFFA1A1AA),
-                size: 18,
-              ),
-            ),
-          ],
           const SizedBox(width: 4),
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -2968,7 +3018,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               indices: _kallax.leftIndices,
               cols: _kallax.leftWingCols,
               hinge: Alignment.centerRight,
-              rotY: 0.30,
+              // Aile gauche : vient vers l'utilisateur (pas « à l'envers »).
+              rotY: -0.30,
               hingeOnRight: true,
             ),
           ),
@@ -2991,7 +3042,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               indices: _kallax.rightIndices,
               cols: _kallax.rightWingCols,
               hinge: Alignment.centerLeft,
-              rotY: -0.30,
+              rotY: 0.30,
               hingeOnRight: false,
             ),
           ),

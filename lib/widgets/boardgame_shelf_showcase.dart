@@ -138,7 +138,7 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
             alignment: Alignment.centerRight,
             transform: Matrix4.identity()
               ..setEntry(3, 2, 0.0018)
-              ..rotateY(0.30),
+              ..rotateY(-0.30),
             child: _panel(
               BoardgameShelfConfig.leftIndices,
               cols: 2,
@@ -162,7 +162,7 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
             alignment: Alignment.centerLeft,
             transform: Matrix4.identity()
               ..setEntry(3, 2, 0.0018)
-              ..rotateY(-0.30),
+              ..rotateY(0.30),
             child: _panel(
               BoardgameShelfConfig.rightIndices,
               cols: 2,
