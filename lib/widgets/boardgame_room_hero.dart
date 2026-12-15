@@ -330,19 +330,25 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final decor = await RoomDecorSettings.load();
     if (!mounted) return;
     setState(() {
-      _kallax = KallaxLayoutConfig.fixed24()..clamp();
+      _kallax = KallaxLayoutConfig.fixed32()..clamp();
       _applyWoodThemeName(shelfCfg.woodTheme);
       _tableSurface = surface;
       _decor = decor;
       _soundEnabled = _sound.enabled;
       _initLayout(preserveTable: true);
-      _applySavedCubbyIds(shelfCfg.cubbyItemIds);
+      _applySavedCubbyIds(
+        shelfCfg
+            .fillEmptySlots(widget.items.map((e) => e.id))
+            .cubbyItemIds,
+      );
     });
     final merged = await BoardgameShelfSyncService.instance.loadMerged();
     if (!mounted) return;
+    final mergedFilled =
+        merged.fillEmptySlots(widget.items.map((e) => e.id));
     if (merged.woodTheme != shelfCfg.woodTheme ||
-        !listEquals(merged.cubbyItemIds, shelfCfg.cubbyItemIds)) {
-      shelfCfg = merged;
+        !listEquals(mergedFilled.cubbyItemIds, shelfCfg.cubbyItemIds)) {
+      shelfCfg = mergedFilled;
       setState(() {
         _applyWoodThemeName(shelfCfg.woodTheme);
         _applySavedCubbyIds(shelfCfg.cubbyItemIds);
@@ -1254,6 +1260,18 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   ),
                   const SizedBox(height: 8),
                   ...[
+                    ('Plante tombante', _decor.hangingPlant, (v) {
+                      _decor.hangingPlant = v;
+                    }),
+                    ('Tasse chaude', _decor.warmMug, (v) {
+                      _decor.warmMug = v;
+                    }),
+                    ('Meeples bois', _decor.woodMeeples, (v) {
+                      _decor.woodMeeples = v;
+                    }),
+                    ('Photophore ambré', _decor.amberCandle, (v) {
+                      _decor.amberCandle = v;
+                    }),
                     ('Abat-jour visible', _decor.showLampshade, (v) {
                       _decor.showLampshade = v;
                     }),
@@ -1941,7 +1959,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
     return Container(
       height: height,
-      clipBehavior: Clip.antiAlias,
+      // Clip.none : ailes en U (rotateY) ne coupent pas les jaquettes.
+      clipBehavior: Clip.none,
       decoration: BoxDecoration(
         color: const Color(0xFF141418),
         borderRadius: BorderRadius.circular(22),
@@ -2247,13 +2266,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             left: 14,
                             child: _buildTableTopLeftControls(),
                           ),
-                        if (_decor.mugCoaster)
+                        if (_decor.warmMug)
                           Positioned(
-                            left: 18,
-                            top: 22,
-                            width: 44,
-                            height: 56,
+                            right: isMobile ? 14 : 22,
+                            top: isMobile ? 16 : 22,
+                            width: isMobile ? 40 : 48,
+                            height: isMobile ? 50 : 58,
                             child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onTap: () {
                                 setState(() => _mugPuff = 1.0);
                                 Future.delayed(
@@ -2409,6 +2429,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         candleTime: _fx.candleTime,
                         isShelfView: isShelf,
                         mugPuff: _mugPuff,
+                        compact: isMobile,
                       ),
                     ),
                   ),
@@ -2459,19 +2480,19 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         label: 'Gauche',
         indices: BoardgameShelfConfig.leftIndices,
         cols: 2,
-        rows: 3,
+        rows: 4,
       ),
       (
         label: 'Centre',
         indices: BoardgameShelfConfig.centerIndices,
-        cols: 3,
+        cols: 4,
         rows: 4,
       ),
       (
         label: 'Droite',
         indices: BoardgameShelfConfig.rightIndices,
         cols: 2,
-        rows: 3,
+        rows: 4,
       ),
     ];
 
@@ -2502,12 +2523,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   child: Column(
                     children: [
                       for (var r = 0; r < spec.rows; r++) ...[
-                        if (r > 0) const SizedBox(height: 8),
+                        if (r > 0) const SizedBox(height: 5),
                         Expanded(
                           child: Row(
                             children: [
                               for (var c = 0; c < spec.cols; c++) ...[
-                                if (c > 0) const SizedBox(width: 8),
+                                if (c > 0) const SizedBox(width: 5),
                                 Expanded(
                                   child: _buildMobileCubbyCell(
                                     spec.indices[r * spec.cols + c],
@@ -2877,7 +2898,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   Widget _buildUShapedWoodenShelf(bool isDesktop) {
     final wood = _woodColors(_woodTheme);
     const isZoomed = true;
-    const gap = 8.0;
+    const gap = 5.5;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2887,10 +2908,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             flex: 2 * _kallax.leftWingCols,
             child: Transform(
               alignment: Alignment.centerRight,
-              // Perspective légère — pas de déformation des jaquettes
+              // U subtil — jaquettes intactes (clip none + contain)
               transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0006)
-                ..rotateY(-0.10),
+                ..setEntry(3, 2, 0.00055)
+                ..rotateY(-0.14),
               child: _kallaxShelfPanel(
                 indices: _kallax.leftIndices,
                 cols: _kallax.leftWingCols,
@@ -2900,7 +2921,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               ),
             ),
           ),
-        if (_kallax.leftWingCols > 0) const SizedBox(width: 10),
+        if (_kallax.leftWingCols > 0) const SizedBox(width: 8),
         Expanded(
           flex: 9,
           child: _kallaxShelfPanel(
@@ -2911,15 +2932,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             gap: gap,
           ),
         ),
-        if (_kallax.rightWingCols > 0) const SizedBox(width: 10),
+        if (_kallax.rightWingCols > 0) const SizedBox(width: 8),
         if (_kallax.rightWingCols > 0)
           Expanded(
             flex: 2 * _kallax.rightWingCols,
             child: Transform(
               alignment: Alignment.centerLeft,
               transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0006)
-                ..rotateY(0.10),
+                ..setEntry(3, 2, 0.00055)
+                ..rotateY(0.14),
               child: _kallaxShelfPanel(
                 indices: _kallax.rightIndices,
                 cols: _kallax.rightWingCols,
@@ -2949,7 +2970,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       rows.add(indices.sublist(start, end));
     }
     return Container(
-      padding: EdgeInsets.all(isZoomed ? 8 : 5),
+      padding: EdgeInsets.all(isZoomed ? 6 : 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         gradient: LinearGradient(
@@ -3046,6 +3067,30 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           ),
           child: Stack(
             children: [
+              // Ombre intérieure haute (profondeur de meuble).
+              Positioned(
+                left: 1,
+                right: 1,
+                top: 1,
+                height: 10,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(4),
+                      ),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.42),
+                          Colors.black.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               // Planche / ombre de contact en bas de case
               Positioned(
                 left: 2,

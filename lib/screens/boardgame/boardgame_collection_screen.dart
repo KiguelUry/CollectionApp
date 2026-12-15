@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -14,6 +16,17 @@ import '../item_detail_screen.dart';
 import '../loans_screen.dart';
 import 'boardgame_discover_screen.dart';
 import 'bgg_catalog_grid_screen.dart';
+
+/// Même enveloppe largeur/marges que [BoardgameRoomHero] (alignement desktop).
+double _roomContentMaxWidth(double avail) =>
+    avail >= 900 ? math.min(1640.0, avail * 0.94) : double.infinity;
+
+EdgeInsets _roomContentPadding(double avail) => EdgeInsets.fromLTRB(
+      avail >= 900 ? 10 : (avail < 640 ? 10 : 16),
+      8,
+      avail >= 900 ? 10 : (avail < 640 ? 10 : 16),
+      28,
+    );
 
 /// Hub jeux de société — Ludothèque Interactive Paloma.
 class BoardgameCollectionScreen extends StatefulWidget {
@@ -221,7 +234,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final isMobile = width < 640;
-    final maxW = isDesktop ? 980.0 : double.infinity;
+    final maxW = _roomContentMaxWidth(width);
 
     final thirdTitle = _loanCount > 0 ? 'Prêts' : 'Coups de cœur';
     final thirdItems =
@@ -326,12 +339,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxW),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            isDesktop ? 24 : (isMobile ? 10 : 16),
-            8,
-            isDesktop ? 24 : (isMobile ? 10 : 16),
-            28,
-          ),
+          padding: _roomContentPadding(width),
           child: isDesktop
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

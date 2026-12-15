@@ -61,6 +61,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    // Vue Armoire : grille 4×4 Centre + décos cosy (pas d'overflow).
+    final armoire = find.text('Armoire');
+    if (armoire.evaluate().isNotEmpty) {
+      await tester.tap(armoire.first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+
     final details = overflow;
     if (details != null) {
       final buf = StringBuffer();

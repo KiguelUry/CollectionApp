@@ -84,18 +84,18 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
                 ),
               ),
             ),
-            Text(
-              '$filled / 24',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
-                fontSize: 12,
+              Text(
+                '$filled / 32',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 12,
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: isMobile ? 320 : 280,
+          height: isMobile ? 360 : 320,
           child: isMobile ? _mobilePager() : _desktopU(),
         ),
       ],
@@ -108,10 +108,16 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
       children: [
         Expanded(
           flex: 2,
-          child: _panel(
-            BoardgameShelfConfig.leftIndices,
-            cols: 2,
-            rows: 3,
+          child: Transform(
+            alignment: Alignment.centerRight,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.00055)
+              ..rotateY(-0.14),
+            child: _panel(
+              BoardgameShelfConfig.leftIndices,
+              cols: 2,
+              rows: 4,
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -120,16 +126,22 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
           child: _panel(
             BoardgameShelfConfig.centerIndices,
             cols: 4,
-            rows: 3,
+            rows: 4,
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           flex: 2,
-          child: _panel(
-            BoardgameShelfConfig.rightIndices,
-            cols: 2,
-            rows: 3,
+          child: Transform(
+            alignment: Alignment.centerLeft,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.00055)
+              ..rotateY(0.14),
+            child: _panel(
+              BoardgameShelfConfig.rightIndices,
+              cols: 2,
+              rows: 4,
+            ),
           ),
         ),
       ],
@@ -138,9 +150,9 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
 
   Widget _mobilePager() {
     final pages = [
-      (BoardgameShelfConfig.leftIndices, 2, 3, 'Gauche'),
-      (BoardgameShelfConfig.centerIndices, 3, 4, 'Centre'),
-      (BoardgameShelfConfig.rightIndices, 2, 3, 'Droite'),
+      (BoardgameShelfConfig.leftIndices, 2, 4, 'Gauche'),
+      (BoardgameShelfConfig.centerIndices, 4, 4, 'Centre'),
+      (BoardgameShelfConfig.rightIndices, 2, 4, 'Droite'),
     ];
     return Column(
       children: [
@@ -192,12 +204,12 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
       child: Column(
         children: [
           for (var r = 0; r < rows; r++) ...[
-            if (r > 0) const SizedBox(height: 6),
+            if (r > 0) const SizedBox(height: 4),
             Expanded(
               child: Row(
                 children: [
                   for (var c = 0; c < cols; c++) ...[
-                    if (c > 0) const SizedBox(width: 6),
+                    if (c > 0) const SizedBox(width: 4),
                     Expanded(child: _cell(indices[r * cols + c])),
                   ],
                 ],

@@ -3,27 +3,29 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Disposition modulaire de l’armoire en U.
+/// Disposition fixe de l’armoire en U : 4×(2+4+2) = 32 cases.
 class KallaxLayoutConfig {
-  /// Format fixe universel : 3×(2+4+2) = 24 cases.
   KallaxLayoutConfig({
-    this.rows = 3,
+    this.rows = 4,
     this.centerCols = 4,
     this.leftWingCols = 2,
     this.rightWingCols = 2,
   });
 
-  int rows; // figé 3
+  int rows; // figé 4
   int centerCols; // figé 4
   int leftWingCols; // figé 2
   int rightWingCols; // figé 2
 
   static const prefsKey = 'bg_kallax_layout_v1';
-  /// Une seule vraie boîte par case (plus de grille 2×2).
+  /// Une seule vraie boîte par case.
   static const maxStackPerCubby = 1;
 
-  /// Disposition unique Gauche 6 · Centre 12 · Droite 6.
-  static KallaxLayoutConfig fixed24() => KallaxLayoutConfig();
+  /// Disposition unique Gauche 8 · Centre 16 · Droite 8.
+  static KallaxLayoutConfig fixed32() => KallaxLayoutConfig();
+
+  /// @Deprecated Use [fixed32].
+  static KallaxLayoutConfig fixed24() => fixed32();
 
   int get leftCount => rows * leftWingCols;
   int get centerCount => rows * centerCols;
@@ -50,8 +52,7 @@ class KallaxLayoutConfig {
       );
 
   void clamp() {
-    // Format unique 24 cases — ignore toute autre géométrie.
-    rows = 3;
+    rows = 4;
     centerCols = 4;
     leftWingCols = 2;
     rightWingCols = 2;
@@ -66,10 +67,10 @@ class KallaxLayoutConfig {
 
   factory KallaxLayoutConfig.fromJson(Map<String, dynamic> j) {
     final c = KallaxLayoutConfig(
-      rows: (j['rows'] as num?)?.toInt() ?? 3,
-      centerCols: (j['centerCols'] as num?)?.toInt() ?? 5,
-      leftWingCols: (j['leftWingCols'] as num?)?.toInt() ?? 1,
-      rightWingCols: (j['rightWingCols'] as num?)?.toInt() ?? 1,
+      rows: (j['rows'] as num?)?.toInt() ?? 4,
+      centerCols: (j['centerCols'] as num?)?.toInt() ?? 4,
+      leftWingCols: (j['leftWingCols'] as num?)?.toInt() ?? 2,
+      rightWingCols: (j['rightWingCols'] as num?)?.toInt() ?? 2,
     );
     c.clamp();
     return c;
@@ -94,18 +95,5 @@ class KallaxLayoutConfig {
     await prefs.setString(prefsKey, jsonEncode(toJson()));
   }
 
-  static KallaxLayoutConfig presetCompact() =>
-      KallaxLayoutConfig(rows: 3, centerCols: 4, leftWingCols: 0, rightWingCols: 0);
-
-  static KallaxLayoutConfig presetStandardU() =>
-      KallaxLayoutConfig(rows: 3, centerCols: 5, leftWingCols: 1, rightWingCols: 1);
-
-  static KallaxLayoutConfig presetLarge() =>
-      KallaxLayoutConfig(rows: 4, centerCols: 6, leftWingCols: 1, rightWingCols: 1);
-
-  static KallaxLayoutConfig presetGiant() =>
-      KallaxLayoutConfig(rows: 4, centerCols: 7, leftWingCols: 1, rightWingCols: 1);
-
-  String get label =>
-      '$rows×$centerCols${leftWingCols + rightWingCols > 0 ? ' + ailes' : ''}';
+  String get label => '4×4 + ailes (32)';
 }
