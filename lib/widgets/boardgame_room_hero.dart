@@ -172,6 +172,118 @@ class FreeTablePiece {
       );
 }
 
+class _TidyPose {
+  const _TidyPose({required this.nx, required this.ny, required this.rot});
+  final double nx;
+  final double ny;
+  final double rot;
+}
+
+/// Layouts de rangement Table libre (coords normalisées, hors zone dé/jetons).
+@visibleForTesting
+List<({double nx, double ny, double rot})> computeFreeTableTidyPoses({
+  required int layout,
+  required int count,
+  double xMin = 0.07,
+  double xMax = 0.93,
+  double yMin = 0.08,
+  double yMax = 0.66,
+}) {
+  if (count <= 0) return const [];
+  switch (layout % 3) {
+    case 0:
+      return _tidyPosesRowsPublic(count, xMin, xMax, yMin, yMax);
+    case 1:
+      return _tidyPosesArcPublic(count, xMin, xMax, yMin, yMax);
+    default:
+      return _tidyPosesOrganicPublic(count, xMin, xMax, yMin, yMax);
+  }
+}
+
+List<({double nx, double ny, double rot})> _tidyPosesRowsPublic(
+  int n,
+  double xMin,
+  double xMax,
+  double yMin,
+  double yMax,
+) {
+  final rows = n <= 5 ? 1 : 2;
+  final topCount = rows == 1 ? n : (n + 1) ~/ 2;
+  final bottomCount = n - topCount;
+  final poses = <({double nx, double ny, double rot})>[];
+
+  void placeRow(int count, double y) {
+    if (count <= 0) return;
+    for (var i = 0; i < count; i++) {
+      final t = count == 1 ? 0.5 : i / (count - 1);
+      final nx = (xMin + t * (xMax - xMin)).clamp(xMin, xMax).toDouble();
+      poses.add((nx: nx, ny: y, rot: 0));
+    }
+  }
+
+  if (rows == 1) {
+    placeRow(n, (yMin + yMax) * 0.5);
+  } else {
+    placeRow(topCount, yMin + (yMax - yMin) * 0.28);
+    placeRow(bottomCount, yMin + (yMax - yMin) * 0.72);
+  }
+  return poses;
+}
+
+List<({double nx, double ny, double rot})> _tidyPosesArcPublic(
+  int n,
+  double xMin,
+  double xMax,
+  double yMin,
+  double yMax,
+) {
+  final poses = <({double nx, double ny, double rot})>[];
+  final cx = (xMin + xMax) * 0.5;
+  final cy = (yMin + yMax) * 0.52;
+  final rx = (xMax - xMin) * 0.42;
+  final ry = (yMax - yMin) * 0.28;
+  for (var i = 0; i < n; i++) {
+    final t = n == 1 ? 0.5 : i / (n - 1);
+    final a = (t - 0.5) * 1.55;
+    final nx = (cx + math.sin(a) * rx).clamp(xMin, xMax);
+    final ny = (cy - math.cos(a) * ry + ry * 0.15).clamp(yMin, yMax);
+    final rot = (t - 0.5) * (20 * math.pi / 180);
+    poses.add((nx: nx.toDouble(), ny: ny.toDouble(), rot: rot));
+  }
+  return poses;
+}
+
+List<({double nx, double ny, double rot})> _tidyPosesOrganicPublic(
+  int n,
+  double xMin,
+  double xMax,
+  double yMin,
+  double yMax,
+) {
+  final cols = math.max(2, (math.sqrt(n * 1.15)).ceil());
+  final rows = (n / cols).ceil();
+  final poses = <({double nx, double ny, double rot})>[];
+  var i = 0;
+  for (var r = 0; r < rows && i < n; r++) {
+    final rowCount = math.min(cols, n - i);
+    final odd = r.isOdd;
+    for (var c = 0; c < rowCount; c++) {
+      final denom = rowCount + (odd ? 0.5 : 0.0);
+      final tx = rowCount == 1
+          ? 0.5
+          : ((c + 0.5 + (odd ? 0.5 : 0.0)) / denom).clamp(0.0, 1.0);
+      final ty = rows == 1 ? 0.5 : (r + 0.5) / rows;
+      final nx = (xMin + tx * (xMax - xMin)).clamp(xMin, xMax);
+      final ny = (yMin + ty * (yMax - yMin)).clamp(yMin, yMax);
+      final seed = (i * 37 + 11) % 100;
+      final rot = ((seed / 100) * 2 - 1) * (3.5 * math.pi / 180);
+      poses.add((nx: nx.toDouble(), ny: ny.toDouble(), rot: rot));
+      i++;
+    }
+  }
+  return poses;
+}
+
 /// Scène interactive complète "Ludothèque Paloma" (100 % Flutter natif).
 class BoardgameRoomHero extends StatefulWidget {
   const BoardgameRoomHero({
@@ -253,6 +365,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   late List<_ShelfCubby> _cubbies;
   late List<String> _tableGameIds;
   String? _draggingGameId;
+  Offset? _panGrabOffset;
+  bool _panOutsideHint = false;
+  double _lampSwayTime = 0;
+  int _tidyLayoutIndex = 0;
+  final Map<String, _TidyPose> _tidyFrom = {};
+  final Map<String, _TidyPose> _tidyTo = {};
+  late final AnimationController _tidyCtrl;
 
   int? _hoveredCardIndex;
   Offset _hoverLocalNorm = Offset.zero;
@@ -348,9 +467,40 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       vsync: this,
       duration: const Duration(milliseconds: 620),
     );
+    _tidyCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    )..addListener(_onTidyTick)..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _tidyFrom.clear();
+          _tidyTo.clear();
+          _saveFreeTable();
+        }
+      });
 
     _physicsTicker = createTicker(_onPhysicsTick)..start();
     _bootstrapRoomPrefs();
+  }
+
+  void _onTidyTick() {
+    if (!mounted || _tidyTo.isEmpty) return;
+    final t = Curves.easeOutCubic.transform(_tidyCtrl.value);
+    setState(() {
+      for (final id in _tidyTo.keys) {
+        if (_draggingGameId == id) continue;
+        final p = _freePieces[id];
+        final from = _tidyFrom[id];
+        final to = _tidyTo[id];
+        if (p == null || from == null || to == null) continue;
+        p.nx = from.nx + (to.nx - from.nx) * t;
+        p.ny = from.ny + (to.ny - from.ny) * t;
+        p.rotation = from.rot + (to.rot - from.rot) * t;
+        p.tipAngle = 0;
+        p.stackParentId = null;
+        p.falling = false;
+        p.fallT = 0;
+      }
+    });
   }
 
   Future<void> _bootstrapRoomPrefs() async {
@@ -462,6 +612,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _diceHoldCtrl.dispose();
     _boxOpenCtrl.dispose();
     _suctionCtrl.dispose();
+    _tidyCtrl.dispose();
     super.dispose();
   }
 
@@ -533,49 +684,78 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
   Future<void> _applyKallax(KallaxLayoutConfig next) async {
     next.clamp();
-    // Collect all games currently in cubbies
-    final allIds = <String>[
-      for (final c in _cubbies) ...c.itemIds,
-    ];
+    final old = _kallax;
+    final oldCubbies = List<_ShelfCubby>.from(_cubbies);
+
+    final keyed = <String, _ShelfCubby>{};
+    void indexSection(List<int> indices, int cols, String section) {
+      if (cols <= 0) return;
+      for (var i = 0; i < indices.length; i++) {
+        final r = i ~/ cols;
+        final c = i % cols;
+        final idx = indices[i];
+        if (idx < 0 || idx >= oldCubbies.length) continue;
+        keyed['$section:$r:$c'] = oldCubbies[idx];
+      }
+    }
+
+    indexSection(old.leftIndices, old.leftWingCols, 'L');
+    indexSection(old.centerIndices, old.centerCols, 'C');
+    indexSection(old.rightIndices, old.rightWingCols, 'R');
+
     setState(() {
       _kallax = next;
       _cubbies = List.generate(
         _kallax.slotCount,
         (_) => _ShelfCubby(itemIds: []),
       );
-      var cursor = 0;
-      for (var c = 0; c < _cubbies.length && cursor < allIds.length; c++) {
-        final group = <String>[];
-        while (group.length < KallaxLayoutConfig.maxStackPerCubby &&
-            cursor < allIds.length) {
-          group.add(allIds[cursor++]);
+
+      final usedKeys = <String>{};
+      void placeSection(List<int> indices, int cols, String section) {
+        if (cols <= 0) return;
+        for (var i = 0; i < indices.length; i++) {
+          final r = i ~/ cols;
+          final c = i % cols;
+          final key = '$section:$r:$c';
+          final src = keyed[key];
+          if (src == null) continue;
+          usedKeys.add(key);
+          _cubbies[indices[i]] = _ShelfCubby(
+            itemIds: List<String>.from(src.itemIds),
+            displayAsCover: src.displayAsCover,
+          );
         }
-        _cubbies[c] = _ShelfCubby(itemIds: group, displayAsCover: false);
       }
-      while (cursor < allIds.length && _kallax.centerCols < 7) {
-        _kallax.centerCols += 1;
-        final old = _cubbies;
-        _cubbies = List.generate(
-          _kallax.slotCount,
-          (i) => i < old.length ? old[i] : _ShelfCubby(itemIds: []),
-        );
-        for (var c = 0; c < _cubbies.length && cursor < allIds.length; c++) {
-          while (_cubbies[c].itemIds.length <
-                  KallaxLayoutConfig.maxStackPerCubby &&
-              cursor < allIds.length) {
-            _cubbies[c].itemIds.add(allIds[cursor++]);
+
+      placeSection(_kallax.leftIndices, _kallax.leftWingCols, 'L');
+      placeSection(_kallax.centerIndices, _kallax.centerCols, 'C');
+      placeSection(_kallax.rightIndices, _kallax.rightWingCols, 'R');
+
+      // Games from removed cells → free remaining cubbies, then table
+      final stranded = <String>[
+        for (final e in keyed.entries)
+          if (!usedKeys.contains(e.key)) ...e.value.itemIds,
+      ];
+      var cursor = 0;
+      for (var c = 0; c < _cubbies.length && cursor < stranded.length; c++) {
+        while (_cubbies[c].itemIds.length <
+                KallaxLayoutConfig.maxStackPerCubby &&
+            cursor < stranded.length) {
+          final id = stranded[cursor++];
+          if (!_cubbies[c].itemIds.contains(id)) {
+            _cubbies[c].itemIds.add(id);
           }
         }
       }
-      if (cursor < allIds.length) {
-        // Put leftovers on table rather than lose them
-        for (; cursor < allIds.length; cursor++) {
-          final id = allIds[cursor];
+      if (cursor < stranded.length) {
+        for (; cursor < stranded.length; cursor++) {
+          final id = stranded[cursor];
           if (!_tableGameIds.contains(id)) _tableGameIds.add(id);
           if (!_manualTableIds.contains(id)) _manualTableIds.add(id);
         }
         _showToast('Jeux en trop posés sur la table');
       }
+      _tableGameIds = _tableGameIds.toSet().toList();
     });
     await _kallax.save();
   }
@@ -587,6 +767,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _lastTick = elapsed;
 
     bool needsRepaint = false;
+    _lampSwayTime += dt;
+    // Soft lampshade sway always needs a light repaint.
+    if ((_lampSwayTime * 20).floor() != ((_lampSwayTime - dt) * 20).floor()) {
+      needsRepaint = true;
+    }
     if (_tavernCandleMode && _lampOn) {
       _candleTime += dt;
       needsRepaint = true;
@@ -656,35 +841,27 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     }
   }
 
-  void _evaluateStackBalance(String topId) {
-    final top = _freePieces[topId];
-    if (top == null || top.stackParentId == null) return;
-    final base = _freePieces[top.stackParentId!];
-    if (base == null) {
-      top.stackParentId = null;
-      return;
-    }
-    final dx = (top.nx - base.nx).abs();
-    final dy = (top.ny - base.ny).abs();
-    final overhang = dx + dy * 0.6;
-    // Keep intentional stacks stable; only tip if massively overhanging
-    if (overhang > 0.14) {
-      top.stackParentId = null;
-      top.tipAngle = dx > dy ? 0.22 : -0.18;
-      top.vx = (top.nx - base.nx).sign * 0.28;
-      top.vy = 0.12;
-      _sound.playFall();
-    }
+  bool _isClearlyOutsideTable(double nx, double ny) {
+    // ~28px beyond wood frame in normalized free-table space.
+    return nx < -0.22 || nx > 1.22 || ny < -0.26 || ny > 1.26;
+  }
+
+  bool _isNearOutsideTable(double nx, double ny) {
+    return nx < -0.10 || nx > 1.10 || ny < -0.14 || ny > 1.14;
   }
 
   void _checkTableEdgeDrop(String id) {
     final p = _freePieces[id];
     if (p == null) return;
-    // Stay on mat + wood rim freely. Fall ONLY clearly outside the outer frame.
-    if (p.nx < -0.16 || p.nx > 1.16 || p.ny < -0.20 || p.ny > 1.20) {
+    // Fall ONLY if released frankly outside the wood frame.
+    if (_isClearlyOutsideTable(p.nx, p.ny)) {
       p.falling = true;
       p.vx = (p.nx < 0.5 ? -0.18 : 0.18);
       _sound.playFall();
+    } else {
+      p.nx = p.nx.clamp(0.0, 1.0);
+      p.ny = p.ny.clamp(0.0, 1.0);
+      p.tipAngle = 0;
     }
   }
 
@@ -1082,17 +1259,19 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         c.itemIds.remove(gameId);
       }
       _tableGameIds.remove(gameId);
-      _tableGameIds.insert(0, gameId);
+      _tableGameIds.add(gameId);
+      _tableGameIds = _tableGameIds.toSet().toList();
       if (_tableGameIds.length > _maxTableBoxes) {
-        final overflow = _tableGameIds.sublist(_maxTableBoxes);
-        _tableGameIds = _tableGameIds.take(_maxTableBoxes).toList();
+        final overflow = _tableGameIds.sublist(0, _tableGameIds.length - _maxTableBoxes);
+        _tableGameIds = _tableGameIds.sublist(_tableGameIds.length - _maxTableBoxes);
         for (final id in overflow) {
           _placeInStackCubby(id);
           _freePieces.remove(id);
         }
       }
       _manualTableIds.remove(gameId);
-      _manualTableIds.insert(0, gameId);
+      _manualTableIds.add(gameId);
+      _manualTableIds = _manualTableIds.toSet().toList();
       if (_manualTableIds.length > 24) {
         _manualTableIds = _manualTableIds.take(24).toList();
       }
@@ -1805,37 +1984,51 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
   @override
   Widget build(BuildContext context) {
+    final windowH = MediaQuery.sizeOf(context).height;
     return Container(
       color: _bgDark,
       width: double.infinity,
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1440),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth >= 760;
-                final w = constraints.maxWidth;
-                final stageHeight = isDesktop
-                    ? (w >= 1200 ? 700.0 : 640.0)
-                    : 520.0;
+        child: LayoutBuilder(
+          builder: (context, outer) {
+            final avail = outer.maxWidth;
+            final maxW = avail >= 900
+                ? math.min(1640.0, avail * 0.94)
+                : 1440.0;
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  avail >= 900 ? 10 : 16,
+                  8,
+                  avail >= 900 ? 10 : 16,
+                  24,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isDesktop = constraints.maxWidth >= 900;
+                    final w = constraints.maxWidth;
+                    final stageHeight = isDesktop
+                        ? windowH.clamp(620.0, 760.0)
+                        : (w >= 760 ? 560.0 : 520.0);
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSceneToolbar(isDesktop),
-                    const SizedBox(height: 8),
-                    _buildStage(constraints.maxWidth, stageHeight, isDesktop),
-                    const SizedBox(height: 18),
-                    _buildQuickAccessGrid(isDesktop),
-                    const SizedBox(height: 14),
-                    _buildStatsBar(),
-                  ],
-                );
-              },
-            ),
-          ),
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildSceneToolbar(isDesktop),
+                        const SizedBox(height: 8),
+                        _buildStage(constraints.maxWidth, stageHeight, isDesktop),
+                        const SizedBox(height: 18),
+                        _buildQuickAccessGrid(isDesktop),
+                        const SizedBox(height: 14),
+                        _buildStatsBar(),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -2107,6 +2300,123 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
+  Widget _buildTidyPill() {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _cycleFreeTableTidy,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.auto_awesome_mosaic_rounded,
+                size: 14,
+                color: Color(0xFFF59E0B),
+              ),
+              SizedBox(width: 6),
+              Text(
+                'Ranger',
+                style: TextStyle(
+                  color: Color(0xFFF4F4F5),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTableTopLeftControls() {
+    final showTidy =
+        _tableMode == TableLayoutMode.free && _tableGameIds.length >= 2;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildTableModePill(),
+        if (showTidy) ...[
+          const SizedBox(width: 8),
+          _buildTidyPill(),
+        ],
+      ],
+    );
+  }
+
+  List<_TidyPose> _computeTidyPoses(int layout, int count) {
+    return [
+      for (final p in computeFreeTableTidyPoses(layout: layout, count: count))
+        _TidyPose(nx: p.nx, ny: p.ny, rot: p.rot),
+    ];
+  }
+
+  void _cycleFreeTableTidy() {
+    if (_tableMode != TableLayoutMode.free) return;
+    final seen = <String>{};
+    final ids = <String>[
+      for (final id in _tableGameIds)
+        if (seen.add(id)) id,
+    ];
+    if (ids.length < 2) return;
+
+    _ensureFreePiecesForTable();
+    final layout = _tidyLayoutIndex % 3;
+    final poses = _computeTidyPoses(layout, ids.length);
+    if (poses.length != ids.length) return;
+
+    _tidyFrom
+      ..clear()
+      ..addEntries([
+        for (final id in ids)
+          MapEntry(
+            id,
+            _TidyPose(
+              nx: _freePieces[id]?.nx ?? 0.5,
+              ny: _freePieces[id]?.ny ?? 0.5,
+              rot: _freePieces[id]?.rotation ?? 0,
+            ),
+          ),
+      ]);
+    _tidyTo
+      ..clear()
+      ..addEntries([
+        for (var i = 0; i < ids.length; i++) MapEntry(ids[i], poses[i]),
+      ]);
+
+    // Snap targets into piece state at end via animation; clear stacks now.
+    for (final id in ids) {
+      final p = _freePieces[id];
+      if (p == null) continue;
+      p.stackParentId = null;
+      p.falling = false;
+      p.fallT = 0;
+      p.tipAngle = 0;
+      p.vx = 0;
+      p.vy = 0;
+    }
+
+    _tidyLayoutIndex = (_tidyLayoutIndex + 1) % 3;
+    _tidyCtrl.forward(from: 0);
+
+    final toast = switch (layout) {
+      0 => '✨ Rangé en ligne',
+      1 => '✨ Rangé en arc',
+      _ => '✨ Rangé en groupe aéré',
+    };
+    _showToast(toast);
+    _sound.playCardRustle();
+  }
+
+  void _cancelTidyFor(String id) {
+    _tidyFrom.remove(id);
+    _tidyTo.remove(id);
+  }
+
   Widget _buildStage(double width, double height, bool isDesktop) {
     final flicker = _tavernCandleMode && _lampOn
         ? 0.88 +
@@ -2138,12 +2448,20 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               onTap: () {
                 if (_isBoxOpen) {
                   _closeBoxWithSuction();
-                } else if (_selectedGameId != null ||
+                  return;
+                }
+                if (_selectedGameId != null ||
                     _highlightedCubbyIndex != null) {
                   setState(() {
                     _selectedGameId = null;
                     _highlightedCubbyIndex = null;
+                    _diceWinnerHaloId = null;
                   });
+                  return;
+                }
+                if (!isShelf) {
+                  _sound.playClick();
+                  setState(() => _camera = BoardgameRoomCamera.shelf);
                 }
               },
               child: AnimatedContainer(
@@ -2181,47 +2499,82 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               ),
             ),
             Positioned(
-              left: isDesktop ? width * 0.04 : 10,
-              right: isDesktop ? width * 0.04 : 10,
-              bottom: 6,
-              height: height * 0.14,
+              left: isDesktop ? width * 0.02 : 6,
+              right: isDesktop ? width * 0.02 : 6,
+              bottom: 4,
+              height: height * 0.16,
               child: DragTarget<String>(
                 onAcceptWithDetails: (d) => _dropGameOnTable(d.data),
                 builder: (context, candidates, _) {
                   final hot = candidates.isNotEmpty;
-                  return Container(
-                    decoration: BoxDecoration(
+                  final peek = [
+                    for (final id in _tableGameIds.take(6))
+                      if (_byId[id] != null) _byId[id]!,
+                  ];
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      _sound.playClick();
+                      setState(() => _camera = BoardgameRoomCamera.table);
+                    },
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color.lerp(
-                                _woodColors(_woodTheme).frameLight,
-                                Colors.black,
-                                0.25,
-                              )!,
-                          _woodColors(_woodTheme).frameDark,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CustomPaint(
+                            painter: TableSurfacePainter(
+                              lampOn: _lampOn,
+                              glowColor: glowColor,
+                              flicker: flicker,
+                              frameLight: _woodColors(_woodTheme).frameLight,
+                              frameDark: _woodColors(_woodTheme).frameDark,
+                              surface: _tableSurface,
+                              highlightDrop: hot,
+                            ),
+                          ),
+                          // Peek of boxes currently on the table
+                          ...List.generate(peek.length, (i) {
+                            final it = peek[i];
+                            final left = 18.0 + i * 54.0;
+                            return Positioned(
+                              left: left,
+                              bottom: 10,
+                              width: 48,
+                              height: 48,
+                              child: Opacity(
+                                opacity: 0.92,
+                                child: _buildTableBox3D(
+                                  it,
+                                  width: 48,
+                                  stackElevation: 0,
+                                ),
+                              ),
+                            );
+                          }),
+                          if (hot)
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: _amber, width: 1.4),
+                                ),
+                                child: const Text(
+                                  'Déposer sur la table',
+                                  style: TextStyle(
+                                    color: Color(0xFFF59E0B),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
-                      ),
-                      border: Border.all(
-                        color: hot
-                            ? _amber
-                            : Colors.white.withValues(alpha: 0.12),
-                        width: hot ? 2 : 1,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      hot
-                          ? 'Déposer sur la table'
-                          : 'Rebord · glissez une boîte ici',
-                      style: TextStyle(
-                        color: hot
-                            ? _amber
-                            : Colors.white.withValues(alpha: 0.45),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   );
@@ -2237,12 +2590,32 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               left: isDesktop ? width * 0.06 : 16,
               right: isDesktop ? width * 0.06 : 16,
               height: height * 0.28,
-              child: IgnorePointer(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (_isBoxOpen) {
+                    _closeBoxWithSuction();
+                    return;
+                  }
+                  if (_selectedGameId != null ||
+                      _highlightedCubbyIndex != null) {
+                    setState(() {
+                      _selectedGameId = null;
+                      _highlightedCubbyIndex = null;
+                      _diceWinnerHaloId = null;
+                    });
+                    return;
+                  }
+                  _sound.playClick();
+                  setState(() => _camera = BoardgameRoomCamera.shelf);
+                },
                 child: ImageFiltered(
                   imageFilter: ui.ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
                   child: Opacity(
                     opacity: 0.26,
-                    child: _buildUShapedWoodenShelf(isDesktop),
+                    child: IgnorePointer(
+                      child: _buildUShapedWoodenShelf(isDesktop),
+                    ),
                   ),
                 ),
               ),
@@ -2271,9 +2644,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           _highlightedCubbyIndex = null;
                           _diceWinnerHaloId = null;
                         });
-                        return;
                       }
-                      setState(() => _camera = BoardgameRoomCamera.shelf);
                     },
                     child: Stack(
                       children: [
@@ -2293,9 +2664,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           ),
                         ),
                         Positioned(
-                          top: 18,
-                          right: 18,
-                          child: _buildTableModePill(),
+                          top: 14,
+                          left: 14,
+                          child: _buildTableTopLeftControls(),
                         ),
                         if (_decor.mugCoaster)
                           Positioned(
@@ -2377,27 +2748,50 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
           if (selectedItem != null && !_isBoxOpen)
             Positioned(
-              bottom: isShelf ? height * 0.16 + 10 : 18,
-              left: 0,
-              right: 0,
-              child: Center(child: _buildSelectedActionBar(selectedItem)),
+              bottom: isShelf ? 10 : 18,
+              left: isDesktop ? 120 : 72,
+              right: isDesktop ? 24 : 12,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: _buildSelectedActionBar(selectedItem),
+              ),
             ),
 
           if (_highlightedCubbyIndex != null &&
               selectedItem == null &&
               !_isBoxOpen)
             Positioned(
-              bottom: isShelf ? height * 0.16 + 10 : 18,
-              left: 0,
-              right: 0,
-              child: Center(child: _buildCubbyHighlightBar()),
+              bottom: isShelf ? 10 : 18,
+              left: isDesktop ? 120 : 72,
+              right: isDesktop ? 24 : 12,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: _buildCubbyHighlightBar(),
+              ),
             ),
+
+          // Centered suspended lampshade
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: isDesktop ? 150 : 120,
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: SuspendedLampshadePainter(
+                  lampOn: _lampOn,
+                  sway: _cordAngle * 0.35 +
+                      math.sin(_lampSwayTime * 0.85) * 0.028,
+                  flicker: flicker,
+                  glowColor: glowColor,
+                ),
+              ),
+            ),
+          ),
 
           Positioned(
             top: 0,
-            right: isDesktop ? 26 : 10,
-            width: 110,
-            height: 210,
+            right: isDesktop ? 18 : 6,
             child: _buildLampCord(),
           ),
 
@@ -2833,16 +3227,34 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     int cubbyIndex,
   ) {
     final shown = items.take(4).toList();
+    Widget cell(int i) {
+      if (i >= shown.length) return const SizedBox.expand();
+      return _buildShelfCoverTile(shown[i], cubbyIndex, full: false);
+    }
+
     return Padding(
       padding: const EdgeInsets.all(2),
-      child: GridView.count(
-        crossAxisCount: 2,
-        mainAxisSpacing: 3,
-        crossAxisSpacing: 3,
-        physics: const NeverScrollableScrollPhysics(),
+      child: Column(
         children: [
-          for (final it in shown)
-            _buildShelfCoverTile(it, cubbyIndex, full: false),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(0)),
+                const SizedBox(width: 3),
+                Expanded(child: cell(1)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(2)),
+                const SizedBox(width: 3),
+                Expanded(child: cell(3)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -3470,17 +3882,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
-  int _stackDepth(String id) {
-    var depth = 0;
-    var cur = _freePieces[id]?.stackParentId;
-    final seen = <String>{};
-    while (cur != null && seen.add(cur)) {
-      depth++;
-      cur = _freePieces[cur]?.stackParentId;
-    }
-    return depth;
-  }
-
   int? _cubbyIndexOf(String gameId) {
     for (var i = 0; i < _cubbies.length; i++) {
       if (_cubbies[i].itemIds.contains(gameId)) return i;
@@ -3500,36 +3901,35 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   ) {
     final baseW = isDesktop ? 118.0 : 92.0;
     const matH = 320.0;
+    final matLeft = stageWidth * 0.1;
+    const matTop = 36.0;
+    final matW = stageWidth * 0.8;
 
-    final order = List<BoardgameTableItem>.from(tableItems);
-    order.sort((a, b) {
-      final da = _stackDepth(a.id);
-      final db = _stackDepth(b.id);
-      if (da != db) return da.compareTo(db);
-      final pa = _freePieces[a.id];
-      final pb = _freePieces[b.id];
-      return (pa?.ny ?? 0).compareTo(pb?.ny ?? 0);
-    });
+    // Z-order = order in _tableGameIds (last = top). Dedupe strictly.
+    final seen = <String>{};
+    final order = <BoardgameTableItem>[];
+    for (final id in _tableGameIds) {
+      if (!seen.add(id)) continue;
+      final it = _byId[id];
+      if (it != null && tableItems.any((t) => t.id == id)) {
+        order.add(it);
+      }
+    }
+    for (final it in tableItems) {
+      if (seen.add(it.id)) order.add(it);
+    }
+
+    Offset localToNorm(Offset local, double boxW) {
+      final nx = (local.dx - matLeft) / (matW - boxW);
+      final ny = (local.dy - matTop) / (matH - boxW * 1.06);
+      return Offset(nx, ny);
+    }
 
     return DragTarget<String>(
       onAcceptWithDetails: (d) {
         final nx = 0.45 + (math.Random().nextDouble() - 0.5) * 0.2;
         final ny = 0.5 + (math.Random().nextDouble() - 0.5) * 0.2;
-        String? stackOn;
-        for (final it in tableItems.reversed) {
-          final p = _freePieces[it.id];
-          if (p == null) continue;
-          if ((p.nx - nx).abs() < 0.08 && (p.ny - ny).abs() < 0.08) {
-            stackOn = it.id;
-            break;
-          }
-        }
-        _dropGameOnTable(d.data, nx: nx, ny: ny, stackOn: stackOn);
-        if (stackOn != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _evaluateStackBalance(d.data);
-          });
-        }
+        _dropGameOnTable(d.data, nx: nx, ny: ny);
       },
       builder: (context, candidates, _) {
         return SizedBox(
@@ -3538,7 +3938,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // Transparent hit area matching the felt (no green overlay)
               Positioned(
                 left: stageWidth * 0.08,
                 right: stageWidth * 0.08,
@@ -3556,13 +3955,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         : fmt == BoxFormat.pouch
                             ? 0.82
                             : 1.0);
-                final depth = _stackDepth(item.id);
-                final left = stageWidth * 0.1 +
-                    p.nx * (stageWidth * 0.8 - w) -
+                final dragging = _draggingGameId == item.id;
+                final outsideHint =
+                    dragging && _panOutsideHint;
+                final left = matLeft +
+                    p.nx * (matW - w) -
                     (p.falling ? p.fallT * 40 : 0);
-                final top = 36 +
+                final top = matTop +
                     p.ny * (matH - w * 1.06) -
-                    depth * 8.0 +
                     (p.falling ? p.fallT * 90 : 0);
 
                 return Positioned(
@@ -3572,119 +3972,142 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     opacity: _isBoxOpen && _selectedGameId != item.id
                         ? 0.15
                         : (1.0 - p.fallT * 0.7),
-                    child: Transform.rotate(
-                      angle: p.rotation +
-                          p.tipAngle +
-                          (p.falling ? p.fallT * 1.1 : 0),
-                      child: Listener(
-                        onPointerSignal: (sig) {
-                          if (sig is PointerScrollEvent) {
-                            setState(() {
-                              p.rotation +=
-                                  (sig.scrollDelta.dy > 0 ? 0.06 : -0.06);
-                            });
-                            _saveFreeTable();
-                          }
-                        },
-                        child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            // Bring tapped box to front of Z-order / stack top
-                            _tableGameIds.remove(item.id);
-                            _tableGameIds.add(item.id);
-                            if (_selectedGameId == item.id) {
-                              _openSelectedBox(item);
-                            } else {
-                              _selectedGameId = item.id;
-                              _camera = BoardgameRoomCamera.table;
+                    child: Transform.translate(
+                      offset: Offset(0, dragging ? -10 : 0),
+                      child: Transform.rotate(
+                        angle: p.rotation +
+                            p.tipAngle +
+                            (outsideHint ? 0.12 : 0) +
+                            (p.falling ? p.fallT * 1.1 : 0),
+                        child: Listener(
+                          onPointerSignal: (sig) {
+                            if (sig is PointerScrollEvent) {
+                              setState(() {
+                                p.rotation +=
+                                    (sig.scrollDelta.dy > 0 ? 0.06 : -0.06);
+                              });
+                              _saveFreeTable();
                             }
-                          });
-                          _sound.playCardRustle();
-                        },
-                        onLongPress: () => _showTableQuickMenu(item),
-                        child: Draggable<String>(
-                          data: item.id,
-                          onDragStarted: () {
-                            setState(() {
-                              _draggingGameId = item.id;
-                              _tableMode = TableLayoutMode.free;
-                            });
                           },
-                          onDragEnd: (details) {
-                            setState(() => _draggingGameId = null);
-                            final render =
-                                context.findRenderObject() as RenderBox?;
-                            if (render == null) return;
-                            final local =
-                                render.globalToLocal(details.offset);
-                            final matLeft = stageWidth * 0.1;
-                            const matTop = 36.0;
-                            final matW = stageWidth * 0.8;
-                            final nx =
-                                ((local.dx - matLeft) / matW).clamp(-0.2, 1.2);
-                            final ny =
-                                ((local.dy - matTop) / matH).clamp(-0.22, 1.22);
-                            setState(() {
-                              final piece = _freePieces[item.id];
-                              if (piece == null) return;
-                              piece.nx = nx;
-                              piece.ny = ny;
-                              String? stackOn;
-                              for (final other in tableItems) {
-                                if (other.id == item.id) continue;
-                                final o = _freePieces[other.id];
-                                if (o == null) continue;
-                                if ((o.nx - nx).abs() < 0.07 &&
-                                    (o.ny - ny).abs() < 0.07) {
-                                  stackOn = other.id;
-                                  break;
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _tableGameIds.remove(item.id);
+                                _tableGameIds.add(item.id);
+                                _tableGameIds =
+                                    _tableGameIds.toSet().toList();
+                                if (_selectedGameId == item.id) {
+                                  _openSelectedBox(item);
+                                } else {
+                                  _selectedGameId = item.id;
+                                  _camera = BoardgameRoomCamera.table;
                                 }
+                              });
+                              _sound.playCardRustle();
+                            },
+                            onLongPress: () => _showTableQuickMenu(item),
+                            onPanStart: (details) {
+                              final box =
+                                  context.findRenderObject() as RenderBox?;
+                              if (box == null) return;
+                              final local =
+                                  box.globalToLocal(details.globalPosition);
+                              setState(() {
+                                _cancelTidyFor(item.id);
+                                _draggingGameId = item.id;
+                                _panOutsideHint = false;
+                                _panGrabOffset = Offset(
+                                  local.dx - left,
+                                  local.dy - top,
+                                );
+                                // Bring to front immediately
+                                _tableGameIds.remove(item.id);
+                                _tableGameIds.add(item.id);
+                                _tableGameIds =
+                                    _tableGameIds.toSet().toList();
+                                p.stackParentId = null;
+                                p.falling = false;
+                                p.fallT = 0;
+                                p.tipAngle = 0;
+                              });
+                            },
+                            onPanUpdate: (details) {
+                              final box =
+                                  context.findRenderObject() as RenderBox?;
+                              if (box == null) return;
+                              final local =
+                                  box.globalToLocal(details.globalPosition);
+                              final grab = _panGrabOffset ?? Offset(w / 2, w / 2);
+                              final pieceLocal = Offset(
+                                local.dx - grab.dx,
+                                local.dy - grab.dy,
+                              );
+                              // pieceLocal = top-left in mat stack coords (1:1).
+                              final norm = localToNorm(pieceLocal, w);
+                              setState(() {
+                                p.nx = norm.dx;
+                                p.ny = norm.dy;
+                                _panOutsideHint =
+                                    _isNearOutsideTable(p.nx, p.ny);
+                              });
+                            },
+                            onPanEnd: (_) {
+                              final wasOutside =
+                                  _isClearlyOutsideTable(p.nx, p.ny);
+                              setState(() {
+                                _draggingGameId = null;
+                                _panGrabOffset = null;
+                                _panOutsideHint = false;
+                                _tableGameIds =
+                                    _tableGameIds.toSet().toList();
+                              });
+                              if (wasOutside) {
+                                _checkTableEdgeDrop(item.id);
+                              } else {
+                                setState(() {
+                                  p.nx = p.nx.clamp(0.0, 1.0);
+                                  p.ny = p.ny.clamp(0.0, 1.0);
+                                  p.tipAngle = 0;
+                                });
+                                _saveFreeTable();
+                                _sound.playBoxPlace(
+                                  pitch: _formatOf(item).soundPitch,
+                                );
                               }
-                              piece.stackParentId = stackOn;
-                              if (stackOn != null) {
-                                piece.nx =
-                                    _freePieces[stackOn]!.nx + 0.012;
-                                piece.ny =
-                                    _freePieces[stackOn]!.ny + 0.01;
-                                piece.rotation =
-                                    (math.Random(item.id.hashCode).nextDouble() -
-                                            0.5) *
-                                        0.087; // ±2.5°
-                              }
-                            });
-                            _saveFreeTable();
-                            _sound.playBoxPlace(
-                              pitch: _formatOf(item).soundPitch,
-                            );
-                            _evaluateStackBalance(item.id);
-                            _checkTableEdgeDrop(item.id);
-                          },
-                          feedback: Material(
-                            color: Colors.transparent,
-                            child: _buildTableBox3D(
-                              item,
-                              width: w * 0.9,
-                              isHovered: true,
-                              stackElevation: depth,
+                            },
+                            onPanCancel: () {
+                              setState(() {
+                                _draggingGameId = null;
+                                _panGrabOffset = null;
+                                _panOutsideHint = false;
+                                p.tipAngle = 0;
+                                p.nx = p.nx.clamp(0.0, 1.0);
+                                p.ny = p.ny.clamp(0.0, 1.0);
+                              });
+                              _saveFreeTable();
+                            },
+                            child: DecoratedBox(
+                              decoration: outsideHint
+                                  ? BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: _amber.withValues(alpha: 0.55),
+                                        width: 1.5,
+                                      ),
+                                    )
+                                  : const BoxDecoration(),
+                              child: _buildTableBox3D(
+                                item,
+                                width: w,
+                                isHovered: dragging ||
+                                    _selectedGameId == item.id,
+                                stackElevation: dragging ? 3 : 0,
+                              ),
                             ),
-                          ),
-                          childWhenDragging: Opacity(
-                            opacity: 0.25,
-                            child: _buildTableBox3D(
-                              item,
-                              width: w,
-                              stackElevation: depth,
-                            ),
-                          ),
-                          child: _buildTableBox3D(
-                            item,
-                            width: w,
-                            isHovered: _selectedGameId == item.id,
-                            stackElevation: depth,
                           ),
                         ),
-                      ),
                       ),
                     ),
                   ),
@@ -4040,49 +4463,72 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   Widget _buildLampCord() {
-    const anchorX = 55.0;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () {
-        _cordLengthVel = 260;
-        _cordAngularVel += 2.2;
-        _triggerLampToggle();
-      },
-      onPanStart: (_) {
-        _isDraggingCord = true;
-        _triggeredOnCurrentDrag = false;
-      },
-      onPanUpdate: (details) {
-        final dx = details.localPosition.dx - anchorX;
-        final dy = details.localPosition.dy.clamp(30.0, 175.0);
-        final angle = math.atan2(dx, dy).clamp(-0.95, 0.95);
-        final length = math.sqrt(dx * dx + dy * dy).clamp(58.0, 165.0);
-        setState(() {
-          _cordAngle = angle;
-          _cordLength = length;
-        });
-        if (length > _cordRestLength + 28 && !_triggeredOnCurrentDrag) {
-          _triggeredOnCurrentDrag = true;
-          _triggerLampToggle();
-        }
-      },
-      onPanEnd: (details) {
-        _isDraggingCord = false;
-        _cordAngularVel =
-            (details.velocity.pixelsPerSecond.dx / 180.0).clamp(-8.0, 8.0);
-      },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.grab,
-        child: CustomPaint(
-          painter: _LampCordPainter(
-            anchorX: anchorX,
-            angle: _cordAngle,
-            length: _cordLength,
-            lampOn: _lampOn,
-            candleMode: _tavernCandleMode,
+    const anchorX = 21.0;
+    final pomY = _cordLength.clamp(58.0, 165.0);
+    return SizedBox(
+      width: 42,
+      height: (pomY + 28).clamp(90.0, 200.0),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _LampCordPainter(
+                  anchorX: anchorX,
+                  angle: _cordAngle,
+                  length: _cordLength,
+                  lampOn: _lampOn,
+                  candleMode: _tavernCandleMode,
+                ),
+              ),
+            ),
           ),
-          child: const SizedBox.expand(),
-        ),
+          // Hit zone strictly around cord + pompon
+          Positioned(
+            left: 0,
+            right: 0,
+            top: (pomY - 22).clamp(0.0, 160.0),
+            height: 44,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                _cordLengthVel = 260;
+                _cordAngularVel += 2.2;
+                _triggerLampToggle();
+              },
+              onPanStart: (_) {
+                _isDraggingCord = true;
+                _triggeredOnCurrentDrag = false;
+              },
+              onPanUpdate: (details) {
+                final localDy =
+                    details.localPosition.dy + (pomY - 22).clamp(0.0, 160.0);
+                final dx = details.localPosition.dx - anchorX;
+                final dy = localDy.clamp(30.0, 175.0);
+                final angle = math.atan2(dx, dy).clamp(-0.95, 0.95);
+                final length = math.sqrt(dx * dx + dy * dy).clamp(58.0, 165.0);
+                setState(() {
+                  _cordAngle = angle;
+                  _cordLength = length;
+                });
+                if (length > _cordRestLength + 28 && !_triggeredOnCurrentDrag) {
+                  _triggeredOnCurrentDrag = true;
+                  _triggerLampToggle();
+                }
+              },
+              onPanEnd: (details) {
+                _isDraggingCord = false;
+                _cordAngularVel =
+                    (details.velocity.pixelsPerSecond.dx / 180.0).clamp(-8.0, 8.0);
+              },
+              child: MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
