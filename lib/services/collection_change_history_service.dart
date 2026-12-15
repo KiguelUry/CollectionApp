@@ -264,6 +264,25 @@ class CollectionChangeHistoryService {
         'category': item.category.dbValue,
         'image_url': item.imageUrl,
         'is_wishlist': item.isWishlist,
+        if (item.isExpansion) 'is_expansion': true,
+      },
+      detail: item.isExpansion ? '🧩 Extension ajoutée' : null,
+    );
+  }
+
+  /// Wishlist → Collection (ex. « Je l'ai ! »).
+  Future<void> recordWishlistToCollection(CollectionItem item) async {
+    await _record(
+      action: 'wishlist_to_collection',
+      item: item,
+      detail: '🎉 Passé en collection',
+      snapshot: {
+        'id': item.id,
+        'title': item.title,
+        'category': item.category.dbValue,
+        'image_url': item.imageUrl,
+        'is_wishlist': false,
+        'from_wishlist': true,
       },
     );
   }

@@ -5,21 +5,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Disposition modulaire de l’armoire en U.
 class KallaxLayoutConfig {
+  /// Format fixe universel : 3×(2+4+2) = 24 cases.
   KallaxLayoutConfig({
     this.rows = 3,
-    this.centerCols = 7,
-    this.leftWingCols = 1,
-    this.rightWingCols = 1,
+    this.centerCols = 4,
+    this.leftWingCols = 2,
+    this.rightWingCols = 2,
   });
 
-  int rows; // 2–5
-  int centerCols; // 3–7
-  int leftWingCols; // 0–2
-  int rightWingCols; // 0–2
+  int rows; // figé 3
+  int centerCols; // figé 4
+  int leftWingCols; // figé 2
+  int rightWingCols; // figé 2
 
   static const prefsKey = 'bg_kallax_layout_v1';
   /// Une seule vraie boîte par case (plus de grille 2×2).
   static const maxStackPerCubby = 1;
+
+  /// Disposition unique Gauche 6 · Centre 12 · Droite 6.
+  static KallaxLayoutConfig fixed24() => KallaxLayoutConfig();
 
   int get leftCount => rows * leftWingCols;
   int get centerCount => rows * centerCols;
@@ -46,11 +50,11 @@ class KallaxLayoutConfig {
       );
 
   void clamp() {
-    // Disposition fixe (pas de scroll) : 2–5 rangées → ~14–35 cases max.
-    rows = rows.clamp(2, 5);
-    centerCols = centerCols.clamp(3, 7);
-    leftWingCols = leftWingCols.clamp(0, 2);
-    rightWingCols = rightWingCols.clamp(0, 2);
+    // Format unique 24 cases — ignore toute autre géométrie.
+    rows = 3;
+    centerCols = 4;
+    leftWingCols = 2;
+    rightWingCols = 2;
   }
 
   Map<String, dynamic> toJson() => {

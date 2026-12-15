@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_item.dart';
+import '../services/collection_change_history_service.dart';
 import '../services/collection_refresh.dart';
 import '../utils/collection_item_scope.dart';
 import '../utils/whereabouts_apply.dart';
@@ -53,6 +54,9 @@ Future<bool> promoteWishlistToCollection(
   }).eq('id', item.id);
 
   CollectionRefresh.instance.bump();
+  await CollectionChangeHistoryService.instance.recordWishlistToCollection(
+    promoted,
+  );
   return true;
 }
 

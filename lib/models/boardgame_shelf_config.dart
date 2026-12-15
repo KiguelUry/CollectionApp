@@ -3,60 +3,61 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// État sérialisable de l'armoire (prêt Profil / Amis / Supabase).
+/// Armoire fixe universelle : 24 cases (Gauche 6 · Centre 12 · Droite 6).
 class BoardgameShelfConfig {
   BoardgameShelfConfig({
     this.woodTheme = 'rustic',
     this.tableTheme = 'greenFelt',
-    this.preset = 'standardU',
-    this.rows = 3,
-    this.centerCols = 5,
-    this.leftWingCols = 1,
-    this.rightWingCols = 1,
     List<String?>? cubbyItemIds,
-  }) : cubbyItemIds = cubbyItemIds ?? [];
+  }) : cubbyItemIds = _normalizeIds(cubbyItemIds);
 
   String woodTheme;
   String tableTheme;
-  String preset;
-  int rows;
-  int centerCols;
-  int leftWingCols;
-  int rightWingCols;
 
-  /// Une entrée par case Kallax : id du jeu ou null si vide.
+  /// Toujours 24 entrées : id du jeu ou null si vide.
   List<String?> cubbyItemIds;
 
   static const prefsKey = 'bg_shelf_config_v1';
+  static const slotCount = 24;
+  static const leftCount = 6;
+  static const centerCount = 12;
+  static const rightCount = 6;
 
-  int get slotCount =>
-      rows * (leftWingCols + centerCols + rightWingCols);
+  /// Indices : Gauche 0..5, Centre 6..17, Droite 18..23.
+  static List<int> get leftIndices => List.generate(leftCount, (i) => i);
+  static List<int> get centerIndices =>
+      List.generate(centerCount, (i) => leftCount + i);
+  static List<int> get rightIndices =>
+      List.generate(rightCount, (i) => leftCount + centerCount + i);
+
+  static List<String?> _normalizeIds(List<String?>? raw) {
+    final out = List<String?>.filled(slotCount, null);
+    if (raw == null) return out;
+    for (var i = 0; i < slotCount && i < raw.length; i++) {
+      final v = raw[i];
+      out[i] = (v == null || v.isEmpty) ? null : v;
+    }
+    return out;
+  }
 
   Map<String, dynamic> toJson() => {
         'woodTheme': woodTheme,
         'tableTheme': tableTheme,
-        'preset': preset,
-        'rows': rows,
-        'centerCols': centerCols,
-        'leftWingCols': leftWingCols,
-        'rightWingCols': rightWingCols,
+        'preset': 'fixed24',
+        'rows': 3,
+        'centerCols': 4,
+        'leftWingCols': 2,
+        'rightWingCols': 2,
         'cubbyItemIds': cubbyItemIds,
       };
 
   factory BoardgameShelfConfig.fromJson(Map<String, dynamic> j) {
-    final ids = (j['cubbyItemIds'] as List?)
-            ?.map((e) => e?.toString())
-            .toList() ??
-        <String?>[];
     return BoardgameShelfConfig(
       woodTheme: j['woodTheme'] as String? ?? 'rustic',
       tableTheme: j['tableTheme'] as String? ?? 'greenFelt',
-      preset: j['preset'] as String? ?? 'standardU',
-      rows: (j['rows'] as num?)?.toInt() ?? 3,
-      centerCols: (j['centerCols'] as num?)?.toInt() ?? 5,
-      leftWingCols: (j['leftWingCols'] as num?)?.toInt() ?? 1,
-      rightWingCols: (j['rightWingCols'] as num?)?.toInt() ?? 1,
-      cubbyItemIds: ids,
+      cubbyItemIds: (j['cubbyItemIds'] as List?)
+          ?.map((e) => e?.toString())
+          .toList(),
     );
   }
 
@@ -82,21 +83,11 @@ class BoardgameShelfConfig {
   BoardgameShelfConfig copyWith({
     String? woodTheme,
     String? tableTheme,
-    String? preset,
-    int? rows,
-    int? centerCols,
-    int? leftWingCols,
-    int? rightWingCols,
     List<String?>? cubbyItemIds,
   }) =>
       BoardgameShelfConfig(
         woodTheme: woodTheme ?? this.woodTheme,
         tableTheme: tableTheme ?? this.tableTheme,
-        preset: preset ?? this.preset,
-        rows: rows ?? this.rows,
-        centerCols: centerCols ?? this.centerCols,
-        leftWingCols: leftWingCols ?? this.leftWingCols,
-        rightWingCols: rightWingCols ?? this.rightWingCols,
         cubbyItemIds: cubbyItemIds ?? List<String?>.from(this.cubbyItemIds),
       );
 }

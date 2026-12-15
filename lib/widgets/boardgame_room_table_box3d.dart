@@ -133,8 +133,8 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                       if (hasImage)
                         BggNetworkImage(
                           url: imageUrl!,
-                          fit: BoxFit.cover,
-                          boxedCover: false,
+                          fit: BoxFit.contain,
+                          boxedCover: true,
                           compact: cacheWidth <= 240,
                           cacheWidth: cacheWidth,
                         )

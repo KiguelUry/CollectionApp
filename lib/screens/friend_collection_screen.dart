@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/boardgame_play_session.dart';
+import '../models/boardgame_shelf_config.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/user_profile.dart';
+import '../services/boardgame_shelf_sync_service.dart';
 import '../services/friend_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/player_alias_service.dart';
@@ -24,6 +26,7 @@ import '../utils/active_categories.dart';
 import '../utils/hub_owned_count.dart';
 import '../utils/item_search.dart';
 import '../utils/pantheon_ranking.dart';
+import '../widgets/boardgame_shelf_showcase.dart';
 import '../widgets/collection_cover_image.dart';
 import '../widgets/collection_item_tile.dart';
 import '../widgets/profile/own_profile_panel.dart';
@@ -95,6 +98,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   List<String> _pantheonIds = [];
   int _pantheonCap = 10;
   bool _pantheonConfigured = false;
+  BoardgameShelfConfig? _shelfConfig;
   bool _mine = false;
   String? _bio;
   int? _playsTogether;
@@ -234,6 +238,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       await Future.wait([
         overlapFuture.then((v) => _overlap = v),
         _loadPantheon(),
+        _loadShelfConfig(),
         if (!_mine)
           _countPlaysTogether().then((v) {
             _playsTogether = v;
@@ -618,6 +623,54 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     }
   }
 
+  Future<void> _loadShelfConfig() async {
+    try {
+      if (_mine) {
+        _shelfConfig = await BoardgameShelfSyncService.instance.loadMerged();
+      } else {
+        _shelfConfig = await BoardgameShelfSyncService.instance
+            .fetchRemote(userId: widget.profileId);
+      }
+    } catch (_) {
+      _shelfConfig = null;
+    }
+  }
+
+  Map<String, CollectionItem> _shelfItemsById() {
+    final map = <String, CollectionItem>{};
+    for (final item in [..._collectionItems, ..._groupItems]) {
+      if (item.category != CollectionCategory.boardgame) continue;
+      map[item.id] = item;
+    }
+    return map;
+  }
+
+  Widget _shelfBlock() {
+    final cfg = _shelfConfig;
+    if (cfg == null) return const SizedBox.shrink();
+    final filled = cfg.cubbyItemIds.whereType<String>().isNotEmpty;
+    if (!filled) return const SizedBox.shrink();
+    final byId = _shelfItemsById();
+    // Masquer si aucune case ne résout un jeu visible.
+    final anyVisible = cfg.cubbyItemIds.any((id) => id != null && byId.containsKey(id));
+    if (!anyVisible && !_mine) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: BoardgameShelfShowcase(
+        config: cfg,
+        itemsById: byId,
+        title: _mine ? 'Armoire ludothèque' : 'Armoire de ${widget.username}',
+        onOpenItem: (item) => _openItem(item),
+      ),
+    );
+  }
+
   Future<void> _savePantheon(List<String> ids) async {
     if (!_mine) return;
     final unique = <String>[];
@@ -926,6 +979,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
           _profileStats(),
           const SizedBox(height: 16),
           _pantheonBlock(),
+          const SizedBox(height: 16),
+          _shelfBlock(),
         ],
       );
     }
@@ -1030,6 +1085,11 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
             Theme(
               data: ThemeData.dark(useMaterial3: true),
               child: _pantheonBlock(),
+            ),
+            const SizedBox(height: 16),
+            Theme(
+              data: ThemeData.dark(useMaterial3: true),
+              child: _shelfBlock(),
             ),
             const SizedBox(height: 16),
             _recentAddsRibbon(),

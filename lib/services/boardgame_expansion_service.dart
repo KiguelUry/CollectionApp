@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/bgg_service.dart';
+import '../services/collection_change_history_service.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
 import '../utils/boardgame_cover.dart';
@@ -257,7 +258,9 @@ class BoardgameExpansionService {
 
     await syncLegacyOwnedIds(base);
     CollectionRefresh.instance.bump();
-    return CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    final created = CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    await CollectionChangeHistoryService.instance.recordAdded(created);
+    return created;
   }
 
   Future<void> unlinkExpansionFromBase({
@@ -332,7 +335,9 @@ class BoardgameExpansionService {
         .single();
 
     CollectionRefresh.instance.bump();
-    return CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    final created = CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    await CollectionChangeHistoryService.instance.recordAdded(created);
+    return created;
   }
 
   /// Rattache une extension orpheline au jeu de base (crée la base si besoin).
@@ -443,7 +448,9 @@ class BoardgameExpansionService {
         .select()
         .single();
 
-    return CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    final created = CollectionItem.fromJson(Map<String, dynamic>.from(inserted));
+    await CollectionChangeHistoryService.instance.recordAdded(created);
+    return created;
   }
 
   Map<String, dynamic> _expansionMeta({
