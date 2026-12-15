@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class KallaxLayoutConfig {
   KallaxLayoutConfig({
     this.rows = 3,
-    this.centerCols = 5,
+    this.centerCols = 7,
     this.leftWingCols = 1,
     this.rightWingCols = 1,
   });
@@ -18,7 +18,7 @@ class KallaxLayoutConfig {
   int rightWingCols; // 0–2
 
   static const prefsKey = 'bg_kallax_layout_v1';
-  static const maxStackPerCubby = 5;
+  static const maxStackPerCubby = 4;
 
   int get leftCount => rows * leftWingCols;
   int get centerCount => rows * centerCols;
@@ -91,7 +91,8 @@ class KallaxLayoutConfig {
   static KallaxLayoutConfig presetCompact() =>
       KallaxLayoutConfig(rows: 3, centerCols: 4, leftWingCols: 0, rightWingCols: 0);
 
-  static KallaxLayoutConfig presetStandardU() => KallaxLayoutConfig();
+  static KallaxLayoutConfig presetStandardU() =>
+      KallaxLayoutConfig(rows: 3, centerCols: 5, leftWingCols: 1, rightWingCols: 1);
 
   static KallaxLayoutConfig presetLarge() =>
       KallaxLayoutConfig(rows: 4, centerCols: 6, leftWingCols: 1, rightWingCols: 1);

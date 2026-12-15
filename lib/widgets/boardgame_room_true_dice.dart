@@ -2,213 +2,159 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Orientations cibles : face [1..6] bien face caméra.
-class DiceFacePose {
-  const DiceFacePose(this.rx, this.ry);
-  final double rx;
-  final double ry;
-
-  static const map = <int, DiceFacePose>{
-    1: DiceFacePose(0.15, 0.20),
-    2: DiceFacePose(-math.pi / 2 + 0.12, 0.18),
-    3: DiceFacePose(0.12, math.pi / 2 + 0.12),
-    4: DiceFacePose(0.12, -math.pi / 2 + 0.12),
-    5: DiceFacePose(math.pi / 2 + 0.12, 0.18),
-    6: DiceFacePose(math.pi - 0.15, 0.20),
-  };
-
-  static DiceFacePose forFace(int face) => map[face.clamp(1, 6)]!;
-}
-
-/// Cube 3D à 6 faces avec vrai backface culling.
-class BoardgameTrueDice3DPainter extends CustomPainter {
-  BoardgameTrueDice3DPainter({
-    required this.rotX,
-    required this.rotY,
-    this.sizeFactor = 1,
+/// Dé polyédrique noir & or (silhouette facettée type d20) + chiffre central.
+class BoardgamePolyDicePainter extends CustomPainter {
+  BoardgamePolyDicePainter({
+    required this.sides,
+    required this.value,
+    required this.spin,
+    this.glow = 0,
   });
 
-  final double rotX;
-  final double rotY;
-  final double sizeFactor;
-
-  static const _pips = <int, List<Offset>>{
-    1: [Offset(0, 0)],
-    2: [Offset(-0.45, -0.45), Offset(0.45, 0.45)],
-    3: [Offset(-0.45, -0.45), Offset(0, 0), Offset(0.45, 0.45)],
-    4: [
-      Offset(-0.45, -0.45),
-      Offset(0.45, -0.45),
-      Offset(-0.45, 0.45),
-      Offset(0.45, 0.45),
-    ],
-    5: [
-      Offset(-0.45, -0.45),
-      Offset(0.45, -0.45),
-      Offset(0, 0),
-      Offset(-0.45, 0.45),
-      Offset(0.45, 0.45),
-    ],
-    6: [
-      Offset(-0.45, -0.55),
-      Offset(0.45, -0.55),
-      Offset(-0.45, 0),
-      Offset(0.45, 0),
-      Offset(-0.45, 0.55),
-      Offset(0.45, 0.55),
-    ],
-  };
+  final int sides;
+  final int value;
+  final double spin;
+  final double glow;
 
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final cy = size.height / 2;
-    final half = math.min(size.width, size.height) * 0.32 * sizeFactor;
+    final r = math.min(size.width, size.height) * 0.42;
 
-    final verts = <Offset3>[
-      for (final x in [-1.0, 1.0])
-        for (final y in [-1.0, 1.0])
-          for (final z in [-1.0, 1.0]) Offset3(x * half, y * half, z * half),
-    ];
-
-    Offset3 rotate(Offset3 v) {
-      final cosX = math.cos(rotX);
-      final sinX = math.sin(rotX);
-      final y1 = v.y * cosX - v.z * sinX;
-      final z1 = v.y * sinX + v.z * cosX;
-      final cosY = math.cos(rotY);
-      final sinY = math.sin(rotY);
-      final x2 = v.x * cosY + z1 * sinY;
-      final z2 = -v.x * sinY + z1 * cosY;
-      return Offset3(x2, y1, z2);
-    }
-
-    final rotated = verts.map(rotate).toList();
-
-    // Local normals before rotation (outward)
-    final faceDefs = <(List<int>, int, Offset3)>[
-      ([1, 5, 7, 3], 1, const Offset3(0, 0, 1)),
-      ([0, 2, 6, 4], 6, const Offset3(0, 0, -1)),
-      ([2, 3, 7, 6], 2, const Offset3(0, 1, 0)),
-      ([0, 4, 5, 1], 5, const Offset3(0, -1, 0)),
-      ([4, 6, 7, 5], 3, const Offset3(1, 0, 0)),
-      ([0, 1, 3, 2], 4, const Offset3(-1, 0, 0)),
-    ];
-
-    final projected = rotated
-        .map(
-          (v) => Offset(
-            cx + v.x * (1 + v.z * 0.0018),
-            cy + v.y * (1 + v.z * 0.0018),
-          ),
-        )
-        .toList();
-
-    final faceData = <({double z, List<Offset> pts, int pip, double facing})>[];
-    for (final (idx, pip, localN) in faceDefs) {
-      final n = rotate(localN);
-      // Vrai backface culling : normale vers +Z caméra
-      if (n.z <= 0.02) continue;
-      final pts = [for (final i in idx) projected[i]];
-      final zAvg = (rotated[idx[0]].z +
-              rotated[idx[1]].z +
-              rotated[idx[2]].z +
-              rotated[idx[3]].z) /
-          4;
-      faceData.add((z: zAvg, pts: pts, pip: pip, facing: n.z));
-    }
-    faceData.sort((a, b) => a.z.compareTo(b.z));
-
+    // Soft contact shadow
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(cx, cy + half * 1.35),
-        width: half * 2.2,
-        height: half * 0.55,
+        center: Offset(cx, cy + r * 0.95),
+        width: r * 1.7,
+        height: r * 0.42,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.35)
+        ..color = Colors.black.withValues(alpha: 0.4)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
 
-    for (final f in faceData) {
-      final path = Path()..addPolygon(f.pts, true);
-      final shade = (0.55 + 0.45 * f.facing).clamp(0.55, 1.0);
-      final base = Color.lerp(
-        const Color(0xFF1A1A20),
-        const Color(0xFF2E2E38),
-        shade,
-      )!;
-      canvas.drawPath(path, Paint()..color = base);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4
-          ..color = const Color(0xFFF59E0B).withValues(alpha: 0.55),
+    final facets = sides.clamp(6, 20);
+    final rot = spin * math.pi * 2;
+    final path = Path();
+    for (var i = 0; i < facets; i++) {
+      final a1 = rot + (i / facets) * math.pi * 2 - math.pi / 2;
+      final a2 = rot + ((i + 0.5) / facets) * math.pi * 2 - math.pi / 2;
+      final outer = Offset(cx + math.cos(a1) * r, cy + math.sin(a1) * r * 0.92);
+      final dent = Offset(
+        cx + math.cos(a2) * r * 0.78,
+        cy + math.sin(a2) * r * 0.72,
       );
-
-      final center = Offset(
-        (f.pts[0].dx + f.pts[1].dx + f.pts[2].dx + f.pts[3].dx) / 4,
-        (f.pts[0].dy + f.pts[1].dy + f.pts[2].dy + f.pts[3].dy) / 4,
-      );
-      for (final pip in _pips[f.pip] ?? const <Offset>[]) {
-        final right = Offset(
-          (f.pts[1].dx - f.pts[0].dx + f.pts[2].dx - f.pts[3].dx) / 4,
-          (f.pts[1].dy - f.pts[0].dy + f.pts[2].dy - f.pts[3].dy) / 4,
-        );
-        final up = Offset(
-          (f.pts[3].dx - f.pts[0].dx + f.pts[2].dx - f.pts[1].dx) / 4,
-          (f.pts[3].dy - f.pts[0].dy + f.pts[2].dy - f.pts[1].dy) / 4,
-        );
-        final p = center + right * pip.dx * 1.6 + up * pip.dy * 1.6;
-        canvas.drawCircle(
-          p,
-          half * 0.12,
-          Paint()
-            ..color = const Color(0xFFF59E0B).withValues(alpha: 0.35)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
-        );
-        canvas.drawCircle(
-          p,
-          half * 0.09,
-          Paint()..color = const Color(0xFFFBBF24),
-        );
+      if (i == 0) {
+        path.moveTo(outer.dx, outer.dy);
+      } else {
+        path.lineTo(outer.dx, outer.dy);
       }
+      path.lineTo(dent.dx, dent.dy);
     }
+    path.close();
+
+    // Body
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF2A2A32), Color(0xFF121216), Color(0xFF0A0A0C)],
+        ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: r)),
+    );
+
+    // Gold rim
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = const Color(0xFFF59E0B).withValues(alpha: 0.75 + glow * 0.2),
+    );
+
+    // Inner facet lines
+    final facetPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7
+      ..color = const Color(0xFFFBBF24).withValues(alpha: 0.22);
+    for (var i = 0; i < facets; i++) {
+      final a = rot + (i / facets) * math.pi * 2 - math.pi / 2;
+      canvas.drawLine(
+        Offset(cx, cy),
+        Offset(cx + math.cos(a) * r * 0.88, cy + math.sin(a) * r * 0.8),
+        facetPaint,
+      );
+    }
+
+    // Top highlight facet
+    final hi = Path()
+      ..moveTo(cx, cy - r * 0.15)
+      ..lineTo(cx - r * 0.32, cy - r * 0.55)
+      ..lineTo(cx + r * 0.28, cy - r * 0.58)
+      ..close();
+    canvas.drawPath(
+      hi,
+      Paint()..color = Colors.white.withValues(alpha: 0.1 + glow * 0.08),
+    );
+
+    // Central gold number / dX label
+    final label = value > 0 ? '$value' : 'd$sides';
+    final tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: const Color(0xFFFBBF24),
+          fontSize: label.length >= 3 ? 16 : (label.length == 2 ? 20 : 24),
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.5,
+          shadows: [
+            Shadow(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+              blurRadius: 8,
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(cx - tp.width / 2, cy - tp.height / 2));
   }
 
   @override
-  bool shouldRepaint(covariant BoardgameTrueDice3DPainter old) =>
-      old.rotX != rotX || old.rotY != rotY || old.sizeFactor != sizeFactor;
+  bool shouldRepaint(covariant BoardgamePolyDicePainter old) =>
+      old.sides != sides ||
+      old.value != value ||
+      old.spin != spin ||
+      old.glow != glow;
 }
 
-class Offset3 {
-  const Offset3(this.x, this.y, this.z);
-  final double x, y, z;
-}
-
-/// Widget dé 3D : spin puis pose sur la face tirée.
+/// Widget dé polyédrique : spin puis résultat.
 class BoardgameTrueDice3D extends StatelessWidget {
   const BoardgameTrueDice3D({
     super.key,
     required this.animation,
     required this.holdProgress,
+    required this.sides,
     required this.face,
     required this.onTap,
     required this.onLongPressStart,
     required this.onLongPressEnd,
+    this.rollingFace,
   });
 
   final Animation<double> animation;
   final double holdProgress;
-  final int face;
+  final int sides;
+  final int face; // 0 = show dX at rest before first roll
+  final int? rollingFace;
   final VoidCallback onTap;
   final VoidCallback onLongPressStart;
   final VoidCallback onLongPressEnd;
 
   @override
   Widget build(BuildContext context) {
-    final pose = DiceFacePose.forFace(face);
     return GestureDetector(
       onTap: onTap,
       onLongPressStart: (_) => onLongPressStart(),
@@ -222,13 +168,14 @@ class BoardgameTrueDice3D extends StatelessWidget {
               animation: animation,
               builder: (context, _) {
                 final t = Curves.easeOutCubic.transform(animation.value);
-                final spinX = t * math.pi * 4.2;
-                final spinY = t * math.pi * 5.1;
-                final bounce = math.sin(t * math.pi) * -18;
-                // Blend spin → target pose
-                final useRx = (1 - t) * (0.55 + spinX) + t * pose.rx;
-                final useRy = (1 - t) * (0.70 + spinY) + t * pose.ry;
-                final idle = animation.value == 0;
+                final spinning = animation.value > 0 && animation.value < 1;
+                final display = spinning
+                    ? (rollingFace ??
+                        (1 +
+                            ((t * sides * 3.7).floor() %
+                                math.max(sides, 1))))
+                    : face;
+                final bounce = math.sin(t * math.pi) * -14;
                 return Stack(
                   alignment: Alignment.center,
                   children: [
@@ -248,9 +195,11 @@ class BoardgameTrueDice3D extends StatelessWidget {
                       offset: Offset(0, bounce),
                       child: CustomPaint(
                         size: const Size(68, 68),
-                        painter: BoardgameTrueDice3DPainter(
-                          rotX: idle ? pose.rx : useRx,
-                          rotY: idle ? pose.ry : useRy,
+                        painter: BoardgamePolyDicePainter(
+                          sides: math.max(sides, 2),
+                          value: display,
+                          spin: spinning ? t * 1.8 : 0.08,
+                          glow: spinning ? 0.4 : 0.15,
                         ),
                       ),
                     ),
@@ -258,13 +207,13 @@ class BoardgameTrueDice3D extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Tirage 3D',
+            const SizedBox(height: 4),
+            Text(
+              face > 0 ? 'd$sides · $face' : 'd$sides',
               style: TextStyle(
-                color: Color(0xFFA1A1AA),
+                color: const Color(0xFFFBBF24).withValues(alpha: 0.9),
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],

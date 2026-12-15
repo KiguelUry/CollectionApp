@@ -86,12 +86,15 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                     children: [
                       ColoredBox(color: color),
                       if (imageUrl != null && imageUrl!.isNotEmpty)
-                        Transform.scale(
-                          scale: 1.04,
-                          child: BggNetworkImage(
-                            url: imageUrl!,
-                            fit: BoxFit.cover,
-                            boxedCover: true,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: Transform.scale(
+                            scale: 1.06,
+                            child: BggNetworkImage(
+                              url: imageUrl!,
+                              fit: BoxFit.cover,
+                              boxedCover: true,
+                            ),
                           ),
                         ),
                       // Reflet supérieur
