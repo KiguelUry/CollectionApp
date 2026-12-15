@@ -16,7 +16,7 @@ void main() {
       );
 
   testWidgets('BoardgameRoomHero monte la ludothèque', (tester) async {
-    tester.view.physicalSize = const Size(1100, 1400);
+    tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -32,6 +32,8 @@ void main() {
                 item('3', '7 Wonders'),
               ],
               totalGamesCount: 3,
+              baseGamesCount: 3,
+              expansionsCount: 0,
               wishlistCount: 1,
               favoritesCount: 2,
               totalPlaysCount: 4,
@@ -49,6 +51,7 @@ void main() {
 
     await tester.pump();
     expect(find.text('Ma collection'), findsOneWidget);
+    expect(find.textContaining('jeux'), findsWidgets);
     expect(find.textContaining('Tirez 3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

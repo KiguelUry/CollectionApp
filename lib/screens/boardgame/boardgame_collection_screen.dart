@@ -69,9 +69,12 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
             isFavorite: i.isFavorite,
             isLoaned: i.isOnLoan,
             loanedTo: i.loanedToName,
+            isExpansion: i.isExpansion,
           ),
       ];
 
+  int get _baseCount => _owned.where((i) => !i.isExpansion).length;
+  int get _expCount => _owned.where((i) => i.isExpansion).length;
   int get _favCount => _owned.where((i) => i.isFavorite).length;
   int get _playsSum =>
       _owned.fold<int>(0, (a, i) => a + (i.gamesPlayed ?? 0));
@@ -115,6 +118,8 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
                         BoardgameRoomHero(
                           items: _tableItems,
                           totalGamesCount: _owned.length,
+                          baseGamesCount: _baseCount,
+                          expansionsCount: _expCount,
                           wishlistCount: _wishlist.length,
                           favoritesCount: _favCount,
                           totalPlaysCount: _playsSum,

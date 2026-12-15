@@ -1,7 +1,14 @@
 import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+
+import '../utils/cover_image_url.dart';
+import 'bgg_network_image.dart';
+import 'boardgame_room_piece_art.dart';
+import 'boardgame_room_true_dice.dart';
 
 /// Modèle léger indépendant pour brancher facilement tes CollectionItem Paloma.
 class BoardgameTableItem {
@@ -19,6 +26,7 @@ class BoardgameTableItem {
     this.isLoaned = false,
     this.loanedTo,
     this.categories = const [],
+    this.isExpansion = false,
   });
 
   final String id;
@@ -34,6 +42,7 @@ class BoardgameTableItem {
   final bool isLoaned;
   final String? loanedTo;
   final List<String> categories;
+  final bool isExpansion;
 
   String get playersLabel {
     if (minPlayers == null && maxPlayers == null) return '—';
@@ -54,7 +63,7 @@ enum ShelfDisplayMode { mixed, spines, covers }
 
 enum TableCardStyle { realCovers, minimalist }
 
-enum ChipFilterType { favorites, unplayed, express, twoPlayers, topRated }
+enum ChipFilterType { myTable, favorites, unplayed, express, twoPlayers, topRated }
 
 class PokerChipSlot {
   const PokerChipSlot({
@@ -68,6 +77,7 @@ class PokerChipSlot {
   final String symbol;
 
   String get label => switch (filter) {
+        ChipFilterType.myTable => 'Ma table',
         ChipFilterType.favorites => 'Favoris',
         ChipFilterType.unplayed => 'Jamais joué',
         ChipFilterType.express => 'Express <30m',
@@ -89,22 +99,18 @@ class PokerChipSlot {
 
 class _BoxPiece {
   _BoxPiece({
-    required this.label,
-    required this.kind,
+    required this.motif,
     required this.color,
     required this.targetOffset,
     required this.rotation,
   }) : currentOffset = targetOffset;
 
-  final String label;
-  final _PieceKind kind;
+  final BoardgamePieceMotif motif;
   final Color color;
   final Offset targetOffset;
   Offset currentOffset;
   final double rotation;
 }
-
-enum _PieceKind { card, coin, shield, hex, meeple, gem }
 
 class _ShelfCubby {
   _ShelfCubby({required this.itemIds, this.displayAsCover = false});
@@ -118,6 +124,8 @@ class BoardgameRoomHero extends StatefulWidget {
     super.key,
     required this.items,
     required this.totalGamesCount,
+    required this.baseGamesCount,
+    required this.expansionsCount,
     required this.wishlistCount,
     required this.favoritesCount,
     required this.totalPlaysCount,
@@ -134,6 +142,8 @@ class BoardgameRoomHero extends StatefulWidget {
 
   final List<BoardgameTableItem> items;
   final int totalGamesCount;
+  final int baseGamesCount;
+  final int expansionsCount;
   final int wishlistCount;
   final int favoritesCount;
   final int totalPlaysCount;
@@ -187,10 +197,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   List<_BoxPiece> _activePieces = [];
   bool _isSuctioning = false;
 
-  int _diceFace = 5;
   bool _isRollingDice = false;
   int _activeChipIndex = 0;
+  List<String> _manualTableIds = [];
+  final Map<String, Color> _dominantColors = {};
+  final Set<String> _colorFetchInFlight = {};
   List<PokerChipSlot> _chips = const [
+    PokerChipSlot(
+      filter: ChipFilterType.myTable,
+      color: Color(0xFFD97706),
+      symbol: '⌂',
+    ),
     PokerChipSlot(
       filter: ChipFilterType.favorites,
       color: Color(0xFFF59E0B),
@@ -285,6 +302,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final favs = all.where((e) => e.isFavorite).toList();
     final tableSource = favs.length >= 4 ? favs : all;
     _tableGameIds = tableSource.take(6).map((e) => e.id).toList();
+    _manualTableIds = List<String>.from(_tableGameIds);
 
     _cubbies = List.generate(21, (_) => _ShelfCubby(itemIds: []));
     final remaining = all.toList();
@@ -384,6 +402,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   List<BoardgameTableItem> _filteredGamesForChip(ChipFilterType type) {
     final all = widget.items;
     List<BoardgameTableItem> list = switch (type) {
+      ChipFilterType.myTable => [
+          for (final id in _manualTableIds)
+            if (_byId[id] != null) _byId[id]!,
+        ],
       ChipFilterType.favorites => all.where((e) => e.isFavorite).toList(),
       ChipFilterType.unplayed => all.where((e) => e.gamesPlayed == 0).toList(),
       ChipFilterType.express =>
@@ -394,24 +416,34 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       ChipFilterType.topRated => (all.toList()
         ..sort((a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0))),
     };
-    if (list.isEmpty) list = all;
+    if (list.isEmpty && type != ChipFilterType.myTable) list = all;
     return list;
   }
 
   Future<void> _onTapPokerChip(int index) async {
     if (_isBoxOpen) await _closeBoxWithSuction();
     HapticFeedback.lightImpact();
+    final chip = _chips[index];
     setState(() {
       _activeChipIndex = index;
       _selectedGameId = null;
     });
 
-    final chip = _chips[index];
+    if (chip.filter == ChipFilterType.myTable) {
+      setState(() {
+        _tableGameIds = List<String>.from(_manualTableIds);
+        _camera = BoardgameRoomCamera.tableZoom;
+      });
+      _showToast('Ma table · sélection manuelle');
+      return;
+    }
+
     final pool = _filteredGamesForChip(chip.filter).toList()..shuffle();
     await _shuffleCtrl.forward(from: 0.0);
     if (!mounted) return;
     setState(() {
       _tableGameIds = pool.take(6).map((e) => e.id).toList();
+      _camera = BoardgameRoomCamera.tableZoom;
     });
     await _shuffleCtrl.reverse();
     _showToast('Main distribuée · ${chip.label}');
@@ -425,11 +457,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
     final rng = math.Random();
     _diceCtrl.forward(from: 0.0);
-    for (int i = 0; i < 6; i++) {
-      await Future.delayed(const Duration(milliseconds: 95));
-      if (!mounted) return;
-      setState(() => _diceFace = rng.nextInt(6) + 1);
-    }
+    await Future.delayed(const Duration(milliseconds: 680));
+    if (!mounted) return;
 
     final pool = _tableGameIds
         .map((id) => _byId[id])
@@ -477,7 +506,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   List<_BoxPiece> _buildPiecesForGame(BoardgameTableItem item) {
-    final lower = item.title.toLowerCase();
     final baseOffsets = const [
       Offset(-195, -88),
       Offset(195, -92),
@@ -486,64 +514,18 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       Offset(-135, 108),
       Offset(145, 102),
     ];
-
-    List<({String l, _PieceKind k, Color c})> specs;
-    if (lower.contains('7 wonders')) {
-      specs = const [
-        (l: 'I', k: _PieceKind.card, c: Color(0xFF92400E)),
-        (l: 'II', k: _PieceKind.card, c: Color(0xFF2563EB)),
-        (l: 'III', k: _PieceKind.card, c: Color(0xFF7C3AED)),
-        (l: '+3', k: _PieceKind.shield, c: Color(0xFFDC2626)),
-        (l: '3', k: _PieceKind.coin, c: Color(0xFFF59E0B)),
-        (l: '1', k: _PieceKind.coin, c: Color(0xFFD97706)),
-      ];
-    } else if (lower.contains('everdell')) {
-      specs = const [
-        (l: 'Baie', k: _PieceKind.gem, c: Color(0xFFEC4899)),
-        (l: 'Bois', k: _PieceKind.hex, c: Color(0xFF92400E)),
-        (l: 'Résine', k: _PieceKind.gem, c: Color(0xFFF59E0B)),
-        (l: 'Pierre', k: _PieceKind.hex, c: Color(0xFF64748B)),
-        (l: 'Ouvrier', k: _PieceKind.meeple, c: Color(0xFF10B981)),
-        (l: '3 VP', k: _PieceKind.coin, c: Color(0xFFEAB308)),
-      ];
-    } else if (lower.contains('sea salt')) {
-      specs = const [
-        (l: '⛵', k: _PieceKind.card, c: Color(0xFF0284C7)),
-        (l: '🦀', k: _PieceKind.card, c: Color(0xFFEA580C)),
-        (l: '🦈', k: _PieceKind.card, c: Color(0xFF1E3A8A)),
-        (l: '🧜', k: _PieceKind.card, c: Color(0xFF7C3AED)),
-        (l: '🐚', k: _PieceKind.card, c: Color(0xFF0D9488)),
-        (l: '+7', k: _PieceKind.coin, c: Color(0xFFF59E0B)),
-      ];
-    } else if (lower.contains('dune')) {
-      specs = const [
-        (l: 'Épice', k: _PieceKind.hex, c: Color(0xFFEA580C)),
-        (l: 'Solari', k: _PieceKind.coin, c: Color(0xFFEAB308)),
-        (l: 'Eau', k: _PieceKind.gem, c: Color(0xFF06B6D4)),
-        (l: 'Agent', k: _PieceKind.meeple, c: Color(0xFFDC2626)),
-        (l: 'Intrigue', k: _PieceKind.card, c: Color(0xFF6D28D9)),
-        (l: '⚔', k: _PieceKind.shield, c: Color(0xFFB91C1C)),
-      ];
-    } else {
-      final accent = _colorForId(item.id);
-      final cats = item.categories.join(' ').toLowerCase();
-      final isCard = cats.contains('card') || lower.contains('flip');
-      specs = [
-        (l: isCard ? '7' : '★', k: _PieceKind.card, c: accent),
-        (l: 'I', k: _PieceKind.card, c: const Color(0xFF3B82F6)),
-        (l: 'Pion', k: _PieceKind.meeple, c: const Color(0xFF10B981)),
-        (l: '+3', k: _PieceKind.coin, c: const Color(0xFFF59E0B)),
-        (l: 'Tuile', k: _PieceKind.hex, c: const Color(0xFF8B5CF6)),
-        (l: '+1', k: _PieceKind.shield, c: const Color(0xFFEF4444)),
-      ];
-    }
-
+    final accent = _spineColor(item);
+    final specs = pieceKitForGame(
+      title: item.title,
+      bggId: item.bggId,
+      categories: item.categories,
+      accent: accent,
+    );
     return List.generate(specs.length, (i) {
       final s = specs[i];
       return _BoxPiece(
-        label: s.l,
-        kind: s.k,
-        color: s.c,
+        motif: s.motif,
+        color: s.color,
         targetOffset: baseOffsets[i],
         rotation: (i.isEven ? -1 : 1) * (0.14 + i * 0.03),
       );
@@ -560,9 +542,41 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       Color(0xFF15803D),
       Color(0xFF0369A1),
       Color(0xFFC2410C),
+      Color(0xFFDB2777),
+      Color(0xFF0891B2),
+      Color(0xFF65A30D),
+      Color(0xFFEA580C),
     ];
-    final hash = id.codeUnits.fold<int>(0, (acc, c) => acc * 31 + c);
-    return palette[hash.abs() % palette.length];
+    var acc = 0;
+    for (final c in id.codeUnits) {
+      acc = ((acc * 31) + c) & 0x7FFFFFFF;
+    }
+    return palette[acc % palette.length];
+  }
+
+  Color _spineColor(BoardgameTableItem item) =>
+      _dominantColors[item.id] ?? _colorForId(item.id);
+
+  Future<void> _ensureDominantColor(BoardgameTableItem item) async {
+    final url = item.imageUrl;
+    if (url == null || url.isEmpty) return;
+    if (_dominantColors.containsKey(item.id) ||
+        _colorFetchInFlight.contains(item.id)) {
+      return;
+    }
+    _colorFetchInFlight.add(item.id);
+    try {
+      final proxied = coverUrlForDisplay(url, large: false);
+      final scheme = await ColorScheme.fromImageProvider(
+        provider: CachedNetworkImageProvider(proxied),
+      );
+      if (!mounted) return;
+      setState(() => _dominantColors[item.id] = scheme.primary);
+    } catch (_) {
+      // fallback hash already used
+    } finally {
+      _colorFetchInFlight.remove(item.id);
+    }
   }
 
   void _moveGameToCubby(String gameId, int targetCubbyIndex) {
@@ -595,6 +609,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       if (_tableGameIds.length > 6) {
         _tableGameIds = _tableGameIds.take(6).toList();
       }
+      _manualTableIds.remove(gameId);
+      _manualTableIds.insert(0, gameId);
+      if (_manualTableIds.length > 12) {
+        _manualTableIds = _manualTableIds.take(12).toList();
+      }
+      _activeChipIndex = 0; // Ma table
       _camera = BoardgameRoomCamera.tableZoom;
       _selectedGameId = gameId;
     });
@@ -955,14 +975,16 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       width: double.infinity,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isDesktop = constraints.maxWidth >= 760;
-                // Un peu plus grand pour remplir la scène
-                final stageHeight = isDesktop ? 620.0 : 520.0;
+                final w = constraints.maxWidth;
+                final stageHeight = isDesktop
+                    ? (w >= 1200 ? 700.0 : 640.0)
+                    : 520.0;
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1040,13 +1062,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutCubic,
             top: _camera == BoardgameRoomCamera.shelfZoom
-                ? 24
-                : (_camera == BoardgameRoomCamera.tableZoom ? -14 : 26),
-            left: isDesktop ? width * 0.04 : 8,
-            right: isDesktop ? width * 0.04 : 8,
+                ? 18
+                : (_camera == BoardgameRoomCamera.tableZoom ? -10 : 18),
+            left: isDesktop ? width * 0.02 : 6,
+            right: isDesktop ? width * 0.02 : 6,
             height: _camera == BoardgameRoomCamera.shelfZoom
-                ? height - 108
-                : (isDesktop ? 280 : 220),
+                ? height * 0.68
+                : (isDesktop ? 300 : 230),
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 350),
               opacity: _camera == BoardgameRoomCamera.tableZoom
@@ -1068,12 +1090,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           AnimatedPositioned(
             duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutCubic,
-            left: isDesktop ? width * 0.03 : 6,
-            right: isDesktop ? width * 0.03 : 6,
-            bottom: _camera == BoardgameRoomCamera.shelfZoom ? -260 : 8,
+            left: isDesktop ? width * 0.02 : 6,
+            right: isDesktop ? width * 0.02 : 6,
+            bottom: 8,
             height: _camera == BoardgameRoomCamera.tableZoom
                 ? height * 0.72
-                : height * 0.54,
+                : (_camera == BoardgameRoomCamera.shelfZoom
+                    ? height * 0.28
+                    : height * 0.56),
             child: DragTarget<String>(
               onAcceptWithDetails: (details) => _dropGameOnTable(details.data),
               builder: (context, candidates, _) {
@@ -1084,7 +1108,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       _closeBoxWithSuction();
                     } else if (_selectedGameId != null) {
                       setState(() => _selectedGameId = null);
-                    } else if (_camera == BoardgameRoomCamera.room) {
+                    } else {
                       setState(() => _camera = BoardgameRoomCamera.tableZoom);
                     }
                   },
@@ -1102,78 +1126,44 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               },
             ),
           ),
-          if (_camera != BoardgameRoomCamera.shelfZoom)
-            Positioned.fill(
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _camera == BoardgameRoomCamera.shelfZoom && !_isBoxOpen
+                  ? false
+                  : false,
               child: Align(
                 alignment: _camera == BoardgameRoomCamera.tableZoom
-                    ? const Alignment(0, 0.12)
-                    : const Alignment(0, 0.42),
-                child: _buildInteractiveFan(width, isDesktop),
+                    ? const Alignment(0, 0.10)
+                    : (_camera == BoardgameRoomCamera.shelfZoom
+                        ? const Alignment(0, 0.78)
+                        : const Alignment(0, 0.40)),
+                child: Transform.scale(
+                  scale: _camera == BoardgameRoomCamera.shelfZoom ? 0.62 : 1.0,
+                  child: _buildInteractiveFan(width, isDesktop),
+                ),
               ),
             ),
+          ),
           if (_camera == BoardgameRoomCamera.shelfZoom)
             Positioned(
-              left: 24,
-              right: 24,
-              bottom: 16,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DragTarget<String>(
-                      onAcceptWithDetails: (d) => _dropGameOnTable(d.data),
-                      builder: (context, cand, _) {
-                        final active = cand.isNotEmpty;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          height: 54,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: active
-                                ? _amber.withValues(alpha: 0.25)
-                                : const Color(0xFF1D1D24)
-                                    .withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: active
-                                  ? _amber
-                                  : Colors.white.withValues(alpha: 0.14),
-                              width: active ? 2 : 1,
-                            ),
-                          ),
-                          child: Text(
-                            active
-                                ? 'Lâcher pour poser sur la table !'
-                                : 'Glisse une boîte ici pour la poser sur la table · Clic court = options',
-                            style: TextStyle(
-                              color:
-                                  active ? _amber : const Color(0xFFD4D4D8),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+              right: 16,
+              bottom: height * 0.30 + 8,
+              child: FilledButton.icon(
+                onPressed: () =>
+                    setState(() => _camera = BoardgameRoomCamera.room),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _amber,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
                   ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    onPressed: () =>
-                        setState(() => _camera = BoardgameRoomCamera.room),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _amber,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                    ),
-                    icon: const Icon(Icons.zoom_out_map, size: 18),
-                    label: const Text(
-                      'Vue salle',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
+                ),
+                icon: const Icon(Icons.zoom_out_map, size: 18),
+                label: const Text(
+                  'Vue salle',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           if (_isBoxOpen && selectedItem != null)
@@ -1416,8 +1406,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   Widget _buildUShapedWoodenShelf(bool isDesktop) {
     final wood = _woodColors(_woodTheme);
     final isZoomed = _camera == BoardgameRoomCamera.shelfZoom;
+    final gap = isZoomed ? 6.0 : 4.0;
 
     Widget buildSection(List<int> indices, int cols, double skewY) {
+      final rows = <List<int>>[];
+      for (var r = 0; r < 3; r++) {
+        final start = r * cols;
+        rows.add(indices.sublist(start, start + cols));
+      }
       return Transform(
         alignment: Alignment.center,
         transform: Matrix4.identity()
@@ -1444,17 +1440,25 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               width: 1,
             ),
           ),
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              crossAxisSpacing: isZoomed ? 6 : 4,
-              mainAxisSpacing: isZoomed ? 6 : 4,
-              childAspectRatio: isZoomed ? 1.15 : 1.05,
-            ),
-            itemCount: indices.length,
-            itemBuilder: (ctx, idx) =>
-                _buildShelfCubby(indices[idx], wood, isZoomed),
+          child: Column(
+            children: [
+              for (var r = 0; r < rows.length; r++) ...[
+                if (r > 0) SizedBox(height: gap),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var c = 0; c < rows[r].length; c++) ...[
+                        if (c > 0) SizedBox(width: gap),
+                        Expanded(
+                          child: _buildShelfCubby(rows[r][c], wood, isZoomed),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       );
@@ -1502,35 +1506,73 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               width: isHot ? 1.8 : 1,
             ),
           ),
-          child: items.isEmpty
-              ? const SizedBox.expand()
-              : showAsCover
-                  ? _buildShelfBoxWidget(
-                      items.first,
-                      cubbyIndex,
-                      asCover: true,
-                      isZoomed: isZoomed,
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: items
-                          .take(4)
-                          .map(
-                            (it) => Expanded(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 1),
-                                child: _buildShelfBoxWidget(
-                                  it,
-                                  cubbyIndex,
-                                  asCover: false,
-                                  isZoomed: isZoomed,
-                                ),
-                              ),
-                            ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: items.isEmpty
+                    ? const SizedBox.expand()
+                    : showAsCover
+                        ? _buildShelfBoxWidget(
+                            items.first,
+                            cubbyIndex,
+                            asCover: true,
+                            isZoomed: isZoomed,
                           )
-                          .toList(),
+                        : LayoutBuilder(
+                            builder: (context, c) {
+                              final spineW =
+                                  (c.maxWidth / 4.2).clamp(7.0, 22.0);
+                              return Align(
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final it in items.take(4))
+                                      SizedBox(
+                                        width: spineW,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 0.5,
+                                          ),
+                                          child: _buildShelfBoxWidget(
+                                            it,
+                                            cubbyIndex,
+                                            asCover: false,
+                                            isZoomed: isZoomed,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+              ),
+              if (isZoomed && items.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(8),
+                    child: InkWell(
+                      onTap: () => _toggleCubbyDisplay(cubbyIndex),
+                      borderRadius: BorderRadius.circular(8),
+                      child: const Padding(
+                        padding: EdgeInsets.all(3),
+                        child: Icon(
+                          Icons.rotate_right_rounded,
+                          size: 14,
+                          color: Color(0xFFFDE68A),
+                        ),
+                      ),
                     ),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -1542,7 +1584,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     required bool asCover,
     required bool isZoomed,
   }) {
-    final color = _colorForId(item.id);
+    _ensureDominantColor(item);
+    final color = _spineColor(item);
 
     Widget visual = asCover
         ? ClipRRect(
@@ -1551,10 +1594,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               fit: StackFit.expand,
               children: [
                 if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
-                  Image.network(
-                    item.imageUrl!,
+                  BggNetworkImage(
+                    url: item.imageUrl!,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(color: color),
+                    boxedCover: true,
                   )
                 else
                   Container(color: color),
@@ -1920,7 +1963,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     bool isHovered = false,
     Offset glintOffset = Offset.zero,
   }) {
-    final baseColor = _colorForId(item.id);
+    _ensureDominantColor(item);
+    final baseColor = _spineColor(item);
     final useReal = _tableCardStyle == TableCardStyle.realCovers &&
         item.imageUrl != null &&
         item.imageUrl!.isNotEmpty;
@@ -1948,11 +1992,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           fit: StackFit.expand,
           children: [
             if (useReal)
-              Image.network(
-                item.imageUrl!,
+              BggNetworkImage(
+                url: item.imageUrl!,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    _minimalistCoverArt(item, baseColor),
+                boxedCover: true,
               )
             else
               _minimalistCoverArt(item, baseColor),
@@ -2247,36 +2290,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   Widget _buildPieceToken(_BoxPiece p) {
-    final isCard = p.kind == _PieceKind.card;
-    final isCoin = p.kind == _PieceKind.coin || p.kind == _PieceKind.gem;
-    return Container(
+    final isCard = p.motif == BoardgamePieceMotif.card;
+    return SizedBox(
       width: isCard ? 54 : 52,
       height: isCard ? 74 : 52,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: p.color,
-        shape: isCoin ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: isCoin ? null : BorderRadius.circular(isCard ? 8 : 12),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.72),
-          width: 1.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Text(
-        p.label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-          fontSize: 12,
-        ),
+      child: CustomPaint(
+        painter: BoardgamePieceArtPainter(motif: p.motif, color: p.color),
       ),
     );
   }
@@ -2330,69 +2349,21 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   Widget _buildDice3D() {
-    return GestureDetector(
-      onTap: _rollDice3D,
-      onLongPressStart: (_) => _diceHoldCtrl.forward(from: 0.0),
-      onLongPressEnd: (_) {
-        if (_diceHoldCtrl.status != AnimationStatus.completed) {
-          _diceHoldCtrl.reset();
-        }
+    return AnimatedBuilder(
+      animation: _diceHoldCtrl,
+      builder: (context, _) {
+        return BoardgameTrueDice3D(
+          animation: _diceCtrl,
+          holdProgress: _diceHoldCtrl.value,
+          onTap: _rollDice3D,
+          onLongPressStart: () => _diceHoldCtrl.forward(from: 0.0),
+          onLongPressEnd: () {
+            if (_diceHoldCtrl.status != AnimationStatus.completed) {
+              _diceHoldCtrl.reset();
+            }
+          },
+        );
       },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedBuilder(
-              animation: Listenable.merge([_diceCtrl, _diceHoldCtrl]),
-              builder: (context, _) {
-                final t = _diceCtrl.value;
-                final angle = t * math.pi * 4;
-                final bounce = math.sin(t * math.pi) * -22;
-                return Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (_diceHoldCtrl.value > 0)
-                      SizedBox(
-                        width: 72,
-                        height: 72,
-                        child: CircularProgressIndicator(
-                          value: _diceHoldCtrl.value,
-                          strokeWidth: 3.5,
-                          color: _amber,
-                          backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        ),
-                      ),
-                    Transform.translate(
-                      offset: Offset(0, bounce),
-                      child: Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.002)
-                          ..rotateX(angle * 0.7)
-                          ..rotateY(angle),
-                        child: CustomPaint(
-                          size: const Size(60, 60),
-                          painter: _Dice3DPainter(face: _diceFace),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Tirage 3D',
-              style: TextStyle(
-                color: Color(0xFFA1A1AA),
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -2429,15 +2400,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 112,
-          height: 68,
+          width: 140,
+          height: 72,
           child: Stack(
             alignment: Alignment.center,
             children: List.generate(_chips.length, (i) {
               final chip = _chips[i];
               final isActive = i == _activeChipIndex;
               return Positioned(
-                left: i * 24.0,
+                left: i * 26.0,
                 top: isActive ? 2 : 10,
                 child: GestureDetector(
                   onTap: () => _onTapPokerChip(i),
@@ -2486,7 +2457,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final tiles = [
       _AccessCardData(
         title: 'Ma collection',
-        subtitle: '${widget.totalGamesCount} boîtes',
+        subtitle:
+            '${widget.baseGamesCount} jeux · ${widget.expansionsCount} ext.',
         icon: Icons.grid_view_rounded,
         accent: const Color(0xFFF59E0B),
         onTap: widget.onOpenCollection,
@@ -2616,9 +2588,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             spacing: 14,
             children: [
               _statItem(
-                '${widget.totalGamesCount}',
+                '${widget.baseGamesCount}',
                 'Jeux',
                 const Color(0xFFF4F4F5),
+              ),
+              _statItem(
+                '${widget.expansionsCount}',
+                'Ext.',
+                const Color(0xFFCBD5E1),
               ),
               _statItem('${widget.favoritesCount}', 'Favoris', _amber),
               _statItem(
@@ -2902,86 +2879,6 @@ class _LampCordPainter extends CustomPainter {
       old.candleMode != candleMode;
 }
 
-/// Dé noir & or avec vrais points lumineux.
-class _Dice3DPainter extends CustomPainter {
-  const _Dice3DPainter({required this.face});
-  final int face;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(2, 2, size.width - 4, size.height - 4),
-      const Radius.circular(13),
-    );
-
-    canvas.drawRRect(
-      rect.shift(const Offset(0, 5)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-
-    canvas.drawRRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF272730), Color(0xFF141419)],
-        ).createShader(rect.outerRect),
-    );
-
-    canvas.drawRRect(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = const Color(0xFFF59E0B).withValues(alpha: 0.55),
-    );
-
-    const pipPositions = <int, List<Offset>>{
-      1: [Offset(0.5, 0.5)],
-      2: [Offset(0.28, 0.28), Offset(0.72, 0.72)],
-      3: [Offset(0.28, 0.28), Offset(0.5, 0.5), Offset(0.72, 0.72)],
-      4: [
-        Offset(0.28, 0.28),
-        Offset(0.72, 0.28),
-        Offset(0.28, 0.72),
-        Offset(0.72, 0.72),
-      ],
-      5: [
-        Offset(0.28, 0.28),
-        Offset(0.72, 0.28),
-        Offset(0.5, 0.5),
-        Offset(0.28, 0.72),
-        Offset(0.72, 0.72),
-      ],
-      6: [
-        Offset(0.28, 0.25),
-        Offset(0.72, 0.25),
-        Offset(0.28, 0.5),
-        Offset(0.72, 0.5),
-        Offset(0.28, 0.75),
-        Offset(0.72, 0.75),
-      ],
-    };
-
-    for (final p in pipPositions[face] ?? pipPositions[5]!) {
-      final c = Offset(p.dx * size.width, p.dy * size.height);
-      canvas.drawCircle(
-        c,
-        6,
-        Paint()
-          ..color = const Color(0xFFF59E0B).withValues(alpha: 0.35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
-      canvas.drawCircle(c, 4.2, Paint()..color = const Color(0xFFFBBF24));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _Dice3DPainter old) => old.face != face;
-}
 
 /// Vrai jeton de poker cranté avec rayures radiales casino.
 class _PokerChipPainter extends CustomPainter {
