@@ -10,7 +10,7 @@ import '../item_detail_screen.dart';
 import 'boardgame_discover_screen.dart';
 import 'bgg_catalog_grid_screen.dart';
 
-/// Hub jeux de société — orbit boîtes (pas de vidéo / still IA).
+/// Hub jeux de société — Ludothèque Interactive Paloma.
 class BoardgameCollectionScreen extends StatelessWidget {
   const BoardgameCollectionScreen({super.key});
 
