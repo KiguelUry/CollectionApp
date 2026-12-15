@@ -20,7 +20,15 @@ class ImageEdgeColorCache {
   static const prefsKey = 'img_edge_colors_v1';
   static const fallback = Color(0xFF1A1A1F);
   static const _sampleSize = 24;
-  static const _maxWorkers = 4;
+  /// Desktop/web large : 2. Mobile : forcé à 1 via [setMobileThrottle].
+  static int _maxWorkers = 2;
+  static bool _mobileThrottle = false;
+
+  /// Sur mobile, 1 extraction à la fois (après transitions).
+  static void setMobileThrottle(bool enabled) {
+    _mobileThrottle = enabled;
+    _maxWorkers = enabled ? 1 : 2;
+  }
   static const _quantStep = 12;
 
   final Map<String, Color> _memory = {};
@@ -108,7 +116,8 @@ class ImageEdgeColorCache {
   }
 
   void _pump() {
-    while (_workers < _maxWorkers && _queue.isNotEmpty) {
+    final limit = _mobileThrottle ? 1 : _maxWorkers;
+    while (_workers < limit && _queue.isNotEmpty) {
       final job = _queue.removeFirst();
       if (_memory.containsKey(job.key)) {
         _finish(job.key, _memory[job.key]!);
@@ -120,6 +129,11 @@ class ImageEdgeColorCache {
         _pump();
       });
     }
+  }
+
+  /// Vide la file sans démarrer de nouvelles extractions (ex. pendant une route).
+  void pauseQueue() {
+    _queue.clear();
   }
 
   void _finish(String key, Color color) {

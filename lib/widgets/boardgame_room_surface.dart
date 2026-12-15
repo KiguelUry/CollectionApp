@@ -126,6 +126,7 @@ class TableSurfacePainter extends CustomPainter {
     required this.frameDark,
     required this.surface,
     required this.highlightDrop,
+    this.softShadows = true,
   });
 
   final bool lampOn;
@@ -135,6 +136,7 @@ class TableSurfacePainter extends CustomPainter {
   final Color frameDark;
   final TableSurfaceTheme surface;
   final bool highlightDrop;
+  final bool softShadows;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -146,12 +148,32 @@ class TableSurfacePainter extends CustomPainter {
       ..lineTo(6, size.height - 14)
       ..close();
 
-    canvas.drawPath(
-      outer.shift(const Offset(0, 12)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
+    // Soft contact shadow — RadialGradient on mobile (no MaskFilter.offscreen).
+    if (softShadows) {
+      canvas.drawPath(
+        outer.shift(const Offset(0, 12)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.65)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+      );
+    } else {
+      final shadowRect = Rect.fromLTWH(
+        6,
+        size.height * 0.55,
+        size.width - 12,
+        size.height * 0.4,
+      );
+      canvas.drawOval(
+        shadowRect,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              Colors.black.withValues(alpha: 0.45),
+              Colors.transparent,
+            ],
+          ).createShader(shadowRect),
+      );
+    }
 
     final frontEdge = Path()
       ..moveTo(6, size.height - 14)
@@ -396,7 +418,8 @@ class TableSurfacePainter extends CustomPainter {
       old.surface != surface ||
       old.highlightDrop != highlightDrop ||
       old.frameLight != frameLight ||
-      old.frameDark != frameDark;
+      old.frameDark != frameDark ||
+      old.softShadows != softShadows;
 }
 
 /// Décor périphérique (plante, lanterne, piste à dés, tasse).

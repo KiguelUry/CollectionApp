@@ -28,6 +28,8 @@ class CollectionCoverImage extends StatelessWidget {
   final bool largeSource;
   /// Grille / liste : URL vignette + qualité réduite.
   final bool compact;
+  /// Décodage mémoire max (px). Ex. 220 armoire, 340 table.
+  final int? cacheWidth;
   final Widget? placeholder;
 
   const CollectionCoverImage({
@@ -40,6 +42,7 @@ class CollectionCoverImage extends StatelessWidget {
     this.boxedCover = false,
     this.largeSource = false,
     this.compact = false,
+    this.cacheWidth,
     this.placeholder,
   });
 
@@ -72,6 +75,9 @@ class CollectionCoverImage extends StatelessWidget {
       return _wrap(padded, _fallback());
     }
 
+    final memW = cacheWidth ??
+        (compact ? kThumbnailSize : (largeSource ? 600 : 400));
+
     Widget image;
     if (kIsWeb) {
       image = FailSafeNetworkImage(
@@ -82,7 +88,7 @@ class CollectionCoverImage extends StatelessWidget {
         fit: imageFit,
         filterQuality: compact ? FilterQuality.low : FilterQuality.medium,
         gaplessPlayback: !compact,
-        cacheWidth: compact ? kThumbnailSize : (largeSource ? 600 : 400),
+        cacheWidth: memW,
         placeholder: (_) => _fallback(),
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
@@ -108,8 +114,8 @@ class CollectionCoverImage extends StatelessWidget {
         height: h,
         fit: imageFit,
         filterQuality: compact ? FilterQuality.low : FilterQuality.medium,
-        memCacheWidth: compact ? kThumbnailSize : null,
-        memCacheHeight: compact ? kThumbnailSize : null,
+        memCacheWidth: memW,
+        memCacheHeight: compact ? memW : null,
         imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
         fadeInDuration: const Duration(milliseconds: 180),
         fadeOutDuration: Duration.zero,

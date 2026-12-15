@@ -18,6 +18,8 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
     this.stackElevation = 0,
     this.glintOffset = Offset.zero,
     this.goldHalo = false,
+    this.cacheWidth = 340,
+    this.lightShadow = false,
     this.childOverlay,
   });
 
@@ -32,6 +34,8 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
   final int stackElevation;
   final Offset glintOffset;
   final bool goldHalo;
+  final int cacheWidth;
+  final bool lightShadow;
   final Widget? childOverlay;
 
   @override
@@ -49,27 +53,27 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
         clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
         children: [
-          // Soft contact shadow on the mat
-          Positioned(
-            left: 6,
-            right: 6,
-            top: faceH - 4 + lift,
-            height: 14 + elev * 2.0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.42 + elev * 0.05),
-                    blurRadius: 16 + elev * 2,
-                    spreadRadius: 0.5,
-                    offset: Offset(0, 6 + elev.toDouble()),
-                  ),
-                ],
+          if (!lightShadow)
+            Positioned(
+              left: 6,
+              right: 6,
+              top: faceH - 4 + lift,
+              height: 14 + elev * 2.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.42 + elev * 0.05),
+                      blurRadius: 16 + elev * 2,
+                      spreadRadius: 0.5,
+                      offset: Offset(0, 6 + elev.toDouble()),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (goldHalo)
+          if (goldHalo && !lightShadow)
             Positioned(
               left: -5,
               top: lift - 5,
@@ -78,13 +82,10 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
-                      blurRadius: 16,
-                      spreadRadius: 1,
-                    ),
-                  ],
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                    width: 1.4,
+                  ),
                 ),
               ),
             ),
@@ -101,13 +102,27 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: lit ? 0.5 : 0.32),
-                      blurRadius: lit ? 18 : 10,
-                      offset: Offset(0, lit ? 10 : 5),
-                    ),
-                  ],
+                  boxShadow: lightShadow
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.28),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : [
+                          BoxShadow(
+                            color:
+                                Colors.black.withValues(alpha: lit ? 0.5 : 0.32),
+                            blurRadius: lit ? 18 : 10,
+                            offset: Offset(0, lit ? 10 : 5),
+                          ),
+                        ],
+                  border: lightShadow
+                      ? Border.all(
+                          color: Colors.black.withValues(alpha: 0.35),
+                        )
+                      : null,
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -120,6 +135,8 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                           url: imageUrl!,
                           fit: BoxFit.cover,
                           boxedCover: false,
+                          compact: cacheWidth <= 240,
+                          cacheWidth: cacheWidth,
                         )
                       else
                         Center(

@@ -12,6 +12,7 @@ class BggNetworkImage extends StatelessWidget {
   final bool boxedCover;
   final bool largeSource;
   final bool compact;
+  final int? cacheWidth;
 
   const BggNetworkImage({
     super.key,
@@ -23,6 +24,7 @@ class BggNetworkImage extends StatelessWidget {
     this.boxedCover = false,
     this.largeSource = false,
     this.compact = false,
+    this.cacheWidth,
   });
 
   @override
@@ -36,6 +38,7 @@ class BggNetworkImage extends StatelessWidget {
       boxedCover: boxedCover,
       largeSource: largeSource,
       compact: compact,
+      cacheWidth: cacheWidth,
     );
   }
 }

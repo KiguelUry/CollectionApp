@@ -22,16 +22,21 @@ class BoardgamePolyDicePainter extends CustomPainter {
     final cy = size.height / 2;
     final r = math.min(size.width, size.height) * 0.42;
 
-    // Soft contact shadow
+    // Soft contact shadow (no MaskFilter — mobile-friendly)
+    final shadowRect = Rect.fromCenter(
+      center: Offset(cx, cy + r * 0.95),
+      width: r * 1.7,
+      height: r * 0.42,
+    );
     canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(cx, cy + r * 0.95),
-        width: r * 1.7,
-        height: r * 0.42,
-      ),
+      shadowRect,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.4)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..shader = RadialGradient(
+          colors: [
+            Colors.black.withValues(alpha: 0.4),
+            Colors.transparent,
+          ],
+        ).createShader(shadowRect),
     );
 
     final facets = sides.clamp(6, 20);
@@ -142,6 +147,7 @@ class BoardgameTrueDice3D extends StatelessWidget {
     required this.onLongPressStart,
     required this.onLongPressEnd,
     this.rollingFace,
+    this.dieSize = 68,
   });
 
   final Animation<double> animation;
@@ -152,9 +158,11 @@ class BoardgameTrueDice3D extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPressStart;
   final VoidCallback onLongPressEnd;
+  final double dieSize;
 
   @override
   Widget build(BuildContext context) {
+    final holdBox = dieSize + 10;
     return GestureDetector(
       onTap: onTap,
       onLongPressStart: (_) => onLongPressStart(),
@@ -175,14 +183,14 @@ class BoardgameTrueDice3D extends StatelessWidget {
                             ((t * sides * 3.7).floor() %
                                 math.max(sides, 1))))
                     : face;
-                final bounce = math.sin(t * math.pi) * -14;
+                final bounce = math.sin(t * math.pi) * -(dieSize * 0.2);
                 return Stack(
                   alignment: Alignment.center,
                   children: [
                     if (holdProgress > 0)
                       SizedBox(
-                        width: 78,
-                        height: 78,
+                        width: holdBox,
+                        height: holdBox,
                         child: CircularProgressIndicator(
                           value: holdProgress,
                           strokeWidth: 3.5,
@@ -194,7 +202,7 @@ class BoardgameTrueDice3D extends StatelessWidget {
                     Transform.translate(
                       offset: Offset(0, bounce),
                       child: CustomPaint(
-                        size: const Size(68, 68),
+                        size: Size(dieSize, dieSize),
                         painter: BoardgamePolyDicePainter(
                           sides: math.max(sides, 2),
                           value: display,
@@ -212,7 +220,7 @@ class BoardgameTrueDice3D extends StatelessWidget {
               face > 0 ? 'd$sides · $face' : 'd$sides',
               style: TextStyle(
                 color: const Color(0xFFFBBF24).withValues(alpha: 0.9),
-                fontSize: 11,
+                fontSize: dieSize < 50 ? 10 : 11,
                 fontWeight: FontWeight.w700,
               ),
             ),

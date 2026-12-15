@@ -220,6 +220,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
   Widget _buildBentoSection(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
+    final isMobile = width < 640;
     final maxW = isDesktop ? 980.0 : double.infinity;
 
     final thirdTitle = _loanCount > 0 ? 'Prêts' : 'Coups de cœur';
@@ -326,9 +327,9 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
         constraints: BoxConstraints(maxWidth: maxW),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            isDesktop ? 24 : 16,
+            isDesktop ? 24 : (isMobile ? 10 : 16),
             8,
-            isDesktop ? 24 : 16,
+            isDesktop ? 24 : (isMobile ? 10 : 16),
             28,
           ),
           child: isDesktop
@@ -344,7 +345,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
               : Column(
                   children: [
                     for (var i = 0; i < cards.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 12),
+                      if (i > 0) SizedBox(height: isMobile ? 10 : 12),
                       cards[i],
                     ],
                   ],
