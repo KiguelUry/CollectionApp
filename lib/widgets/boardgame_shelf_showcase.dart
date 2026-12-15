@@ -4,20 +4,26 @@ import '../models/boardgame_shelf_config.dart';
 import '../models/collection_item.dart';
 import 'bgg_network_image.dart';
 
-/// Armoire 24 cases en lecture seule (profil / amis).
+/// Armoire 32 cases réutilisable (profil readOnly / édition via hero).
 class BoardgameShelfShowcase extends StatefulWidget {
   const BoardgameShelfShowcase({
     super.key,
     required this.config,
     required this.itemsById,
     this.onOpenItem,
+    this.onOpenPreview,
+    this.onCustomize,
     this.title = 'Armoire ludothèque',
+    this.readOnly = true,
   });
 
   final BoardgameShelfConfig config;
   final Map<String, CollectionItem> itemsById;
   final void Function(CollectionItem item)? onOpenItem;
+  final void Function(BoardgameShelfCubbyPreview preview)? onOpenPreview;
+  final VoidCallback? onCustomize;
   final String title;
+  final bool readOnly;
 
   @override
   State<BoardgameShelfShowcase> createState() => _BoardgameShelfShowcaseState();
@@ -62,10 +68,13 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
   @override
   Widget build(BuildContext context) {
     final filled = widget.config.cubbyItemIds.whereType<String>().length;
-    if (filled == 0) return const SizedBox.shrink();
+    final previewFilled =
+        widget.config.cubbyPreviews.whereType<BoardgameShelfCubbyPreview>().length;
+    if (filled == 0 && previewFilled == 0) return const SizedBox.shrink();
 
     final width = MediaQuery.sizeOf(context).width;
     final isMobile = width < 640;
+    final count = mathMax(filled, previewFilled);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,13 +93,28 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
                 ),
               ),
             ),
-              Text(
-                '$filled / 32',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  fontSize: 12,
+            Text(
+              '$count / 32',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 12,
+              ),
+            ),
+            if (widget.onCustomize != null) ...[
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: widget.onCustomize,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFF59E0B),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text(
+                  'Personnaliser',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -102,6 +126,8 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
     );
   }
 
+  int mathMax(int a, int b) => a > b ? a : b;
+
   Widget _desktopU() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,8 +137,8 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
           child: Transform(
             alignment: Alignment.centerRight,
             transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.00055)
-              ..rotateY(-0.14),
+              ..setEntry(3, 2, 0.0018)
+              ..rotateY(0.30),
             child: _panel(
               BoardgameShelfConfig.leftIndices,
               cols: 2,
@@ -135,8 +161,8 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
           child: Transform(
             alignment: Alignment.centerLeft,
             transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.00055)
-              ..rotateY(0.14),
+              ..setEntry(3, 2, 0.0018)
+              ..rotateY(-0.30),
             child: _panel(
               BoardgameShelfConfig.rightIndices,
               cols: 2,
@@ -226,21 +252,34 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
         ? widget.config.cubbyItemIds[index]
         : null;
     final item = id == null ? null : widget.itemsById[id];
+    final preview = index < widget.config.cubbyPreviews.length
+        ? widget.config.cubbyPreviews[index]
+        : null;
+    final title = item?.title ?? preview?.title;
+    final imageUrl = item?.imageUrl ?? preview?.imageUrl;
+
+    VoidCallback? onTap;
+    if (item != null && widget.onOpenItem != null) {
+      onTap = () => widget.onOpenItem!(item);
+    } else if (preview != null &&
+        preview.id.isNotEmpty &&
+        widget.onOpenPreview != null) {
+      onTap = () => widget.onOpenPreview!(preview);
+    }
+
     return Material(
       color: const Color(0xFF1A120C),
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: item == null || widget.onOpenItem == null
-            ? null
-            : () => widget.onOpenItem!(item),
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(3),
-          child: item?.imageUrl != null && item!.imageUrl!.isNotEmpty
+          child: imageUrl != null && imageUrl.isNotEmpty
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(5),
                   child: BggNetworkImage(
-                    url: item.imageUrl!,
+                    url: imageUrl,
                     fit: BoxFit.contain,
                     boxedCover: true,
                     compact: true,
@@ -248,11 +287,22 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
                   ),
                 )
               : Center(
-                  child: Icon(
-                    Icons.inventory_2_outlined,
-                    size: 16,
-                    color: Colors.white.withValues(alpha: 0.2),
-                  ),
+                  child: title != null && title.isNotEmpty
+                      ? Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 9,
+                          ),
+                        )
+                      : Icon(
+                          Icons.inventory_2_outlined,
+                          size: 16,
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
                 ),
         ),
       ),

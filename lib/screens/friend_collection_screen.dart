@@ -32,6 +32,7 @@ import '../widgets/collection_item_tile.dart';
 import '../widgets/profile/own_profile_panel.dart';
 import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/profile_avatar.dart';
+import 'boardgame/boardgame_collection_screen.dart';
 import 'item_detail_screen.dart';
 
 /// Filtre rapide de la collection / wishlist d'un ami.
@@ -649,11 +650,14 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     final cfg = _shelfConfig;
     if (cfg == null) return const SizedBox.shrink();
     final filled = cfg.cubbyItemIds.whereType<String>().isNotEmpty;
-    if (!filled) return const SizedBox.shrink();
+    final hasPreviews =
+        cfg.cubbyPreviews.whereType<BoardgameShelfCubbyPreview>().isNotEmpty;
+    if (!filled && !hasPreviews) return const SizedBox.shrink();
     final byId = _shelfItemsById();
-    // Masquer si aucune case ne résout un jeu visible.
-    final anyVisible = cfg.cubbyItemIds.any((id) => id != null && byId.containsKey(id));
-    if (!anyVisible && !_mine) return const SizedBox.shrink();
+    final anyVisible = cfg.cubbyItemIds
+            .any((id) => id != null && byId.containsKey(id)) ||
+        hasPreviews;
+    if (!anyVisible) return const SizedBox.shrink();
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -665,8 +669,32 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       child: BoardgameShelfShowcase(
         config: cfg,
         itemsById: byId,
+        readOnly: true,
         title: _mine ? 'Armoire ludothèque' : 'Armoire de ${widget.username}',
+        onCustomize: _mine
+            ? () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const BoardgameCollectionScreen(
+                      initialShelfView: true,
+                    ),
+                  ),
+                );
+              }
+            : null,
         onOpenItem: (item) => _openItem(item),
+        onOpenPreview: (preview) {
+          final item = byId[preview.id];
+          if (item != null) {
+            _openItem(item);
+            return;
+          }
+          // Aperçu minimal si collection non résolue (ami).
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(preview.title)),
+          );
+        },
       ),
     );
   }

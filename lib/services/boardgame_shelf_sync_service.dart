@@ -15,13 +15,20 @@ class BoardgameShelfSyncService {
 
   String? get _uid => _client.auth.currentUser?.id;
 
-  /// Charge cloud puis fusionne (cloud gagne si présent).
+  /// Cache-first : prefs immédiatement.
+  Future<BoardgameShelfConfig> loadLocal() => BoardgameShelfConfig.load();
+
+  /// Cloud en arrière-plan : applique si plus récent (ou cache local vide).
   Future<BoardgameShelfConfig> loadMerged() async {
-    final local = await BoardgameShelfConfig.load();
+    final local = await loadLocal();
     final remote = await fetchRemote();
     if (remote == null) return local;
-    await remote.save();
-    return remote;
+    final localEmpty = local.cubbyItemIds.every((e) => e == null);
+    if (localEmpty || remote.isNewerThan(local)) {
+      await remote.save();
+      return remote;
+    }
+    return local;
   }
 
   Future<BoardgameShelfConfig?> fetchRemote({String? userId}) async {
@@ -42,12 +49,13 @@ class BoardgameShelfSyncService {
     }
   }
 
-  /// Persist local immédiat + push cloud debouncé (450 ms).
+  /// Persist local immédiat + push cloud debouncé (~800 ms).
   Future<void> saveLocalAndScheduleRemote(BoardgameShelfConfig cfg) async {
-    await cfg.save();
+    final stamped = cfg.copyWith(touchUpdatedAt: true);
+    await stamped.save();
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 450), () {
-      unawaited(pushRemote(cfg));
+    _debounce = Timer(const Duration(milliseconds: 800), () {
+      unawaited(pushRemote(stamped));
     });
   }
 

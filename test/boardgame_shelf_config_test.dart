@@ -62,4 +62,32 @@ void main() {
     expect(BoardgameShelfConfig.rightIndices, List.generate(8, (i) => 24 + i));
     expect(BoardgameShelfConfig.slotCount, 32);
   });
+
+  test('toJson / fromJson conserve version, decor, previews, updatedAt', () {
+    final now = DateTime.utc(2026, 12, 15, 22);
+    final cfg = BoardgameShelfConfig(
+      woodTheme: 'darkWalnut',
+      tableTheme: 'blueNeoprene',
+      decor: const {'warmMug': true, 'amberCandle': false},
+      cubbyItemIds: ['a', null, 'b'],
+      cubbyPreviews: [
+        const BoardgameShelfCubbyPreview(
+          id: 'a',
+          title: 'Alpha',
+          imageUrl: 'https://example.com/a.png',
+        ),
+      ],
+      updatedAt: now,
+    );
+    final round = BoardgameShelfConfig.fromJson(cfg.toJson());
+    expect(round.version, 1);
+    expect(round.woodTheme, 'darkWalnut');
+    expect(round.tableTheme, 'blueNeoprene');
+    expect(round.decor['amberCandle'], false);
+    expect(round.cubbyItemIds[0], 'a');
+    expect(round.cubbyItemIds[2], 'b');
+    expect(round.cubbyPreviews[0]?.title, 'Alpha');
+    expect(round.updatedAt, now);
+    expect(round.cubbyItemIds.length, 32);
+  });
 }

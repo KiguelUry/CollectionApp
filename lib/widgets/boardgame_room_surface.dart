@@ -50,17 +50,13 @@ enum TableSurfaceTheme {
 
 class RoomDecorSettings {
   RoomDecorSettings({
-    this.hangingPlant = true,
     this.warmMug = true,
-    this.woodMeeples = true,
     this.amberCandle = true,
     this.diceTray = true,
     this.showLampshade = true,
   });
 
-  bool hangingPlant;
   bool warmMug;
-  bool woodMeeples;
   bool amberCandle;
   bool diceTray;
   bool showLampshade;
@@ -68,40 +64,31 @@ class RoomDecorSettings {
   static const prefsKey = 'bg_room_decor_v1';
 
   RoomDecorSettings copyWith({
-    bool? hangingPlant,
     bool? warmMug,
-    bool? woodMeeples,
     bool? amberCandle,
     bool? diceTray,
     bool? showLampshade,
   }) =>
       RoomDecorSettings(
-        hangingPlant: hangingPlant ?? this.hangingPlant,
         warmMug: warmMug ?? this.warmMug,
-        woodMeeples: woodMeeples ?? this.woodMeeples,
         amberCandle: amberCandle ?? this.amberCandle,
         diceTray: diceTray ?? this.diceTray,
         showLampshade: showLampshade ?? this.showLampshade,
       );
 
   Map<String, dynamic> toJson() => {
-        'hangingPlant': hangingPlant,
         'warmMug': warmMug,
-        'woodMeeples': woodMeeples,
         'amberCandle': amberCandle,
         'diceTray': diceTray,
         'showLampshade': showLampshade,
       };
 
   factory RoomDecorSettings.fromJson(Map<String, dynamic> j) {
-    // Migration douce depuis les anciennes clés.
     final mug = j['warmMug'] as bool? ?? j['mugCoaster'] as bool? ?? true;
     final candle =
         j['amberCandle'] as bool? ?? j['vintageLantern'] as bool? ?? true;
     return RoomDecorSettings(
-      hangingPlant: j['hangingPlant'] as bool? ?? true,
       warmMug: mug,
-      woodMeeples: j['woodMeeples'] as bool? ?? true,
       amberCandle: candle,
       diceTray: j['diceTray'] as bool? ?? true,
       showLampshade: j['showLampshade'] as bool? ?? true,
@@ -433,7 +420,198 @@ class TableSurfacePainter extends CustomPainter {
       old.softShadows != softShadows;
 }
 
-/// Décor cosy vectoriel (plante, tasse, meeples, photophore) — zéro blur lourd.
+/// Tasse + bougie ancrées sur le tapis (coordonnées du plateau uniquement).
+class TableCornerDecorPainter extends CustomPainter {
+  TableCornerDecorPainter({
+    required this.showMug,
+    required this.showCandle,
+    required this.lampOn,
+    required this.tavern,
+    required this.steamTime,
+    required this.mugPuff,
+    this.compact = false,
+  });
+
+  final bool showMug;
+  final bool showCandle;
+  final bool lampOn;
+  final bool tavern;
+  final double steamTime;
+  final double mugPuff;
+  final bool compact;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Intérieur du tapis (hors bordure bois ~11% / 14px).
+    final felt = Rect.fromLTRB(
+      size.width * 0.13,
+      22,
+      size.width * 0.87,
+      size.height * 0.42,
+    );
+    if (showCandle) _paintCandle(canvas, felt);
+    if (showMug) _paintMug(canvas, felt);
+  }
+
+  void _paintMug(Canvas canvas, Rect felt) {
+    final s = compact ? 0.88 : 1.0;
+    final c = Offset(felt.right - 28 * s, felt.top + 28 * s);
+
+    // Ombre douce sur le tapis.
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(1, 16 * s), width: 36 * s, height: 12 * s),
+      Paint()..color = Colors.black.withValues(alpha: 0.22),
+    );
+    // Sous-verre liège.
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(0, 14 * s), width: 34 * s, height: 12 * s),
+      Paint()..color = const Color(0xFFB8956A),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(0, 14 * s), width: 28 * s, height: 9 * s),
+      Paint()..color = const Color(0xFF9A7349),
+    );
+    // Corps céramique.
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: c, width: 22 * s, height: 24 * s),
+      Radius.circular(5 * s),
+    );
+    canvas.drawRRect(body, Paint()..color = const Color(0xFF2A221E));
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * s
+        ..color = const Color(0xFF4A3A32),
+    );
+    // Café.
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(0, -5 * s), width: 15 * s, height: 7 * s),
+      Paint()..color = const Color(0xFF5C2E12),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(-2 * s, -6 * s), width: 6 * s, height: 2.5 * s),
+      Paint()..color = const Color(0xFF8B5A2B).withValues(alpha: 0.55),
+    );
+    // Anse.
+    canvas.drawArc(
+      Rect.fromCenter(center: c.translate(14 * s, 0), width: 12 * s, height: 14 * s),
+      -math.pi / 2,
+      math.pi,
+      false,
+      Paint()
+        ..color = const Color(0xFF2A221E)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6 * s
+        ..strokeCap = StrokeCap.round,
+    );
+    // Vapeur.
+    final steamA = 0.25 + 0.12 * math.sin(steamTime * 2.2) + mugPuff * 0.4;
+    final steam = Paint()
+      ..color = Colors.white.withValues(alpha: steamA.clamp(0.0, 0.65))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35 * s
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 2; i++) {
+      final path = Path()
+        ..moveTo(c.dx - 4 * s + i * 7 * s, c.dy - 14 * s)
+        ..cubicTo(
+          c.dx - 7 * s + i * 9 * s,
+          c.dy - 24 * s - mugPuff * 10,
+          c.dx + 2 * s + i * 4 * s,
+          c.dy - 32 * s - mugPuff * 14,
+          c.dx - 1 * s + i * 5 * s,
+          c.dy - 42 * s - mugPuff * 18,
+        );
+      canvas.drawPath(path, steam);
+    }
+  }
+
+  void _paintCandle(Canvas canvas, Rect felt) {
+    final s = compact ? 0.88 : 1.0;
+    final base = Offset(felt.left + 24 * s, felt.top + 30 * s);
+
+    canvas.drawOval(
+      Rect.fromCenter(center: base.translate(0, 12 * s), width: 28 * s, height: 10 * s),
+      Paint()..color = Colors.black.withValues(alpha: 0.2),
+    );
+    // Socle sombre.
+    canvas.drawOval(
+      Rect.fromCenter(center: base.translate(0, 10 * s), width: 26 * s, height: 9 * s),
+      Paint()..color = const Color(0xFF1C1410),
+    );
+    // Photophore / cire.
+    final jar = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: base, width: 18 * s, height: 22 * s),
+      Radius.circular(4 * s),
+    );
+    canvas.drawRRect(
+      jar,
+      Paint()..color = const Color(0xFFF5E6C8).withValues(alpha: 0.92),
+    );
+    canvas.drawRRect(
+      jar,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * s
+        ..color = const Color(0xFFD97706).withValues(alpha: 0.65),
+    );
+    if (lampOn) {
+      final flicker =
+          0.75 + 0.25 * math.sin(steamTime * (tavern ? 10.5 : 3.6));
+      canvas.drawCircle(
+        base,
+        16 * s,
+        Paint()..color = const Color(0xFFF59E0B).withValues(alpha: 0.14 * flicker),
+      );
+      final flame = Path()
+        ..moveTo(base.dx, base.dy - 16 * s * flicker)
+        ..quadraticBezierTo(
+          base.dx + 4 * s,
+          base.dy - 6 * s,
+          base.dx,
+          base.dy - 1 * s,
+        )
+        ..quadraticBezierTo(
+          base.dx - 4 * s,
+          base.dy - 6 * s,
+          base.dx,
+          base.dy - 16 * s * flicker,
+        );
+      canvas.drawPath(
+        flame,
+        Paint()..color = const Color(0xFFFBBF24).withValues(alpha: 0.95 * flicker),
+      );
+      canvas.drawCircle(
+        Offset(base.dx, base.dy - 5 * s),
+        2 * s,
+        Paint()..color = const Color(0xFFFFF7ED).withValues(alpha: flicker),
+      );
+    } else {
+      // Mèche éteinte.
+      canvas.drawLine(
+        Offset(base.dx, base.dy - 2 * s),
+        Offset(base.dx, base.dy - 8 * s),
+        Paint()
+          ..color = const Color(0xFF44403C)
+          ..strokeWidth = 1.2 * s
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant TableCornerDecorPainter old) =>
+      old.showMug != showMug ||
+      old.showCandle != showCandle ||
+      old.lampOn != lampOn ||
+      old.tavern != tavern ||
+      old.steamTime != steamTime ||
+      old.mugPuff != mugPuff ||
+      old.compact != compact;
+}
+
+/// Conservé pour compat (no-op hors table — décos sur [TableCornerDecorPainter]).
 class RoomDecorPainter extends CustomPainter {
   RoomDecorPainter({
     required this.settings,
@@ -454,240 +632,10 @@ class RoomDecorPainter extends CustomPainter {
   final bool compact;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (settings.hangingPlant) _paintPlant(canvas, size);
-    if (settings.woodMeeples) _paintMeeples(canvas, size);
-    if (settings.amberCandle) _paintCandle(canvas, size);
-    if (settings.warmMug && !isShelfView) _paintMug(canvas, size);
-  }
-
-  void _paintPlant(Canvas canvas, Size size) {
-    final s = compact ? 0.78 : 1.0;
-    final origin = Offset(
-      size.width * (isShelfView ? 0.045 : 0.06),
-      size.height * 0.028,
-    );
-    final sway = math.sin(candleTime * 0.55) * 1.4 * s;
-    final vine = Paint()
-      ..color = const Color(0xFF1A3A28).withValues(alpha: 0.88)
-      ..strokeWidth = 1.6 * s
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    for (var stem = 0; stem < 2; stem++) {
-      final ox = origin.dx + stem * 9 * s;
-      final path = Path()
-        ..moveTo(ox, origin.dy)
-        ..cubicTo(
-          ox + sway,
-          origin.dy + 22 * s,
-          ox - 6 * s + sway,
-          origin.dy + 44 * s,
-          ox - 3 * s + sway * 0.4,
-          origin.dy + 62 * s,
-        );
-      canvas.drawPath(path, vine);
-
-      for (var leaf = 0; leaf < 4; leaf++) {
-        final t = (leaf + 1) / 5.0;
-        final ly = origin.dy + (18 + leaf * 11) * s;
-        final lx = ox - 2 * s + sway * t + (stem == 0 ? -1 : 2) * s;
-        final leafPath = Path()
-          ..moveTo(lx, ly)
-          ..quadraticBezierTo(
-            lx + (stem == 0 ? -7 : 7) * s,
-            ly + 3 * s,
-            lx + (stem == 0 ? -1 : 1) * s,
-            ly + 9 * s,
-          )
-          ..quadraticBezierTo(lx + (stem == 0 ? -4 : 4) * s, ly + 4 * s, lx, ly);
-        canvas.drawPath(
-          leafPath,
-          Paint()
-            ..color = Color.lerp(
-              const Color(0xFF2F6B45),
-              const Color(0xFF1E4A30),
-              leaf / 4,
-            )!
-                .withValues(alpha: 0.82),
-        );
-      }
-    }
-  }
-
-  void _paintMug(Canvas canvas, Size size) {
-    final s = compact ? 0.82 : 1.0;
-    // Coin haut-droit du tapis (Vue Table).
-    final c = Offset(size.width * 0.86, size.height * (compact ? 0.20 : 0.24));
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: c.translate(0, 11 * s),
-        width: 26 * s,
-        height: 9 * s,
-      ),
-      Paint()..color = const Color(0xFFA67C52).withValues(alpha: 0.7),
-    );
-    final mug = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: c, width: 15 * s, height: 16 * s),
-      Radius.circular(3 * s),
-    );
-    canvas.drawRRect(mug, Paint()..color = const Color(0xFF2C2420));
-    canvas.drawOval(
-      Rect.fromCenter(center: c.translate(0, -4 * s), width: 11 * s, height: 5 * s),
-      Paint()..color = const Color(0xFF6B3E1F),
-    );
-    canvas.drawArc(
-      Rect.fromCenter(center: c.translate(10 * s, 0), width: 9 * s, height: 11 * s),
-      -math.pi / 2,
-      math.pi,
-      false,
-      Paint()
-        ..color = const Color(0xFF2C2420)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2 * s,
-    );
-    final steamA = 0.22 + 0.12 * math.sin(candleTime * 2.1) + mugPuff * 0.4;
-    final steam = Paint()
-      ..color = Colors.white.withValues(alpha: steamA.clamp(0.0, 0.6))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15 * s
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 2; i++) {
-      final path = Path()
-        ..moveTo(c.dx - 3 * s + i * 5.5 * s, c.dy - 11 * s)
-        ..cubicTo(
-          c.dx - 5 * s + i * 7 * s,
-          c.dy - 20 * s - mugPuff * 8,
-          c.dx + 1 * s + i * 3 * s,
-          c.dy - 26 * s - mugPuff * 12,
-          c.dx - 1 * s + i * 4 * s,
-          c.dy - 34 * s - mugPuff * 16,
-        );
-      canvas.drawPath(path, steam);
-    }
-  }
-
-  void _paintMeeples(Canvas canvas, Size size) {
-    final s = compact ? 0.75 : 1.0;
-    final baseY = isShelfView
-        ? size.height * 0.955
-        : size.height * (compact ? 0.72 : 0.78);
-    final startX = size.width * (isShelfView ? 0.38 : 0.42);
-    const colors = [
-      Color(0xFFD97706), // ambre
-      Color(0xFF0D9488), // turquoise
-      Color(0xFFB45309), // rouge brique
-    ];
-    for (var i = 0; i < 3; i++) {
-      _drawMeeple(
-        canvas,
-        Offset(startX + i * 16 * s, baseY),
-        colors[i],
-        16 * s,
-      );
-    }
-  }
-
-  void _drawMeeple(Canvas canvas, Offset feet, Color color, double h) {
-    final w = h * 0.55;
-    final path = Path()
-      ..moveTo(feet.dx, feet.dy)
-      ..lineTo(feet.dx - w * 0.55, feet.dy)
-      ..lineTo(feet.dx - w * 0.42, feet.dy - h * 0.28)
-      ..lineTo(feet.dx - w * 0.55, feet.dy - h * 0.55)
-      ..lineTo(feet.dx - w * 0.18, feet.dy - h * 0.58)
-      ..quadraticBezierTo(
-        feet.dx,
-        feet.dy - h * 0.92,
-        feet.dx + w * 0.18,
-        feet.dy - h * 0.58,
-      )
-      ..lineTo(feet.dx + w * 0.55, feet.dy - h * 0.55)
-      ..lineTo(feet.dx + w * 0.42, feet.dy - h * 0.28)
-      ..lineTo(feet.dx + w * 0.55, feet.dy)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.92));
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.7
-        ..color = Colors.black.withValues(alpha: 0.25),
-    );
-  }
-
-  void _paintCandle(Canvas canvas, Size size) {
-    final s = compact ? 0.8 : 1.0;
-    final base = Offset(
-      size.width * (isShelfView ? 0.92 : 0.90),
-      isShelfView ? size.height * 0.07 : size.height * (compact ? 0.18 : 0.22),
-    );
-    // Photophore ambré.
-    final glass = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: base, width: 14 * s, height: 18 * s),
-      Radius.circular(3 * s),
-    );
-    canvas.drawRRect(
-      glass,
-      Paint()..color = const Color(0xFFB45309).withValues(alpha: 0.35),
-    );
-    canvas.drawRRect(
-      glass,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1 * s
-        ..color = const Color(0xFFD97706).withValues(alpha: 0.75),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: base.translate(0, 7 * s),
-        width: 12 * s,
-        height: 4 * s,
-      ),
-      Paint()..color = const Color(0xFF78350F).withValues(alpha: 0.55),
-    );
-    if (lampOn) {
-      final flicker =
-          0.72 + 0.28 * math.sin(candleTime * (tavern ? 10.5 : 3.8));
-      final flame = Path()
-        ..moveTo(base.dx, base.dy - 14 * s * flicker)
-        ..quadraticBezierTo(
-          base.dx + 3.2 * s,
-          base.dy - 6 * s,
-          base.dx,
-          base.dy - 2 * s,
-        )
-        ..quadraticBezierTo(
-          base.dx - 3.2 * s,
-          base.dy - 6 * s,
-          base.dx,
-          base.dy - 14 * s * flicker,
-        );
-      canvas.drawPath(
-        flame,
-        Paint()..color = const Color(0xFFFBBF24).withValues(alpha: 0.95 * flicker),
-      );
-      canvas.drawCircle(
-        Offset(base.dx, base.dy - 5 * s),
-        1.6 * s,
-        Paint()..color = const Color(0xFFFFF7ED).withValues(alpha: flicker),
-      );
-    }
-  }
+  void paint(Canvas canvas, Size size) {}
 
   @override
-  bool shouldRepaint(covariant RoomDecorPainter old) =>
-      old.lampOn != lampOn ||
-      old.tavern != tavern ||
-      old.candleTime != candleTime ||
-      old.isShelfView != isShelfView ||
-      old.mugPuff != mugPuff ||
-      old.compact != compact ||
-      old.settings.hangingPlant != settings.hangingPlant ||
-      old.settings.warmMug != settings.warmMug ||
-      old.settings.woodMeeples != settings.woodMeeples ||
-      old.settings.amberCandle != settings.amberCandle ||
-      old.settings.diceTray != settings.diceTray;
+  bool shouldRepaint(covariant RoomDecorPainter old) => false;
 }
 
 /// Coupelle / piste à dés sous le dX.

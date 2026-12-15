@@ -30,7 +30,13 @@ EdgeInsets _roomContentPadding(double avail) => EdgeInsets.fromLTRB(
 
 /// Hub jeux de société — Ludothèque Interactive Paloma.
 class BoardgameCollectionScreen extends StatefulWidget {
-  const BoardgameCollectionScreen({super.key});
+  const BoardgameCollectionScreen({
+    super.key,
+    this.initialShelfView = false,
+  });
+
+  /// Ouvre directement la Vue Armoire (ex. bouton Personnaliser du profil).
+  final bool initialShelfView;
 
   @override
   State<BoardgameCollectionScreen> createState() =>
@@ -139,6 +145,9 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
                       children: [
                         BoardgameRoomHero(
                           items: _tableItems,
+                          initialCamera: widget.initialShelfView
+                              ? BoardgameRoomCamera.shelf
+                              : BoardgameRoomCamera.shelf,
                           totalGamesCount: _owned.length,
                           baseGamesCount: _baseCount,
                           expansionsCount: _expCount,
