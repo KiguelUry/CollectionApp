@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'boardgame_room_box_format.dart';
 import 'boardgame_room_kallax_layout.dart';
 import 'boardgame_room_piece_art.dart';
 import 'boardgame_room_sound.dart';
+import 'boardgame_room_surface.dart';
 import 'boardgame_room_table_box3d.dart';
 import 'boardgame_room_true_dice.dart';
 
@@ -139,6 +141,7 @@ class FreeTablePiece {
     this.vx = 0,
     this.vy = 0,
     this.falling = false,
+    this.rotation = 0,
   });
 
   String gameId;
@@ -150,12 +153,14 @@ class FreeTablePiece {
   double vx;
   double vy;
   bool falling;
+  double rotation;
 
   Map<String, dynamic> toJson() => {
         'id': gameId,
         'nx': nx,
         'ny': ny,
         'parent': stackParentId,
+        'rot': rotation,
       };
 
   static FreeTablePiece fromJson(Map<String, dynamic> j) => FreeTablePiece(
@@ -163,6 +168,7 @@ class FreeTablePiece {
         nx: (j['nx'] as num?)?.toDouble() ?? 0.5,
         ny: (j['ny'] as num?)?.toDouble() ?? 0.5,
         stackParentId: j['parent'] as String?,
+        rotation: (j['rot'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -217,9 +223,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
   BoardgameRoomCamera _camera = BoardgameRoomCamera.table;
   ShelfWoodTheme _woodTheme = ShelfWoodTheme.rustic;
-  ShelfDisplayMode _shelfDisplayMode = ShelfDisplayMode.mixed;
+  ShelfDisplayMode _shelfDisplayMode = ShelfDisplayMode.covers;
   TableCardStyle _tableCardStyle = TableCardStyle.realCovers;
   TableLayoutMode _tableMode = TableLayoutMode.fan;
+  TableSurfaceTheme _tableSurface = TableSurfaceTheme.greenFelt;
+  RoomDecorSettings _decor = RoomDecorSettings();
+  double _mugPuff = 0;
+  String? _diceWinnerHaloId;
   static const _maxTableBoxes = 12;
   static const _freeTablePrefsKey = 'bg_free_table_v1';
   final Map<String, FreeTablePiece> _freePieces = {};
@@ -349,9 +359,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     await BoxFormatStore.load();
     await _sound.load();
     await _loadFreeTable();
+    final surface = await TableSurfaceTheme.load();
+    final decor = await RoomDecorSettings.load();
     if (!mounted) return;
     setState(() {
       _kallax = layout;
+      _tableSurface = surface;
+      _decor = decor;
       _soundEnabled = _sound.enabled;
       _initLayout(preserveTable: true);
       _ensureFreePiecesForTable();
@@ -653,12 +667,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final dx = (top.nx - base.nx).abs();
     final dy = (top.ny - base.ny).abs();
     final overhang = dx + dy * 0.6;
-    if (overhang > 0.045) {
-      // tip and slide beside
+    // Keep intentional stacks stable; only tip if massively overhanging
+    if (overhang > 0.14) {
       top.stackParentId = null;
-      top.tipAngle = dx > dy ? 0.35 : -0.28;
-      top.vx = (top.nx - base.nx).sign * 0.55;
-      top.vy = 0.25;
+      top.tipAngle = dx > dy ? 0.22 : -0.18;
+      top.vx = (top.nx - base.nx).sign * 0.28;
+      top.vy = 0.12;
       _sound.playFall();
     }
   }
@@ -666,15 +680,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   void _checkTableEdgeDrop(String id) {
     final p = _freePieces[id];
     if (p == null) return;
-    // Only fall past the outer wooden rim (comfortable inner mat tolerance)
-    if (p.nx < -0.02 || p.nx > 1.02 || p.ny < -0.04 || p.ny > 1.04) {
+    // Stay on mat + wood rim freely. Fall ONLY clearly outside the outer frame.
+    if (p.nx < -0.16 || p.nx > 1.16 || p.ny < -0.20 || p.ny > 1.20) {
       p.falling = true;
-      p.vx = (p.nx < 0.5 ? -0.22 : 0.22);
+      p.vx = (p.nx < 0.5 ? -0.18 : 0.18);
       _sound.playFall();
-    } else {
-      // Soft friction settle inside the mat
-      p.nx = p.nx.clamp(0.02, 0.98);
-      p.ny = p.ny.clamp(0.02, 0.98);
     }
   }
 
@@ -851,8 +861,36 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       _diceFace = result;
       _diceRollingFace = null;
       _selectedGameId = winner.id;
+      _diceWinnerHaloId = winner.id;
+      // Bring to front (Z-order)
+      _tableGameIds.remove(winner.id);
+      _tableGameIds.add(winner.id);
+      if (_tableMode == TableLayoutMode.free) {
+        final p = _freePieces[winner.id];
+        if (p != null) {
+          p.nx = 0.48;
+          p.ny = 0.42;
+          p.stackParentId = null;
+          p.rotation = 0;
+        }
+      } else {
+        _tableMode = TableLayoutMode.free;
+        _ensureFreePiecesForTable();
+        final p = _freePieces[winner.id];
+        if (p != null) {
+          p.nx = 0.48;
+          p.ny = 0.42;
+          p.stackParentId = null;
+        }
+      }
     });
+    _saveFreeTable();
     _showToast('🎲 d$sides → $result · ${winner.title}');
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted && _diceWinnerHaloId == winner.id) {
+        setState(() => _diceWinnerHaloId = null);
+      }
+    });
   }
 
   void _openSelectedBox(BoardgameTableItem item) {
@@ -1306,6 +1344,112 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       );
                     }).toList(),
                   ),
+
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Tapis de jeu',
+                    style: TextStyle(
+                      color: Color(0xFFD4D4D8),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: TableSurfaceTheme.values.map((s) {
+                      final active = _tableSurface == s;
+                      return InkWell(
+                        onTap: () async {
+                          setState(() => _tableSurface = s);
+                          await s.save();
+                          setModalState(() {});
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 92,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: active
+                                  ? _amber
+                                  : Colors.white.withValues(alpha: 0.12),
+                              width: active ? 1.6 : 1,
+                            ),
+                            color: const Color(0xFF1F1F26),
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: s.previewColor,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                s.label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: active
+                                      ? _amber
+                                      : const Color(0xFFD4D4D8),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Décoration de la salle',
+                    style: TextStyle(
+                      color: Color(0xFFD4D4D8),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...[
+                    ('Plante tombante', _decor.hangingPlant, (v) {
+                      _decor.hangingPlant = v;
+                    }),
+                    ('Lanterne', _decor.vintageLantern, (v) {
+                      _decor.vintageLantern = v;
+                    }),
+                    ('Piste à dés', _decor.diceTray, (v) {
+                      _decor.diceTray = v;
+                    }),
+                    ('Tasse chaude', _decor.mugCoaster, (v) {
+                      _decor.mugCoaster = v;
+                    }),
+                  ].map((e) {
+                    return SwitchListTile.adaptive(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        e.$1,
+                        style: const TextStyle(
+                          color: Color(0xFFE4E4E7),
+                          fontSize: 13,
+                        ),
+                      ),
+                      value: e.$2,
+                      activeThumbColor: _amber,
+                      onChanged: (v) async {
+                        setState(() => e.$3(v));
+                        await _decor.save();
+                        setModalState(() {});
+                      },
+                    );
+                  }),
                   const SizedBox(height: 18),
                   const Text(
                     'Disposition des armoires',
@@ -1468,7 +1612,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         },
                       ),
                       _ruleChip(
-                        'Couvertures',
+                        '100 % couvertures',
                         _shelfDisplayMode == ShelfDisplayMode.covers,
                         () {
                           setState(
@@ -1707,7 +1851,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
           final q = query.trim().toLowerCase();
-          final filtered = widget.items.where((e) {
+          final placed = <String>{
+            ..._tableGameIds,
+            for (final c in _cubbies) ...c.itemIds,
+          };
+          final unplaced = widget.items
+              .where((e) => !placed.contains(e.id))
+              .toList();
+          final filtered = unplaced.where((e) {
             if (q.isEmpty) return true;
             return e.title.toLowerCase().contains(q);
           }).toList();
@@ -1726,10 +1877,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Chercher & placer un jeu',
-                            style: TextStyle(
+                            unplaced.isEmpty
+                                ? 'Toute la collection est rangée'
+                                : '${unplaced.length} jeux non placés',
+                            style: const TextStyle(
                               color: Color(0xFFF4F4F5),
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -1764,10 +1917,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     const SizedBox(height: 10),
                     Expanded(
                       child: filtered.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Text(
-                                'Aucun jeu trouvé',
-                                style: TextStyle(color: Color(0xFFA1A1AA)),
+                                unplaced.isEmpty
+                                    ? 'Tous les jeux sont déjà sur la table ou dans l’armoire.'
+                                    : 'Aucun jeu trouvé',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Color(0xFFA1A1AA)),
                               ),
                             )
                           : ListView.separated(
@@ -1863,9 +2019,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   Widget _buildSceneToolbar(bool isDesktop) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    return Row(
         children: [
           _cameraPill(
             icon: Icons.table_restaurant_rounded,
@@ -1889,34 +2043,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           ),
           const SizedBox(width: 8),
           _cameraPill(
-            icon: _tableMode == TableLayoutMode.free
-                ? Icons.grid_on_rounded
-                : Icons.style_rounded,
-            label: _tableMode == TableLayoutMode.free
-                ? 'Table libre'
-                : 'Éventail',
-            active: _tableMode == TableLayoutMode.free,
-            onTap: () {
-              setState(() {
-                _tableMode = _tableMode == TableLayoutMode.free
-                    ? TableLayoutMode.fan
-                    : TableLayoutMode.free;
-                if (_tableMode == TableLayoutMode.free) {
-                  _ensureFreePiecesForTable();
-                }
-              });
-              _saveFreeTable();
-              _sound.playClick();
-            },
-          ),
-          const SizedBox(width: 8),
-          _cameraPill(
             icon: Icons.add_rounded,
             label: 'Placer un jeu',
             active: false,
             onTap: _openPlaceGamePicker,
           ),
-          const SizedBox(width: 8),
+          const Spacer(),
           _cameraPill(
             icon: _soundEnabled
                 ? Icons.volume_up_rounded
@@ -1926,6 +2058,51 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             onTap: _toggleSound,
           ),
         ],
+    );
+  }
+
+  Widget _buildTableModePill() {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () {
+          setState(() {
+            _tableMode = _tableMode == TableLayoutMode.free
+                ? TableLayoutMode.fan
+                : TableLayoutMode.free;
+            if (_tableMode == TableLayoutMode.free) {
+              _ensureFreePiecesForTable();
+            }
+          });
+          _saveFreeTable();
+          _sound.playClick();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _tableMode == TableLayoutMode.free
+                    ? Icons.grid_on_rounded
+                    : Icons.style_rounded,
+                size: 14,
+                color: _amber,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _tableMode == TableLayoutMode.free ? 'Table libre' : 'Éventail',
+                style: const TextStyle(
+                  color: Color(0xFFF4F4F5),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2080,15 +2257,69 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     _dropGameOnTable(details.data),
                 builder: (context, candidates, _) {
                   final isHot = candidates.isNotEmpty;
-                  return CustomPaint(
-                    painter: _PerspectiveTablePainter(
-                      lampOn: _lampOn,
-                      glowColor: glowColor,
-                      flicker: flicker,
-                      wood: _woodColors(_woodTheme),
-                      highlightDrop: isHot,
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_isBoxOpen) {
+                        _closeBoxWithSuction();
+                        return;
+                      }
+                      if (_selectedGameId != null ||
+                          _highlightedCubbyIndex != null) {
+                        setState(() {
+                          _selectedGameId = null;
+                          _highlightedCubbyIndex = null;
+                          _diceWinnerHaloId = null;
+                        });
+                        return;
+                      }
+                      setState(() => _camera = BoardgameRoomCamera.shelf);
+                    },
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: TableSurfacePainter(
+                                lampOn: _lampOn,
+                                glowColor: glowColor,
+                                flicker: flicker,
+                                frameLight: _woodColors(_woodTheme).frameLight,
+                                frameDark: _woodColors(_woodTheme).frameDark,
+                                surface: _tableSurface,
+                                highlightDrop: isHot,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 18,
+                          right: 18,
+                          child: _buildTableModePill(),
+                        ),
+                        if (_decor.mugCoaster)
+                          Positioned(
+                            left: 18,
+                            top: 22,
+                            width: 44,
+                            height: 56,
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() => _mugPuff = 1.0);
+                                Future.delayed(
+                                  const Duration(milliseconds: 900),
+                                  () {
+                                    if (mounted) {
+                                      setState(() => _mugPuff = 0);
+                                    }
+                                  },
+                                );
+                              },
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                      ],
                     ),
-                    child: const SizedBox.expand(),
                   );
                 },
               ),
@@ -2115,7 +2346,24 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _buildDice3D(),
+                  Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      if (_decor.diceTray)
+                        IgnorePointer(
+                          child: CustomPaint(
+                            size: const Size(78, 86),
+                            painter: DiceTrayPainter(),
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: _decor.diceTray ? 10 : 0,
+                        ),
+                        child: _buildDice3D(),
+                      ),
+                    ],
+                  ),
                   const SizedBox(width: 12),
                   _buildRulebookButton(),
                 ],
@@ -2152,6 +2400,25 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             height: 210,
             child: _buildLampCord(),
           ),
+
+          // Room decor (non-interactive; hidden on very small phones)
+          if (width >= 520)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: RoomDecorPainter(
+                      settings: _decor,
+                      lampOn: _lampOn,
+                      tavern: _tavernCandleMode,
+                      candleTime: _candleTime,
+                      isShelfView: isShelf,
+                      mugPuff: _mugPuff,
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           if (_toastMessage != null)
             Positioned(
@@ -2502,12 +2769,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 child: items.isEmpty
                     ? const SizedBox.expand()
                     : showAsCover
-                        ? _buildShelfBoxWidget(
-                            items.first,
-                            cubbyIndex,
-                            asCover: true,
-                            isZoomed: isZoomed,
-                          )
+                        ? (items.length == 1
+                            ? _buildShelfCoverTile(
+                                items.first,
+                                cubbyIndex,
+                                full: true,
+                              )
+                            : _buildShelfCoverGrid(items, cubbyIndex))
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
@@ -2560,6 +2828,119 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
+  Widget _buildShelfCoverGrid(
+    List<BoardgameTableItem> items,
+    int cubbyIndex,
+  ) {
+    final shown = items.take(4).toList();
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: GridView.count(
+        crossAxisCount: 2,
+        mainAxisSpacing: 3,
+        crossAxisSpacing: 3,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (final it in shown)
+            _buildShelfCoverTile(it, cubbyIndex, full: false),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShelfCoverTile(
+    BoardgameTableItem item,
+    int cubbyIndex, {
+    required bool full,
+  }) {
+    _ensureDominantColor(item);
+    final color = _spineColor(item);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Tooltip(
+        message: item.title,
+        waitDuration: const Duration(milliseconds: 280),
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _selectedGameId = item.id;
+              _highlightedCubbyIndex = cubbyIndex;
+            });
+          },
+          child: Draggable<String>(
+            data: item.id,
+            feedback: Material(
+              color: Colors.transparent,
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                      ? BggNetworkImage(
+                          url: item.imageUrl!,
+                          fit: BoxFit.cover,
+                          boxedCover: false,
+                        )
+                      : ColoredBox(color: color),
+                ),
+              ),
+            ),
+            childWhenDragging: Opacity(
+              opacity: 0.25,
+              child: _coverFace(item, color),
+            ),
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 140),
+              scale: _selectedGameId == item.id ? 1.04 : 1.0,
+              child: _coverFace(item, color),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _coverFace(BoardgameTableItem item, Color color) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color(0xFF18181D)),
+          if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
+            BggNetworkImage(
+              url: item.imageUrl!,
+              fit: BoxFit.cover,
+              boxedCover: false,
+            )
+          else
+            ColoredBox(color: color),
+          if (item.isLoaned)
+            const Positioned(
+              top: 2,
+              right: 2,
+              child: ColoredBox(
+                color: Color(0xFFFDE047),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                  child: Text(
+                    'PRÊTÉ',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 7,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   double _organicSpineWidthFactor(String id) {
     var h = 0;
     for (final c in id.codeUnits) {
@@ -2599,9 +2980,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 BggNetworkImage(
                   url: item.imageUrl!,
                   fit: BoxFit.cover,
-                  boxedCover: true,
+                  boxedCover: false,
                 ),
-              ColoredBox(color: Colors.black.withValues(alpha: 0.58)),
+              ColoredBox(color: Colors.black.withValues(alpha: 0.42)),
               // Lid seam
               Align(
                 alignment: Alignment.topCenter,
@@ -2908,8 +3289,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       return _buildFreeTable(stageWidth, isDesktop, tableItems);
     }
 
-    final cardW = isDesktop ? 148.0 : 110.0;
-    final cardH = cardW * 1.38;
+    final cardW = isDesktop ? 132.0 : 100.0;
+    final cardH = cardW * 1.06;
     final spread = isDesktop ? 74.0 : 50.0;
 
     return AnimatedBuilder(
@@ -3053,6 +3434,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }) {
     _ensureDominantColor(item);
     final format = _formatOf(item);
+    final selected = _selectedGameId == item.id;
     return BoardgameRoomTableBox3D(
       title: item.title,
       color: _spineColor(item),
@@ -3061,8 +3443,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _tableCardStyle == TableCardStyle.realCovers ? item.imageUrl : null,
       width: width,
       isHovered: isHovered,
+      isSelected: selected,
+      showTitle: isHovered || selected,
       stackElevation: stackElevation,
       glintOffset: glintOffset,
+      goldHalo: _diceWinnerHaloId == item.id,
       childOverlay: item.isLoaned
           ? Positioned(
               top: 4,
@@ -3176,9 +3561,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     p.nx * (stageWidth * 0.8 - w) -
                     (p.falling ? p.fallT * 40 : 0);
                 final top = 36 +
-                    p.ny * (matH - w * fmt.faceAspect) -
-                    depth * 14.0 +
-                    (p.falling ? p.fallT * 120 : 0);
+                    p.ny * (matH - w * 1.06) -
+                    depth * 8.0 +
+                    (p.falling ? p.fallT * 90 : 0);
 
                 return Positioned(
                   left: left,
@@ -3188,11 +3573,26 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         ? 0.15
                         : (1.0 - p.fallT * 0.7),
                     child: Transform.rotate(
-                      angle: p.tipAngle + (p.falling ? p.fallT * 1.4 : 0),
-                      child: GestureDetector(
+                      angle: p.rotation +
+                          p.tipAngle +
+                          (p.falling ? p.fallT * 1.1 : 0),
+                      child: Listener(
+                        onPointerSignal: (sig) {
+                          if (sig is PointerScrollEvent) {
+                            setState(() {
+                              p.rotation +=
+                                  (sig.scrollDelta.dy > 0 ? 0.06 : -0.06);
+                            });
+                            _saveFreeTable();
+                          }
+                        },
+                        child: GestureDetector(
                         onTap: () {
                           HapticFeedback.selectionClick();
                           setState(() {
+                            // Bring tapped box to front of Z-order / stack top
+                            _tableGameIds.remove(item.id);
+                            _tableGameIds.add(item.id);
                             if (_selectedGameId == item.id) {
                               _openSelectedBox(item);
                             } else {
@@ -3222,9 +3622,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             const matTop = 36.0;
                             final matW = stageWidth * 0.8;
                             final nx =
-                                ((local.dx - matLeft) / matW).clamp(-0.08, 1.08);
+                                ((local.dx - matLeft) / matW).clamp(-0.2, 1.2);
                             final ny =
-                                ((local.dy - matTop) / matH).clamp(-0.08, 1.08);
+                                ((local.dy - matTop) / matH).clamp(-0.22, 1.22);
                             setState(() {
                               final piece = _freePieces[item.id];
                               if (piece == null) return;
@@ -3247,6 +3647,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                     _freePieces[stackOn]!.nx + 0.012;
                                 piece.ny =
                                     _freePieces[stackOn]!.ny + 0.01;
+                                piece.rotation =
+                                    (math.Random(item.id.hashCode).nextDouble() -
+                                            0.5) *
+                                        0.087; // ±2.5°
                               }
                             });
                             _saveFreeTable();
@@ -3280,6 +3684,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             stackElevation: depth,
                           ),
                         ),
+                      ),
                       ),
                     ),
                   ),
@@ -4026,111 +4431,6 @@ class _WoodPalette {
   final Color frameLight;
   final Color frameDark;
   final Color back;
-}
-
-/// Table de jeu 3D en vraie perspective trapézoïdale (rebord bois + tapis feutrine).
-class _PerspectiveTablePainter extends CustomPainter {
-  const _PerspectiveTablePainter({
-    required this.lampOn,
-    required this.glowColor,
-    required this.flicker,
-    required this.wood,
-    required this.highlightDrop,
-  });
-
-  final bool lampOn;
-  final Color glowColor;
-  final double flicker;
-  final _WoodPalette wood;
-  final bool highlightDrop;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final topInset = size.width * 0.11;
-    final outer = Path()
-      ..moveTo(topInset, 14)
-      ..lineTo(size.width - topInset, 14)
-      ..lineTo(size.width - 6, size.height - 14)
-      ..lineTo(6, size.height - 14)
-      ..close();
-
-    canvas.drawPath(
-      outer.shift(const Offset(0, 12)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
-
-    final frontEdge = Path()
-      ..moveTo(6, size.height - 14)
-      ..lineTo(size.width - 6, size.height - 14)
-      ..lineTo(size.width - 14, size.height)
-      ..lineTo(14, size.height)
-      ..close();
-    canvas.drawPath(frontEdge, Paint()..color = wood.frameDark);
-
-    canvas.drawPath(
-      outer,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [wood.frameLight, wood.frameDark],
-        ).createShader(Offset.zero & size),
-    );
-
-    final felt = Path()
-      ..moveTo(topInset + 18, 28)
-      ..lineTo(size.width - topInset - 18, 28)
-      ..lineTo(size.width - 26, size.height - 28)
-      ..lineTo(26, size.height - 28)
-      ..close();
-
-    canvas.drawPath(
-      felt,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.2),
-          radius: 0.9,
-          colors: [
-            lampOn ? const Color(0xFF1C2D27) : const Color(0xFF141C19),
-            const Color(0xFF101715),
-          ],
-        ).createShader(Offset.zero & size),
-    );
-
-    if (lampOn) {
-      canvas.drawPath(
-        felt,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(0, -0.15),
-            radius: 0.72,
-            colors: [
-              glowColor.withValues(alpha: 0.14 * flicker),
-              Colors.transparent,
-            ],
-          ).createShader(Offset.zero & size),
-      );
-    }
-
-    canvas.drawPath(
-      felt,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = highlightDrop ? 2.5 : 1.1
-        ..color = highlightDrop
-            ? const Color(0xFFF59E0B)
-            : Colors.white.withValues(alpha: 0.10),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PerspectiveTablePainter old) =>
-      old.lampOn != lampOn ||
-      old.flicker != flicker ||
-      old.wood != wood ||
-      old.highlightDrop != highlightDrop;
 }
 
 /// Cordelette pendulaire avec douille + pompon lumineux.

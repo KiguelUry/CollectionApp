@@ -3,6 +3,7 @@ import 'package:cached_network_image_platform_interface/cached_network_image_pla
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../services/image_edge_color_cache.dart';
 import '../services/image_resume_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/cover_image_url.dart';
@@ -129,13 +130,15 @@ class CollectionCoverImage extends StatelessWidget {
 
   Widget _wrap(bool padded, Widget image) {
     if (padded) {
-      image = ColoredBox(
-        color: Colors.grey.shade100,
+      // Fond = couleur RGB exacte des bords (plus de gris/blanc criard).
+      return EdgeTintedCoverPad(
+        imageUrl: url,
+        borderRadius: 6,
         child: image,
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(padded ? 6 : 8),
+      borderRadius: BorderRadius.circular(8),
       child: image,
     );
   }

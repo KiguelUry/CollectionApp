@@ -1,0 +1,593 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum TableSurfaceTheme {
+  greenFelt,
+  blueNeoprene,
+  rawWood,
+  burgundyVelvet,
+  obsidianMat;
+
+  String get label => switch (this) {
+        TableSurfaceTheme.greenFelt => 'Feutrine verte',
+        TableSurfaceTheme.blueNeoprene => 'Néoprène bleu',
+        TableSurfaceTheme.rawWood => 'Bois brut',
+        TableSurfaceTheme.burgundyVelvet => 'Velours bordeaux',
+        TableSurfaceTheme.obsidianMat => 'Néoprène noir',
+      };
+
+  Color get previewColor => switch (this) {
+        TableSurfaceTheme.greenFelt => const Color(0xFF14532D),
+        TableSurfaceTheme.blueNeoprene => const Color(0xFF1E3A5F),
+        TableSurfaceTheme.rawWood => const Color(0xFF6B4423),
+        TableSurfaceTheme.burgundyVelvet => const Color(0xFF4A1528),
+        TableSurfaceTheme.obsidianMat => const Color(0xFF1C1C22),
+      };
+
+  static const prefsKey = 'bg_table_surface_v1';
+
+  static Future<TableSurfaceTheme> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(prefsKey);
+      return TableSurfaceTheme.values.firstWhere(
+        (e) => e.name == raw,
+        orElse: () => TableSurfaceTheme.greenFelt,
+      );
+    } catch (_) {
+      return TableSurfaceTheme.greenFelt;
+    }
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, name);
+  }
+}
+
+class RoomDecorSettings {
+  RoomDecorSettings({
+    this.hangingPlant = true,
+    this.vintageLantern = true,
+    this.diceTray = true,
+    this.mugCoaster = false,
+  });
+
+  bool hangingPlant;
+  bool vintageLantern;
+  bool diceTray;
+  bool mugCoaster;
+
+  static const prefsKey = 'bg_room_decor_v1';
+
+  RoomDecorSettings copyWith({
+    bool? hangingPlant,
+    bool? vintageLantern,
+    bool? diceTray,
+    bool? mugCoaster,
+  }) =>
+      RoomDecorSettings(
+        hangingPlant: hangingPlant ?? this.hangingPlant,
+        vintageLantern: vintageLantern ?? this.vintageLantern,
+        diceTray: diceTray ?? this.diceTray,
+        mugCoaster: mugCoaster ?? this.mugCoaster,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'hangingPlant': hangingPlant,
+        'vintageLantern': vintageLantern,
+        'diceTray': diceTray,
+        'mugCoaster': mugCoaster,
+      };
+
+  factory RoomDecorSettings.fromJson(Map<String, dynamic> j) =>
+      RoomDecorSettings(
+        hangingPlant: j['hangingPlant'] as bool? ?? true,
+        vintageLantern: j['vintageLantern'] as bool? ?? true,
+        diceTray: j['diceTray'] as bool? ?? true,
+        mugCoaster: j['mugCoaster'] as bool? ?? false,
+      );
+
+  static Future<RoomDecorSettings> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(prefsKey);
+      if (raw == null || raw.isEmpty) return RoomDecorSettings();
+      return RoomDecorSettings.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return RoomDecorSettings();
+    }
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, jsonEncode(toJson()));
+  }
+}
+
+/// Dessine le plateau + surface selon [TableSurfaceTheme].
+class TableSurfacePainter extends CustomPainter {
+  TableSurfacePainter({
+    required this.lampOn,
+    required this.glowColor,
+    required this.flicker,
+    required this.frameLight,
+    required this.frameDark,
+    required this.surface,
+    required this.highlightDrop,
+  });
+
+  final bool lampOn;
+  final Color glowColor;
+  final double flicker;
+  final Color frameLight;
+  final Color frameDark;
+  final TableSurfaceTheme surface;
+  final bool highlightDrop;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final topInset = size.width * 0.11;
+    final outer = Path()
+      ..moveTo(topInset, 14)
+      ..lineTo(size.width - topInset, 14)
+      ..lineTo(size.width - 6, size.height - 14)
+      ..lineTo(6, size.height - 14)
+      ..close();
+
+    canvas.drawPath(
+      outer.shift(const Offset(0, 12)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.65)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+    );
+
+    final frontEdge = Path()
+      ..moveTo(6, size.height - 14)
+      ..lineTo(size.width - 6, size.height - 14)
+      ..lineTo(size.width - 14, size.height)
+      ..lineTo(14, size.height)
+      ..close();
+    canvas.drawPath(frontEdge, Paint()..color = frameDark);
+
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [frameLight, frameDark],
+        ).createShader(Offset.zero & size),
+    );
+
+    final felt = Path()
+      ..moveTo(topInset + 18, 28)
+      ..lineTo(size.width - topInset - 18, 28)
+      ..lineTo(size.width - 26, size.height - 28)
+      ..lineTo(26, size.height - 28)
+      ..close();
+
+    canvas.save();
+    canvas.clipPath(felt);
+
+    switch (surface) {
+      case TableSurfaceTheme.greenFelt:
+        _paintMat(
+          canvas,
+          size,
+          felt,
+          base: const Color(0xFF123528),
+          deep: const Color(0xFF0C2118),
+        );
+        _paintGrain(canvas, size, felt, const Color(0xFF1A4A34), 0.045);
+        _paintInnerStitch(
+          canvas,
+          felt,
+          const Color(0xFFD4A017).withValues(alpha: 0.35),
+        );
+      case TableSurfaceTheme.blueNeoprene:
+        _paintMat(
+          canvas,
+          size,
+          felt,
+          base: const Color(0xFF152536),
+          deep: const Color(0xFF0D1722),
+        );
+        _paintGrid(canvas, size, felt, const Color(0xFF8BB8D9), 0.04);
+        _paintInnerStitch(
+          canvas,
+          felt,
+          const Color(0xFF7EB6D9).withValues(alpha: 0.4),
+        );
+      case TableSurfaceTheme.rawWood:
+        _paintWoodBoards(canvas, size, felt, frameLight, frameDark);
+      case TableSurfaceTheme.burgundyVelvet:
+        _paintMat(
+          canvas,
+          size,
+          felt,
+          base: const Color(0xFF3A1220),
+          deep: const Color(0xFF220A14),
+        );
+        _paintGrain(canvas, size, felt, const Color(0xFF5C1E32), 0.035);
+      case TableSurfaceTheme.obsidianMat:
+        _paintMat(
+          canvas,
+          size,
+          felt,
+          base: const Color(0xFF1A1A20),
+          deep: const Color(0xFF101014),
+        );
+        canvas.drawPath(
+          felt,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = Colors.white.withValues(alpha: 0.08),
+        );
+    }
+
+    if (lampOn) {
+      canvas.drawPath(
+        felt,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0, -0.15),
+            radius: 0.72,
+            colors: [
+              glowColor.withValues(alpha: 0.12 * flicker),
+              Colors.transparent,
+            ],
+          ).createShader(Offset.zero & size),
+      );
+    }
+    canvas.restore();
+
+    canvas.drawPath(
+      felt,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = highlightDrop ? 2.5 : 1.1
+        ..color = highlightDrop
+            ? const Color(0xFFF59E0B)
+            : Colors.white.withValues(alpha: 0.10),
+    );
+  }
+
+  void _paintMat(
+    Canvas canvas,
+    Size size,
+    Path felt, {
+    required Color base,
+    required Color deep,
+  }) {
+    canvas.drawPath(
+      felt,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.2),
+          radius: 0.95,
+          colors: [base, deep],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  void _paintGrain(
+    Canvas canvas,
+    Size size,
+    Path felt,
+    Color color,
+    double opacity,
+  ) {
+    final rng = math.Random(42);
+    final paint = Paint()..color = color.withValues(alpha: opacity);
+    final bounds = felt.getBounds();
+    for (var i = 0; i < 380; i++) {
+      final x = bounds.left + rng.nextDouble() * bounds.width;
+      final y = bounds.top + rng.nextDouble() * bounds.height;
+      canvas.drawCircle(Offset(x, y), 0.6 + rng.nextDouble() * 0.7, paint);
+    }
+  }
+
+  void _paintGrid(
+    Canvas canvas,
+    Size size,
+    Path felt,
+    Color color,
+    double opacity,
+  ) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: opacity)
+      ..strokeWidth = 0.6;
+    final bounds = felt.getBounds();
+    const step = 10.0;
+    for (var x = bounds.left; x < bounds.right; x += step) {
+      canvas.drawLine(Offset(x, bounds.top), Offset(x, bounds.bottom), paint);
+    }
+    for (var y = bounds.top; y < bounds.bottom; y += step) {
+      canvas.drawLine(Offset(bounds.left, y), Offset(bounds.right, y), paint);
+    }
+  }
+
+  void _paintInnerStitch(Canvas canvas, Path felt, Color color) {
+    final metrics = felt.computeMetrics().toList();
+    if (metrics.isEmpty) return;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.1
+      ..style = PaintingStyle.stroke;
+    for (final m in metrics) {
+      final inset = Path();
+      for (var d = 0.0; d < m.length; d += 6) {
+        final t = m.getTangentForOffset(d);
+        if (t == null) continue;
+        if (d == 0) {
+          inset.moveTo(t.position.dx, t.position.dy);
+        } else {
+          inset.lineTo(t.position.dx, t.position.dy);
+        }
+      }
+      canvas.drawPath(inset, paint);
+    }
+  }
+
+  void _paintWoodBoards(
+    Canvas canvas,
+    Size size,
+    Path felt,
+    Color light,
+    Color dark,
+  ) {
+    final bounds = felt.getBounds();
+    canvas.drawPath(
+      felt,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(light, dark, 0.15)!,
+            dark,
+          ],
+        ).createShader(bounds),
+    );
+    final line = Paint()
+      ..color = Colors.black.withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    final vein = Paint()
+      ..color = Colors.white.withValues(alpha: 0.04)
+      ..strokeWidth = 0.8;
+    const boards = 5;
+    for (var i = 1; i < boards; i++) {
+      final t = i / boards;
+      final y = bounds.top + bounds.height * t;
+      canvas.drawLine(
+        Offset(bounds.left + 4, y),
+        Offset(bounds.right - 4, y),
+        line,
+      );
+    }
+    final rng = math.Random(7);
+    for (var i = 0; i < 18; i++) {
+      final y = bounds.top + rng.nextDouble() * bounds.height;
+      canvas.drawLine(
+        Offset(bounds.left + 8, y),
+        Offset(bounds.right - 8, y + (rng.nextDouble() - 0.5) * 6),
+        vein,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant TableSurfacePainter old) =>
+      old.lampOn != lampOn ||
+      old.flicker != flicker ||
+      old.surface != surface ||
+      old.highlightDrop != highlightDrop ||
+      old.frameLight != frameLight ||
+      old.frameDark != frameDark;
+}
+
+/// Décor périphérique (plante, lanterne, piste à dés, tasse).
+class RoomDecorPainter extends CustomPainter {
+  RoomDecorPainter({
+    required this.settings,
+    required this.lampOn,
+    required this.tavern,
+    required this.candleTime,
+    required this.isShelfView,
+    required this.mugPuff,
+  });
+
+  final RoomDecorSettings settings;
+  final bool lampOn;
+  final bool tavern;
+  final double candleTime;
+  final bool isShelfView;
+  final double mugPuff;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (settings.hangingPlant) _paintPlant(canvas, size);
+    if (settings.vintageLantern) _paintLantern(canvas, size);
+    if (settings.mugCoaster && !isShelfView) _paintMug(canvas, size);
+  }
+
+  void _paintPlant(Canvas canvas, Size size) {
+    final origin = Offset(size.width * 0.07, size.height * 0.04);
+    final sway = math.sin(candleTime * 0.7) * 2.2;
+    final vine = Paint()
+      ..color = const Color(0xFF1F3D2A).withValues(alpha: 0.72)
+      ..strokeWidth = 2.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 5; i++) {
+      final path = Path()
+        ..moveTo(origin.dx + i * 7.0, origin.dy)
+        ..cubicTo(
+          origin.dx + i * 7 + sway,
+          origin.dy + 28 + i * 4,
+          origin.dx + i * 6 - 8 + sway,
+          origin.dy + 52 + i * 6,
+          origin.dx + i * 5 - 4 + sway * 0.5,
+          origin.dy + 70 + i * 8,
+        );
+      canvas.drawPath(path, vine);
+      // leaves
+      final leaf = Paint()
+        ..color = const Color(0xFF2F5A3C).withValues(alpha: 0.55);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(
+            origin.dx + i * 5 - 2 + sway * 0.4,
+            origin.dy + 40 + i * 10.0,
+          ),
+          width: 10,
+          height: 6,
+        ),
+        leaf,
+      );
+    }
+  }
+
+  void _paintLantern(Canvas canvas, Size size) {
+    final base = Offset(
+      isShelfView ? size.width * 0.88 : size.width * 0.86,
+      isShelfView ? size.height * 0.08 : size.height * 0.22,
+    );
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: base, width: 18, height: 26),
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(body, Paint()..color = const Color(0xFF2A2A30));
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFF5A5A62),
+    );
+    // handle
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: Offset(base.dx, base.dy - 16),
+        width: 14,
+        height: 12,
+      ),
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = const Color(0xFF5A5A62)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    if (lampOn) {
+      final flicker =
+          0.75 + 0.25 * math.sin(candleTime * (tavern ? 11.0 : 4.0));
+      canvas.drawCircle(
+        Offset(base.dx, base.dy + 2),
+        4.5,
+        Paint()
+          ..color = const Color(0xFFFFB347).withValues(alpha: 0.55 * flicker)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+      canvas.drawCircle(
+        Offset(base.dx, base.dy + 2),
+        2.2,
+        Paint()..color = const Color(0xFFFFE08A).withValues(alpha: flicker),
+      );
+    }
+  }
+
+  void _paintMug(Canvas canvas, Size size) {
+    final c = Offset(size.width * 0.16, size.height * 0.28);
+    // coaster
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(0, 14), width: 28, height: 10),
+      Paint()..color = const Color(0xFF8B6914).withValues(alpha: 0.55),
+    );
+    // mug body
+    final mug = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: c, width: 16, height: 18),
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(mug, Paint()..color = const Color(0xFFD6D3D1));
+    canvas.drawArc(
+      Rect.fromCenter(center: c.translate(10, 0), width: 10, height: 12),
+      -math.pi / 2,
+      math.pi,
+      false,
+      Paint()
+        ..color = const Color(0xFFD6D3D1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    // steam
+    final steamA = 0.18 + 0.12 * math.sin(candleTime * 2.2) + mugPuff * 0.35;
+    final steam = Paint()
+      ..color = Colors.white.withValues(alpha: steamA.clamp(0.0, 0.55))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 2; i++) {
+      final path = Path()
+        ..moveTo(c.dx - 3 + i * 6, c.dy - 12)
+        ..cubicTo(
+          c.dx - 6 + i * 8,
+          c.dy - 22 - mugPuff * 10,
+          c.dx + 2 + i * 4,
+          c.dy - 28 - mugPuff * 14,
+          c.dx - 1 + i * 5,
+          c.dy - 36 - mugPuff * 18,
+        );
+      canvas.drawPath(path, steam);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant RoomDecorPainter old) =>
+      old.lampOn != lampOn ||
+      old.tavern != tavern ||
+      old.candleTime != candleTime ||
+      old.isShelfView != isShelfView ||
+      old.mugPuff != mugPuff ||
+      old.settings.hangingPlant != settings.hangingPlant ||
+      old.settings.vintageLantern != settings.vintageLantern ||
+      old.settings.diceTray != settings.diceTray ||
+      old.settings.mugCoaster != settings.mugCoaster;
+}
+
+/// Coupelle / piste à dés sous le dX.
+class DiceTrayPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius(
+      Rect.fromLTWH(2, 8, size.width - 4, size.height - 10),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(
+      r,
+      Paint()..color = const Color(0xFF2C1810),
+    );
+    canvas.drawRRect(
+      r.deflate(3),
+      Paint()..color = const Color(0xFF1A3A28).withValues(alpha: 0.85),
+    );
+    canvas.drawRRect(
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF5C3A24),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
