@@ -54,12 +54,14 @@ class RoomDecorSettings {
     this.vintageLantern = false,
     this.diceTray = true,
     this.mugCoaster = false,
+    this.showLampshade = true,
   });
 
   bool hangingPlant;
   bool vintageLantern;
   bool diceTray;
   bool mugCoaster;
+  bool showLampshade;
 
   static const prefsKey = 'bg_room_decor_v1';
 
@@ -68,12 +70,14 @@ class RoomDecorSettings {
     bool? vintageLantern,
     bool? diceTray,
     bool? mugCoaster,
+    bool? showLampshade,
   }) =>
       RoomDecorSettings(
         hangingPlant: hangingPlant ?? this.hangingPlant,
         vintageLantern: vintageLantern ?? this.vintageLantern,
         diceTray: diceTray ?? this.diceTray,
         mugCoaster: mugCoaster ?? this.mugCoaster,
+        showLampshade: showLampshade ?? this.showLampshade,
       );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +85,7 @@ class RoomDecorSettings {
         'vintageLantern': vintageLantern,
         'diceTray': diceTray,
         'mugCoaster': mugCoaster,
+        'showLampshade': showLampshade,
       };
 
   factory RoomDecorSettings.fromJson(Map<String, dynamic> j) =>
@@ -89,6 +94,7 @@ class RoomDecorSettings {
         vintageLantern: j['vintageLantern'] as bool? ?? false,
         diceTray: j['diceTray'] as bool? ?? true,
         mugCoaster: j['mugCoaster'] as bool? ?? false,
+        showLampshade: j['showLampshade'] as bool? ?? true,
       );
 
   static Future<RoomDecorSettings> load() async {
@@ -592,88 +598,89 @@ class DiceTrayPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Abat-jour suspendu minimaliste (fil + coupole + liseré doré).
+/// Petite suspension discrète (max ~110×24 coupole) + fil + liseré doré.
 class SuspendedLampshadePainter extends CustomPainter {
   SuspendedLampshadePainter({
     required this.lampOn,
     required this.sway,
     required this.flicker,
     this.glowColor = const Color(0xFFF59E0B),
+    this.drawShade = true,
   });
 
   final bool lampOn;
   final double sway;
   final double flicker;
   final Color glowColor;
+  final bool drawShade;
 
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width * 0.5;
-    final topY = 0.0;
-    final shadeTop = size.height * 0.22;
-    final shadeH = size.height * 0.38;
-    final shadeW = size.width * 0.42;
+    final shadeW = math.min(110.0, size.width * 0.85);
+    final shadeH = 22.0;
+    final shadeTop = 10.0;
 
     canvas.save();
-    canvas.translate(cx, topY);
-    canvas.rotate(sway);
-    canvas.translate(-cx, -topY);
+    canvas.translate(cx, 0);
+    canvas.rotate(sway * 0.55);
+    canvas.translate(-cx, 0);
 
-    // Ceiling wire
-    final wire = Paint()
-      ..color = const Color(0xFF9CA3AF).withValues(alpha: 0.85)
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(cx, topY), Offset(cx, shadeTop), wire);
-
-    // Shade dome (trapezoid-ish)
-    final top = Offset(cx, shadeTop);
-    final left = Offset(cx - shadeW * 0.5, shadeTop + shadeH);
-    final right = Offset(cx + shadeW * 0.5, shadeTop + shadeH);
-    final path = Path()
-      ..moveTo(top.dx - shadeW * 0.18, top.dy)
-      ..lineTo(top.dx + shadeW * 0.18, top.dy)
-      ..lineTo(right.dx, right.dy)
-      ..lineTo(left.dx, left.dy)
-      ..close();
-
-    canvas.drawPath(
-      path,
-      Paint()..color = const Color(0xFF1A1A1E),
-    );
-    canvas.drawPath(
-      path,
+    // Thin ceiling wire
+    canvas.drawLine(
+      Offset(cx, 0),
+      Offset(cx, shadeTop),
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = const Color(0xFF3F3F46),
+        ..color = const Color(0xFFA1A1AA).withValues(alpha: 0.8)
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round,
     );
 
-    // Inner gold rim when on
-    if (lampOn) {
-      final rimY = shadeTop + shadeH - 2;
-      canvas.drawLine(
-        Offset(left.dx + 4, rimY),
-        Offset(right.dx - 4, rimY),
-        Paint()
-          ..color = glowColor.withValues(alpha: 0.75 * flicker)
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
-      );
-      // Soft cone under shade
-      final cone = Path()
-        ..moveTo(cx - shadeW * 0.12, shadeTop + shadeH)
-        ..lineTo(cx + shadeW * 0.12, shadeTop + shadeH)
-        ..lineTo(cx + shadeW * 0.95, size.height)
-        ..lineTo(cx - shadeW * 0.95, size.height)
+    if (drawShade) {
+      final topW = shadeW * 0.28;
+      final path = Path()
+        ..moveTo(cx - topW * 0.5, shadeTop)
+        ..lineTo(cx + topW * 0.5, shadeTop)
+        ..lineTo(cx + shadeW * 0.5, shadeTop + shadeH)
+        ..quadraticBezierTo(
+          cx,
+          shadeTop + shadeH + 4,
+          cx - shadeW * 0.5,
+          shadeTop + shadeH,
+        )
         ..close();
-      final coneRect = Rect.fromLTRB(
-        cx - shadeW,
-        shadeTop + shadeH,
-        cx + shadeW,
-        size.height,
+
+      canvas.drawPath(path, Paint()..color = const Color(0xFF1C1C22));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..color = const Color(0xFF3F3F46),
       );
+
+      if (lampOn) {
+        canvas.drawLine(
+          Offset(cx - shadeW * 0.42, shadeTop + shadeH - 1),
+          Offset(cx + shadeW * 0.42, shadeTop + shadeH - 1),
+          Paint()
+            ..color = glowColor.withValues(alpha: 0.8 * flicker)
+            ..strokeWidth = 1.6
+            ..strokeCap = StrokeCap.round
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+        );
+      }
+    }
+
+    // Soft warm cone (always when lamp on — even without shade body)
+    if (lampOn) {
+      final coneTop = drawShade ? shadeTop + shadeH : shadeTop + 6;
+      final cone = Path()
+        ..moveTo(cx - 8, coneTop)
+        ..lineTo(cx + 8, coneTop)
+        ..lineTo(cx + shadeW * 0.7, size.height)
+        ..lineTo(cx - shadeW * 0.7, size.height)
+        ..close();
       canvas.drawPath(
         cone,
         Paint()
@@ -681,10 +688,12 @@ class SuspendedLampshadePainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              glowColor.withValues(alpha: 0.22 * flicker),
+              glowColor.withValues(alpha: 0.18 * flicker),
               glowColor.withValues(alpha: 0.0),
             ],
-          ).createShader(coneRect),
+          ).createShader(
+            Rect.fromLTRB(cx - shadeW, coneTop, cx + shadeW, size.height),
+          ),
       );
     }
 
@@ -696,5 +705,6 @@ class SuspendedLampshadePainter extends CustomPainter {
       old.lampOn != lampOn ||
       old.sway != sway ||
       old.flicker != flicker ||
-      old.glowColor != glowColor;
+      old.glowColor != glowColor ||
+      old.drawShade != drawShade;
 }

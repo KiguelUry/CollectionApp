@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../services/image_edge_color_cache.dart';
 import 'bgg_network_image.dart';
 import 'boardgame_room_box_format.dart';
 
 /// Boîte 3D en volume (face + côté + bas) pour la table.
-/// Jaquettes en `BoxFit.cover` sur fond sombre — zéro bandes blanches.
+/// Jaquette en `BoxFit.contain` sur fond RGB de bord (zéro crop, zéro barre blanche).
 class BoardgameRoomTableBox3D extends StatelessWidget {
   const BoardgameRoomTableBox3D({
     super.key,
@@ -43,6 +44,19 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
     final bottom = (side * 0.55).clamp(5.0, 20.0);
     final elev = stackElevation.clamp(0, 8);
     final lit = isHovered || isSelected || showTitle;
+    final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
+
+    Widget faceArt = hasImage
+        ? EdgeTintedCoverPad(
+            imageUrl: imageUrl!,
+            borderRadius: 6,
+            child: BggNetworkImage(
+              url: imageUrl!,
+              fit: BoxFit.contain,
+              boxedCover: false,
+            ),
+          )
+        : ColoredBox(color: color);
 
     return SizedBox(
       width: width + side,
@@ -112,18 +126,7 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      const ColoredBox(color: Color(0xFF18181D)),
-                      if (imageUrl != null && imageUrl!.isNotEmpty)
-                        Transform.scale(
-                          scale: 1.08,
-                          child: BggNetworkImage(
-                            url: imageUrl!,
-                            fit: BoxFit.cover,
-                            boxedCover: false,
-                          ),
-                        )
-                      else
-                        ColoredBox(color: color),
+                      faceArt,
                       if (isHovered)
                         IgnorePointer(
                           child: DecoratedBox(
@@ -179,22 +182,23 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                     right: Radius.circular(3),
                   ),
                   gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                     colors: [
-                      Color.lerp(color, Colors.black, 0.2)!,
-                      Color.lerp(color, Colors.black, 0.5)!,
+                      Color.lerp(color, Colors.white, 0.12)!,
+                      color,
+                      Color.lerp(color, Colors.black, 0.35)!,
                     ],
                   ),
                 ),
               ),
             ),
           ),
-          // Épaisseur basse
+          // Dessous
           Positioned(
-            left: side * 0.12,
+            left: side * 0.15,
             top: faceH - 2,
-            width: width - side * 0.08,
+            width: width - side * 0.1,
             height: bottom,
             child: Transform(
               alignment: Alignment.topCenter,
@@ -206,44 +210,32 @@ class BoardgameRoomTableBox3D extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(
                     bottom: Radius.circular(3),
                   ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.lerp(color, Colors.black, 0.35)!,
-                      Color.lerp(color, Colors.black, 0.55)!,
-                    ],
-                  ),
+                  color: Color.lerp(color, Colors.black, 0.45),
                 ),
               ),
             ),
           ),
-          // Titre flottant au survol / sélection uniquement
-          if (lit)
+          if (lit || showTitle)
             Positioned(
               left: 0,
-              right: side * 0.3,
+              right: side,
               bottom: 0,
               child: Center(
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF18181E).withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
-                    ),
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Color(0xFFF4F4F5),
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),

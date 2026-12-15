@@ -18,7 +18,8 @@ class KallaxLayoutConfig {
   int rightWingCols; // 0–2
 
   static const prefsKey = 'bg_kallax_layout_v1';
-  static const maxStackPerCubby = 4;
+  /// Une seule vraie boîte par case (plus de grille 2×2).
+  static const maxStackPerCubby = 1;
 
   int get leftCount => rows * leftWingCols;
   int get centerCount => rows * centerCols;
@@ -45,7 +46,8 @@ class KallaxLayoutConfig {
       );
 
   void clamp() {
-    rows = rows.clamp(2, 5);
+    // Jusqu'à 30 rangées pour scroller toute la collection (1 boîte / case).
+    rows = rows.clamp(2, 30);
     centerCols = centerCols.clamp(3, 7);
     leftWingCols = leftWingCols.clamp(0, 2);
     rightWingCols = rightWingCols.clamp(0, 2);
