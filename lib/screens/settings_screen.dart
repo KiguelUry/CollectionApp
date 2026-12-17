@@ -492,9 +492,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: const Text('Pseudo AniList — listes manga'),
                 onTap: () => showAnilistImportSheet(context),
               ),
+            ],
+          ),
+          _SettingsCard(
+            title: 'Maintenance / Collection',
+            children: [
               ListTile(
-                leading: const Icon(Icons.merge_type_rounded),
-                title: const Text('Nettoyer les doublons d’import'),
+                leading: const Icon(Icons.control_point_duplicate_rounded),
+                title: const Text('Nettoyer fiches en double'),
                 subtitle: const Text(
                   'Fusionne les fiches quasi identiques (TMDB, Steam, Discogs…)',
                 ),

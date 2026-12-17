@@ -11,7 +11,10 @@ import 'item_detail_screen.dart';
 
 /// Prêts en cours + demandes d'emprunt en attente.
 class LoansScreen extends StatefulWidget {
-  const LoansScreen({super.key});
+  /// Si true, pas de [Scaffold]/[AppBar] (corps seul pour [LoansAndTradesScreen]).
+  final bool embedded;
+
+  const LoansScreen({super.key, this.embedded = false});
 
   @override
   State<LoansScreen> createState() => _LoansScreenState();
@@ -161,35 +164,51 @@ class _LoansScreenState extends State<LoansScreen>
   @override
   Widget build(BuildContext context) {
     final pending = _requests.length;
+    final tabBar = TabBar(
+      controller: _tabs,
+      tabs: [
+        const Tab(text: 'En cours'),
+        Tab(
+          child: Badge(
+            isLabelVisible: pending > 0,
+            label: Text('$pending'),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text('Demandes'),
+            ),
+          ),
+        ),
+      ],
+    );
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : TabBarView(
+            controller: _tabs,
+            children: [
+              _buildLoansTab(),
+              _buildRequestsTab(),
+            ],
+          );
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: tabBar,
+          ),
+          Expanded(child: body),
+        ],
+      );
+    }
+
     return Scaffold(
       appBar: AppAppBar(
         title: 'Mes prêts',
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: [
-            const Tab(text: 'En cours'),
-            Tab(
-              child: Badge(
-                isLabelVisible: pending > 0,
-                label: Text('$pending'),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('Demandes'),
-                ),
-              ),
-            ),
-          ],
-        ),
+        bottom: tabBar,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabs,
-              children: [
-                _buildLoansTab(),
-                _buildRequestsTab(),
-              ],
-            ),
+      body: body,
     );
   }
 

@@ -46,6 +46,7 @@ class CategorySelectionScreen extends StatefulWidget {
 
 class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     with RouteAware {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   Map<CollectionCategory, int> _counts = {};
   Map<CollectionCategory, int> _groupCounts = {};
   Map<CollectionCategory, int> _wishlistCounts = {};
@@ -500,7 +501,22 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
           fontWeight: FontWeight.w800,
         );
 
-    return Scaffold(
+    final drawerOpen = _scaffoldKey.currentState?.isDrawerOpen ?? false;
+
+    return PopScope(
+      // Sur l'Accueil : Back ferme d'abord le Drawer, sinon laisse le système quitter.
+      canPop: !drawerOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState!.closeDrawer();
+        }
+      },
+      child: Scaffold(
+      key: _scaffoldKey,
+      onDrawerChanged: (_) {
+        if (mounted) setState(() {});
+      },
       appBar: AppBar(
         title: const Text('Collections'),
         actions: [
@@ -616,6 +632,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }

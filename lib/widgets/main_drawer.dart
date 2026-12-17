@@ -5,9 +5,7 @@ import '../screens/login_screen.dart';
 import '../screens/friend_collection_screen.dart';
 import '../screens/all_collection_screen.dart';
 import '../screens/book/user_lists_hub_screen.dart';
-import '../screens/exchanges_screen.dart';
-import '../screens/import_duplicates_screen.dart';
-import '../screens/loans_screen.dart';
+import '../screens/loans_and_trades_screen.dart';
 import '../screens/stats_screen.dart';
 import '../services/auth_service.dart';
 import '../services/exchanges_badge_service.dart';
@@ -129,6 +127,8 @@ class _MainDrawerState extends State<MainDrawer> {
     );
   }
 
+  Widget _separator() => const Divider(height: 20, indent: 20, endIndent: 20);
+
   @override
   Widget build(BuildContext context) {
     final profile = _cache.profile;
@@ -142,136 +142,117 @@ class _MainDrawerState extends State<MainDrawer> {
 
     return Drawer(
       child: SafeArea(
-        child: Column(
+        child: ListView(
+          padding: EdgeInsets.zero,
           children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _openProfile,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              accent,
-                              accent.withValues(alpha: 0.72),
-                            ],
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            if (showPlaceholder)
-                              const CircleAvatar(
-                                radius: 40,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            else
-                              ProfileAvatar(
-                                key: ValueKey(profile?.avatarUrl ?? username),
-                                avatarUrl: profile?.avatarUrl,
-                                accentColorHex: profile?.accentColor,
-                                fallbackInitial: username,
-                                radius: 40,
-                              ),
-                            const SizedBox(height: 14),
-                            Text(
-                              username,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 20,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '🚀 $itemCount objet${itemCount > 1 ? 's' : ''} collectionné${itemCount > 1 ? 's' : ''}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _openProfile,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        accent,
+                        accent.withValues(alpha: 0.72),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  _item(
-                    icon: Icons.all_inbox_rounded,
-                    label: 'Toute ma collection',
-                    onTap: () => _closeAndPush(const AllCollectionScreen()),
+                  child: Column(
+                    children: [
+                      if (showPlaceholder)
+                        const CircleAvatar(
+                          radius: 40,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      else
+                        ProfileAvatar(
+                          key: ValueKey(profile?.avatarUrl ?? username),
+                          avatarUrl: profile?.avatarUrl,
+                          accentColorHex: profile?.accentColor,
+                          fallbackInitial: username,
+                          radius: 40,
+                        ),
+                      const SizedBox(height: 14),
+                      Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '🚀 $itemCount objet${itemCount > 1 ? 's' : ''} collectionné${itemCount > 1 ? 's' : ''}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
-                  _item(
-                    icon: Icons.playlist_add_check_rounded,
-                    label: 'Mes listes',
-                    onTap: () => _closeAndPush(const UserListsHubScreen()),
-                  ),
-                  _item(
-                    icon: Icons.bar_chart_rounded,
-                    label: 'Statistiques',
-                    onTap: () => _closeAndPush(const StatsScreen()),
-                  ),
-                  _item(
-                    icon: Icons.ios_share_rounded,
-                    label: 'Partager',
-                    onTap: () {
-                      Navigator.pop(context);
-                      showShareCollectionSheet(context);
-                    },
-                  ),
-                  _item(
-                    icon: Icons.handshake_outlined,
-                    label: 'Mes prêts',
-                    onTap: () => _closeAndPush(const LoansScreen()),
-                  ),
-                  _item(
-                    icon: Icons.swap_horiz_rounded,
-                    label: 'Échanges',
-                    badgeCount: _exchangesBadge,
-                    onTap: () => _closeAndPush(const ExchangesScreen()),
-                  ),
-                  _item(
-                    icon: Icons.control_point_duplicate_rounded,
-                    label: 'Nettoyer fiches en double',
-                    onTap: () {
-                      Navigator.pop(context);
-                      showImportDuplicatesScreen(context);
-                    },
-                  ),
-                  const Divider(height: 20),
-                  _item(
-                    icon: Icons.people_rounded,
-                    label: 'Échos',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.pushNamed(context, '/friends');
-                    },
-                  ),
-                  _item(
-                    icon: Icons.settings_rounded,
-                    label: 'Paramètres',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.pushNamed(context, '/settings');
-                    },
-                  ),
-                ],
+                ),
               ),
             ),
-            const Divider(height: 1),
+            const SizedBox(height: 8),
+            _item(
+              icon: Icons.all_inbox_rounded,
+              label: 'Toute ma collection',
+              onTap: () => _closeAndPush(const AllCollectionScreen()),
+            ),
+            _item(
+              icon: Icons.playlist_add_check_rounded,
+              label: 'Mes listes',
+              onTap: () => _closeAndPush(const UserListsHubScreen()),
+            ),
+            _item(
+              icon: Icons.bar_chart_rounded,
+              label: 'Statistiques',
+              onTap: () => _closeAndPush(const StatsScreen()),
+            ),
+            _separator(),
+            _item(
+              icon: Icons.people_rounded,
+              label: 'Échos',
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/friends');
+              },
+            ),
+            _item(
+              icon: Icons.swap_horiz_rounded,
+              label: 'Prêts & échanges',
+              badgeCount: _exchangesBadge,
+              onTap: () => _closeAndPush(const LoansAndTradesScreen()),
+            ),
+            _item(
+              icon: Icons.ios_share_rounded,
+              label: 'Partager',
+              onTap: () {
+                Navigator.pop(context);
+                showShareCollectionSheet(context);
+              },
+            ),
+            _separator(),
+            _item(
+              icon: Icons.settings_rounded,
+              label: 'Paramètres',
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/settings');
+              },
+            ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               leading: const Icon(Icons.logout_rounded, color: Colors.red),
@@ -292,6 +273,7 @@ class _MainDrawerState extends State<MainDrawer> {
                 }
               },
             ),
+            const SizedBox(height: 12),
           ],
         ),
       ),

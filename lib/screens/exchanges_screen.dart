@@ -39,11 +39,21 @@ enum _LoanAudienceFilter {
   external,
 }
 
-/// Prêts en cours, doublons (détail par exemplaire) et objets à vendre.
+/// Doublons / à vendre (+ prêts si ouvert en solo).
+///
+/// En mode [embedded] (onglet Échanges de [LoansAndTradesScreen]) : uniquement
+/// Doublons + À vendre — les prêts sont déjà dans l'onglet Prêts parent.
 class ExchangesScreen extends StatefulWidget {
   final int initialTab;
 
-  const ExchangesScreen({super.key, this.initialTab = 0});
+  /// Si true, pas de [Scaffold]/[AppBar] et pas d'onglet Prêts redondant.
+  final bool embedded;
+
+  const ExchangesScreen({
+    super.key,
+    this.initialTab = 0,
+    this.embedded = false,
+  });
 
   @override
   State<ExchangesScreen> createState() => _ExchangesScreenState();
@@ -452,49 +462,73 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
     final duplicates = _duplicates;
     final forSale = _forSale;
     final loans = _filteredLoans;
-    return DefaultTabController(
-      length: 3,
-      initialIndex: widget.initialTab.clamp(0, 2),
-      child: Scaffold(
-        appBar: AppAppBar(
-          title: 'Prêts & échanges',
-          actions: [
-            IconButton(
-              tooltip: 'Filtres & tri',
-              onPressed: _loading ? null : _openFilters,
-              icon: Badge(
-                isLabelVisible: _filtersActive,
-                smallSize: 8,
-                child: const Icon(Icons.tune),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Hôtel des ventes',
-              icon: const Icon(Icons.storefront_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
-              ),
-            ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(text: _tabLabel('Prêts', loans.length)),
-              Tab(text: _tabLabel('Doublons', duplicates.length)),
-              Tab(text: _tabLabel('À vendre', forSale.length)),
-            ],
-          ),
+    // Embarqué dans LoansAndTradesScreen : l'onglet Prêts parent couvre déjà
+    // les prêts → ici uniquement Doublons + À vendre (évite le double niveau).
+    final embedded = widget.embedded;
+    final tabCount = embedded ? 2 : 3;
+    final actions = <Widget>[
+      IconButton(
+        tooltip: 'Filtres & tri',
+        onPressed: _loading ? null : _openFilters,
+        icon: Badge(
+          isLabelVisible: _filtersActive,
+          smallSize: 8,
+          child: const Icon(Icons.tune),
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                children: [
-                  _wrap(_buildLoans(loans)),
-                  _wrap(_buildDuplicates(duplicates)),
-                  _wrap(_buildForSale(forSale)),
-                ],
-              ),
       ),
+      IconButton(
+        tooltip: 'Hôtel des ventes',
+        icon: const Icon(Icons.storefront_outlined),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
+        ),
+      ),
+    ];
+    final tabBar = TabBar(
+      tabs: [
+        if (!embedded) Tab(text: _tabLabel('Prêts', loans.length)),
+        Tab(text: _tabLabel('Doublons', duplicates.length)),
+        Tab(text: _tabLabel('À vendre', forSale.length)),
+      ],
+    );
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : TabBarView(
+            children: [
+              if (!embedded) _wrap(_buildLoans(loans)),
+              _wrap(_buildDuplicates(duplicates)),
+              _wrap(_buildForSale(forSale)),
+            ],
+          );
+
+    return DefaultTabController(
+      length: tabCount,
+      initialIndex: widget.initialTab.clamp(0, tabCount - 1),
+      child: embedded
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: Row(
+                    children: [
+                      Expanded(child: tabBar),
+                      ...actions,
+                    ],
+                  ),
+                ),
+                Expanded(child: body),
+              ],
+            )
+          : Scaffold(
+              appBar: AppAppBar(
+                title: 'Prêts & échanges',
+                actions: actions,
+                bottom: tabBar,
+              ),
+              body: body,
+            ),
     );
   }
 
