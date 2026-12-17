@@ -5,7 +5,7 @@ import '../models/collection_item.dart';
 import 'bgg_network_image.dart';
 import 'boardgame_kallax_wood.dart';
 
-/// Armoire 32 cases réutilisable (profil readOnly / édition via hero).
+/// Ludothèque 32 cases — même composition U que l’accueil jeux de société.
 class BoardgameShelfShowcase extends StatefulWidget {
   const BoardgameShelfShowcase({
     super.key,
@@ -52,7 +52,7 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
 
     final width = MediaQuery.sizeOf(context).width;
     final isMobile = width < 640;
-    final count = mathMax(filled, previewFilled);
+    final count = filled > previewFilled ? filled : previewFilled;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,48 +104,85 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
     );
   }
 
-  int mathMax(int a, int b) => a > b ? a : b;
-
+  /// Même proportions que [_BoardgameRoomHeroState._buildUShapedWoodenShelf].
   Widget _desktopU() {
+    Widget wing({
+      required List<int> indices,
+      required int cols,
+      required Alignment hinge,
+      required double rotY,
+      required bool hingeOnRight,
+    }) {
+      return Transform(
+        alignment: hinge,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0018)
+          ..rotateY(rotY),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _panel(indices, cols: cols, rows: 4),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              width: 14,
+              left: hingeOnRight ? null : 0,
+              right: hingeOnRight ? 0 : null,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: hingeOnRight
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      end: hingeOnRight
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.0),
+                        Colors.black.withValues(alpha: 0.22),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          flex: 2,
-          child: Transform(
-            alignment: Alignment.centerRight,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0018)
-              ..rotateY(-0.30),
-            child: _panel(
-              BoardgameShelfConfig.leftIndices,
-              cols: 2,
-              rows: 4,
-            ),
+          flex: 4, // 2 cols × 2 — comme l’accueil
+          child: wing(
+            indices: BoardgameShelfConfig.leftIndices,
+            cols: 2,
+            hinge: Alignment.centerRight,
+            rotY: -0.30,
+            hingeOnRight: true,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 3),
         Expanded(
-          flex: 4,
+          flex: 9,
           child: _panel(
             BoardgameShelfConfig.centerIndices,
             cols: 4,
             rows: 4,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 3),
         Expanded(
-          flex: 2,
-          child: Transform(
-            alignment: Alignment.centerLeft,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0018)
-              ..rotateY(0.30),
-            child: _panel(
-              BoardgameShelfConfig.rightIndices,
-              cols: 2,
-              rows: 4,
-            ),
+          flex: 4,
+          child: wing(
+            indices: BoardgameShelfConfig.rightIndices,
+            cols: 2,
+            hinge: Alignment.centerLeft,
+            rotY: 0.30,
+            hingeOnRight: false,
           ),
         ),
       ],
@@ -205,8 +242,8 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
       rows: rows,
       wood: _wood,
       lockToReferenceGrid: lockRef,
-      plank: 5,
-      outerPad: 6,
+      plank: 5.5,
+      outerPad: 7,
       outerRadius: 4,
       cellBuilder: (context, r, c) {
         final index = indices[r * cols + c];

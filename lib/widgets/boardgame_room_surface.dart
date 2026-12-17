@@ -455,11 +455,12 @@ class TableCornerDecorPainter extends CustomPainter {
   }
 
   void _paintMug(Canvas canvas, Rect felt) {
-    final s = (compact ? 1.55 : 1.85);
+    // Mobile : petite tasse collée au coin haut-droit (hors éventail).
+    final s = compact ? 0.85 : 1.55;
     final lift = mugLift * 14 * s;
     final c = Offset(
-      felt.right - 42 * s,
-      felt.top + 46 * s - lift,
+      felt.right - (compact ? 28 : 38) * s,
+      felt.top + (compact ? 22 : 36) * s - lift,
     );
 
     // Ombre (s'étire légèrement quand on soulève).

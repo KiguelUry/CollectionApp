@@ -1901,6 +1901,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                 final item = filtered[i];
                                 return ListTile(
                                   dense: true,
+                                  leading: _pickerThumb(item),
                                   title: Text(
                                     item.title,
                                     style: const TextStyle(
@@ -2053,6 +2054,30 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
+  Widget _pickerThumb(BoardgameTableItem item) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        width: 40,
+        height: 52,
+        child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+            ? BggNetworkImage(
+                url: item.imageUrl!,
+                fit: BoxFit.cover,
+                cacheWidth: 96,
+              )
+            : const ColoredBox(
+                color: Color(0xFF27272A),
+                child: Icon(
+                  Icons.casino_outlined,
+                  color: Color(0xFFA1A1AA),
+                  size: 18,
+                ),
+              ),
+      ),
+    );
+  }
+
   void _openGamePickerDialog({
     required String title,
     required ValueChanged<String> onPicked,
@@ -2132,6 +2157,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                 final item = candidates[i];
                                 return ListTile(
                                   dense: true,
+                                  leading: _pickerThumb(item),
                                   title: Text(
                                     item.title,
                                     style: const TextStyle(
@@ -2436,25 +2462,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     opacity: _fx.lampOn ? 1.0 : 0.45,
                     child: child,
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, shelfBox) => Stack(
+                  child: Stack(
                     clipBehavior: Clip.none,
                     fit: StackFit.expand,
                     children: [
                       isMobile
                           ? _buildMobileShelfPager()
                           : _buildUShapedWoodenShelf(isDesktop),
-                      if (_decor.hangingPlant)
-                        BoardgameLedgePlant(
-                          ledgeWidth: shelfBox.maxWidth,
-                          height: isMobile ? 58 : 66,
-                          plantWidth: isMobile ? 48 : 54,
-                          soundEnabled: _soundEnabled,
-                          onChomp: () {
-                            _sound.playClick(softCrackle: true);
-                            _showToast('🌱 Miam !');
-                          },
-                        ),
                       if (isMobile)
                         AnimatedBuilder(
                           animation: _doorsCtrl,
@@ -2469,7 +2483,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           },
                         ),
                     ],
-                  ),
                   ),
                 ),
               ),
@@ -2496,7 +2509,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     },
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.none,
                       child: Stack(
+                        clipBehavior: Clip.none,
                         fit: StackFit.expand,
                         children: [
                           ListenableBuilder(
@@ -2515,6 +2530,26 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               ),
                             ),
                           ),
+                          // Plante posée sur le feutre de la mini-table (Vue Ludothèque).
+                          if (_decor.hangingPlant)
+                            Positioned(
+                              top: isMobile ? 4 : 6,
+                              right: isMobile ? 36 : 56,
+                              width: isMobile ? 100 : 140,
+                              height: isMobile ? 46 : 52,
+                              child: BoardgameLedgePlant(
+                                ledgeWidth: isMobile ? 100 : 140,
+                                height: isMobile ? 46 : 52,
+                                plantWidth: isMobile ? 38 : 44,
+                                usePositioned: false,
+                                prefsKey: BoardgameLedgePlant.prefsKeyTable,
+                                soundEnabled: _soundEnabled,
+                                onChomp: () {
+                                  _sound.playClick(softCrackle: true);
+                                  _showToast('🌱 Miam !');
+                                },
+                              ),
+                            ),
                           LayoutBuilder(
                             builder: (context, box) {
                               // Zone réservée dé + règles, centrée hors bois.
@@ -2700,61 +2735,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             ),
                           ),
                         ),
-                        // Tasse : coin haut-droit du tapis (mobile + PC).
-                        if (_decor.warmMug)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedBuilder(
-                                animation: Listenable.merge([
-                                  _mugSteamCtrl,
-                                  _mugLiftCtrl,
-                                ]),
-                                builder: (context, _) => CustomPaint(
-                                  painter: TableCornerDecorPainter(
-                                    showMug: true,
-                                    steamTime:
-                                        (_mugSteamCtrl.lastElapsedDuration
-                                                    ?.inMilliseconds ??
-                                                0) /
-                                            1000.0,
-                                    mugPuff: _mugPuff,
-                                    mugLift: _mugLiftCtrl.value,
-                                    mugEmpty: _mugEmpty,
-                                    compact: isMobile,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (_decor.warmMug)
-                          Positioned(
-                            right: isMobile ? 10 : 18,
-                            top: isMobile ? 10 : 18,
-                            width: isMobile ? 56 : 88,
-                            height: isMobile ? 64 : 96,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _onMugTap,
-                              onLongPress: _onMugLongPress,
-                              child: Tooltip(
-                                message: _mugEmpty
-                                    ? 'Tap : resservir'
-                                    : 'Tap : offrir un café · Appui long : vider',
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
-                        // Sablier : coin haut-gauche du tapis.
-                        if (_decor.hourglass)
-                          Positioned(
-                            left: isMobile ? 10 : 18,
-                            top: isMobile ? 8 : 14,
-                            child: BoardgameTableHourglass(
-                              size: isMobile ? 36 : 44,
-                              soundEnabled: _soundEnabled,
-                              onDing: () => _sound.playChip(),
-                            ),
-                          ),
                       ],
                     ),
                   );
@@ -2772,6 +2752,109 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 ),
               ),
             ),
+            // Déco table AU-DESSUS de l’éventail (z-order) : tasse, sablier, plante.
+            // Pas de plein écran opaque : seules les hitboxes locales capturent les taps.
+            Positioned(
+              left: isDesktop ? width * 0.02 : 6,
+              right: isDesktop ? width * 0.02 : 6,
+              top: height * 0.18,
+              bottom: 8,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (_decor.warmMug)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedBuilder(
+                          animation: Listenable.merge([
+                            _mugSteamCtrl,
+                            _mugLiftCtrl,
+                          ]),
+                          builder: (context, _) => CustomPaint(
+                            painter: TableCornerDecorPainter(
+                              showMug: true,
+                              steamTime:
+                                  (_mugSteamCtrl.lastElapsedDuration
+                                              ?.inMilliseconds ??
+                                          0) /
+                                      1000.0,
+                              mugPuff: _mugPuff,
+                              mugLift: _mugLiftCtrl.value,
+                              mugEmpty: _mugEmpty,
+                              compact: isMobile,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_decor.warmMug)
+                    Positioned(
+                      right: isMobile ? 6 : 14,
+                      top: isMobile ? 4 : 10,
+                      width: isMobile ? 36 : 72,
+                      height: isMobile ? 40 : 80,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _onMugTap,
+                        onLongPress: _onMugLongPress,
+                        child: Tooltip(
+                          message: _mugEmpty
+                              ? 'Tap : resservir'
+                              : 'Tap : offrir un café · Appui long : vider',
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  // Sablier + plante : INSETS sur le feutre (pas dans la marge hors bois).
+                  Positioned.fill(
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        final feltLeft = c.maxWidth * 0.13;
+                        final feltRight = c.maxWidth * 0.13;
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            if (_decor.hourglass)
+                              Positioned(
+                                left: feltLeft + (isMobile ? 6 : 10),
+                                top: isMobile ? 22 : 28,
+                                child: BoardgameTableHourglass(
+                                  size: isMobile ? 34 : 44,
+                                  soundEnabled: _soundEnabled,
+                                  enableBreak: true,
+                                  onDing: () => _sound.playChip(),
+                                ),
+                              ),
+                            if (_decor.hangingPlant)
+                              Positioned(
+                                left: feltLeft + 48,
+                                right: feltRight + 56,
+                                top: isMobile ? 18 : 22,
+                                height: isMobile ? 50 : 58,
+                                child: BoardgameLedgePlant(
+                                  ledgeWidth: math.max(
+                                    80,
+                                    c.maxWidth - feltLeft - feltRight - 104,
+                                  ),
+                                  height: isMobile ? 50 : 58,
+                                  plantWidth: isMobile ? 42 : 50,
+                                  usePositioned: false,
+                                  prefsKey: BoardgameLedgePlant.prefsKeyTable,
+                                  soundEnabled: _soundEnabled,
+                                  onChomp: () {
+                                    _sound.playClick(softCrackle: true);
+                                    _showToast('🌱 Miam !');
+                                  },
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (!_isBoxOpen && !isMobile)
               Positioned(
                 right: isDesktop ? 34 : 14,
@@ -2780,11 +2863,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               ),
           ],
 
-          // Bottom dock — masqué si portes fermées (compact mobile).
-          if (!_isBoxOpen &&
-              !(isMobile && isShelf && !_shelfDoorsOpen) &&
-              !(isMobile &&
-                  (selectedItem != null || _highlightedCubbyIndex != null)))
+          // Bottom dock — masqué seulement si portes fermées (compact mobile).
+          // Ne plus masquer sur sélection : la bottom sheet remplace la barre d’actions.
+          if (!_isBoxOpen && !(isMobile && isShelf && !_shelfDoorsOpen))
             Positioned(
               // Décalé vers le centre du tapis pour ne plus chevaucher le bois.
               left: isDesktop ? (isShelf ? 40 : 28) : (isShelf ? 22 : 10),
@@ -3692,15 +3773,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       child: Tooltip(
         message: '${item.title}\nAppui long : glisser vers une autre case',
         waitDuration: const Duration(milliseconds: 420),
-        child: GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            setState(() {
-              _selectedGameId = item.id;
-              _highlightedCubbyIndex = cubbyIndex;
-            });
-          },
-          child: LongPressDraggable<String>(
+        child: LongPressDraggable<String>(
             data: item.id,
             delay: const Duration(milliseconds: 220),
             hapticFeedbackOnStart: true,
@@ -3722,7 +3795,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               opacity: 0.22,
               child: _shelfFaceArt(item, edgeBg),
             ),
-            child: AnimatedScale(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _openGameActionsSheet(
+                  item,
+                  source: _GameSheetSource.shelf,
+                  cubbyIndex: cubbyIndex,
+                );
+              },
+              child: AnimatedScale(
               duration: const Duration(milliseconds: 140),
               scale: _selectedGameId == item.id ? 1.03 : 1.0,
               child: Align(
@@ -4733,29 +4816,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     _ensurePhysicsRunning();
                     _triggerLampToggle();
                   },
-                  // Vertical drag gagne l'arène contre le scroll parent.
-                  onVerticalDragStart: (_) {
-                    _fx.setDragging(true);
-                    _triggeredOnCurrentDrag = false;
-                    _ensurePhysicsRunning();
-                  },
-                  onVerticalDragUpdate: (details) {
-                    final next = (_fx.cordLength + details.delta.dy)
-                        .clamp(58.0, 165.0);
-                    _fx.applyDrag(angle: _fx.cordAngle * 0.85, length: next);
-                    if (next > BoardgameRoomFx.restLength + 26 &&
-                        !_triggeredOnCurrentDrag) {
-                      _triggeredOnCurrentDrag = true;
-                      _triggerLampToggle();
-                    }
-                  },
-                  onVerticalDragEnd: (details) {
-                    _fx.setDragging(false);
-                    _fx.applyPanEndVelocity(
-                      details.velocity.pixelsPerSecond.dx * 0.3,
-                    );
-                    _ensurePhysicsRunning();
-                  },
+                  // Un seul recognizer pan : gauche/droite (angle) + haut/bas (longueur).
+                  // (onVerticalDrag volait l’arène et bloquait le balancement L/R.)
                   onPanStart: (_) {
                     _fx.setDragging(true);
                     _triggeredOnCurrentDrag = false;
@@ -5108,7 +5170,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               if (!isMobile) ...[
                 const SizedBox(width: 6),
                 const Text(
-                  'Tirez 3× la lampe · Appui long dé = Doigt',
+                  'Appui long dé = Doigt',
                   style: TextStyle(color: Color(0xFF71717A), fontSize: 11),
                 ),
               ],

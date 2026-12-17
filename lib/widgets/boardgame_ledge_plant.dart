@@ -15,6 +15,9 @@ class BoardgameLedgePlant extends StatefulWidget {
     this.plantWidth = 52,
     this.soundEnabled = true,
     this.onChomp,
+    /// Si false : widget libre (à placer sur le bord de table). Sinon Positioned sur corniche.
+    this.usePositioned = true,
+    this.prefsKey = prefsKeyDefault,
   });
 
   final double ledgeWidth;
@@ -22,8 +25,11 @@ class BoardgameLedgePlant extends StatefulWidget {
   final double plantWidth;
   final bool soundEnabled;
   final VoidCallback? onChomp;
+  final bool usePositioned;
+  final String prefsKey;
 
-  static const prefsKey = 'bg_plant_ledge_x_v1';
+  static const prefsKeyDefault = 'bg_plant_ledge_x_v1';
+  static const prefsKeyTable = 'bg_plant_table_x_v1';
 
   @override
   State<BoardgameLedgePlant> createState() => _BoardgameLedgePlantState();
@@ -65,7 +71,7 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
   Future<void> _loadX() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final v = prefs.getDouble(BoardgameLedgePlant.prefsKey);
+      final v = prefs.getDouble(widget.prefsKey);
       if (v != null && mounted) setState(() => _x = v.clamp(0.0, 1.0));
     } catch (_) {}
   }
@@ -73,7 +79,7 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
   Future<void> _saveX() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(BoardgameLedgePlant.prefsKey, _x);
+      await prefs.setDouble(widget.prefsKey, _x);
     } catch (_) {}
   }
 
@@ -190,63 +196,78 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
             ? math.sin(_seqCtrl.value * 40) * 0.04
             : 0.0);
 
-    // Légèrement au-dessus de la 1ʳᵉ rangée : pot posé sur la corniche bois.
+    final plant = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: () {
+        HapticFeedback.selectionClick();
+        _idleTimer?.cancel();
+        _startFlySequence();
+      },
+      onLongPressStart: (_) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _dragging = true;
+          _dragWiggle = 0;
+        });
+      },
+      onLongPressMoveUpdate: (d) {
+        final dx = d.offsetFromOrigin.dx;
+        setState(() {
+          _x = ((left + dx) / math.max(_maxLeft, 1.0)).clamp(0.0, 1.0);
+          _dragWiggle += 0.35;
+          _jaw = 0.2 + 0.15 * math.sin(_dragWiggle);
+        });
+      },
+      onLongPressEnd: (_) {
+        setState(() {
+          _dragging = false;
+          _jaw = 0.15;
+        });
+        _saveX();
+      },
+      child: AnimatedBuilder(
+        animation: _seqCtrl,
+        builder: (context, _) => CustomPaint(
+          size: Size(widget.plantWidth, widget.height),
+          painter: VenusFlytrapPainter(
+            sway: wiggle,
+            jawOpen: _jaw,
+            stemStretch: _stemStretch,
+            chew: _chew,
+            tongue: _tongue,
+            happy: _happy,
+            eyeLookX: _eyeLookX,
+            eyeLookY: _eyeLookY,
+            flyVisible: _flyVisible,
+            flyPos: _flyPos,
+            flyWing: _seqCtrl.isAnimating
+                ? math.sin(_seqCtrl.value * 80) * 0.5 + 0.5
+                : 0,
+          ),
+        ),
+      ),
+    );
+
+    if (!widget.usePositioned) {
+      return SizedBox(
+        width: widget.ledgeWidth,
+        height: widget.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(left: left, top: 0, child: plant),
+          ],
+        ),
+      );
+    }
+
+    // Pot posé sur la corniche bois (légèrement au-dessus de la 1ʳᵉ rangée).
     return Positioned(
       top: -8,
       left: left,
       width: widget.plantWidth,
       height: widget.height,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () {
-          HapticFeedback.selectionClick();
-          _idleTimer?.cancel();
-          _startFlySequence();
-        },
-        onLongPressStart: (_) {
-          HapticFeedback.mediumImpact();
-          setState(() {
-            _dragging = true;
-            _dragWiggle = 0;
-          });
-        },
-        onLongPressMoveUpdate: (d) {
-          final dx = d.offsetFromOrigin.dx;
-          setState(() {
-            _x = ((left + dx) / _maxLeft).clamp(0.0, 1.0);
-            _dragWiggle += 0.35;
-            _jaw = 0.2 + 0.15 * math.sin(_dragWiggle);
-          });
-        },
-        onLongPressEnd: (_) {
-          setState(() {
-            _dragging = false;
-            _jaw = 0.15;
-          });
-          _saveX();
-        },
-        child: AnimatedBuilder(
-          animation: _seqCtrl,
-          builder: (context, _) => CustomPaint(
-            size: Size(widget.plantWidth, widget.height),
-            painter: VenusFlytrapPainter(
-              sway: wiggle,
-              jawOpen: _jaw,
-              stemStretch: _stemStretch,
-              chew: _chew,
-              tongue: _tongue,
-              happy: _happy,
-              eyeLookX: _eyeLookX,
-              eyeLookY: _eyeLookY,
-              flyVisible: _flyVisible,
-              flyPos: _flyPos,
-              flyWing: _seqCtrl.isAnimating
-                  ? math.sin(_seqCtrl.value * 80) * 0.5 + 0.5
-                  : 0,
-            ),
-          ),
-        ),
-      ),
+      child: plant,
     );
   }
 }

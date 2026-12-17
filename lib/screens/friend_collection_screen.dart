@@ -665,14 +665,8 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         hasPreviews;
     if (!anyVisible) return const SizedBox.shrink();
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: BoardgameShelfShowcase(
+    // Pas de carte encadrée : même présence visuelle que l’accueil ludothèque.
+    return BoardgameShelfShowcase(
         config: cfg,
         itemsById: byId,
         readOnly: true,
@@ -701,7 +695,6 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
             SnackBar(content: Text(preview.title)),
           );
         },
-      ),
     );
   }
 

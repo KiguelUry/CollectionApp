@@ -52,7 +52,7 @@ void main() {
     await tester.pump();
     expect(find.text('Ma collection'), findsOneWidget);
     expect(find.textContaining('jeux'), findsWidgets);
-    expect(find.textContaining('Tirez 3'), findsOneWidget);
+    expect(find.textContaining('Appui long dé'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
