@@ -46,21 +46,25 @@ class FriendService {
   }
 
   /// Recherche de profils : pertinence pseudo, amis en commun, pas déjà amis.
+  /// Passe uniquement par la RPC sécurisée `search_profiles` (pas de SELECT ouvert).
   Future<List<Map<String, dynamic>>> searchProfiles(String query) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return [];
+    if (trimmed.length < 2) return [];
 
-    final userId = _client.auth.currentUser!.id;
     final friendIds = await _myFriendIds();
 
-    final rows = await _client
-        .from('profiles')
-        .select('id, username, avatar_url, accent_color')
-        .ilike('username', '%$trimmed%')
-        .neq('id', userId)
-        .limit(30);
+    final rows = await _client.rpc(
+      'search_profiles',
+      params: {
+        'p_query': trimmed,
+        'p_limit': 30,
+      },
+    );
 
-    final candidates = List<Map<String, dynamic>>.from(rows);
+    final candidates = <Map<String, dynamic>>[
+      for (final row in (rows as List))
+        Map<String, dynamic>.from(row as Map),
+    ];
     if (candidates.isEmpty) return [];
 
     final candidateIds = candidates.map((c) => c['id'] as String).toList();
@@ -74,7 +78,7 @@ class FriendService {
       final id = p['id'] as String;
       if (friendIds.contains(id)) continue;
 
-      final username = p['username'] as String;
+      final username = p['username'] as String? ?? '';
       final mutual = mutualCounts[id] ?? 0;
       var score = titleRelevanceScore(username, trimmed);
       if (mutual > 0) score += 80 + (mutual * 25);
@@ -128,11 +132,23 @@ class FriendService {
 
   Future<void> addFriendByUsername(String username) async {
     final userId = _client.auth.currentUser!.id;
-    final profile = await _client
-        .from('profiles')
-        .select('id, username, avatar_url, accent_color')
-        .eq('username', username.trim())
-        .maybeSingle();
+    final trimmed = username.trim();
+    final rows = await _client.rpc(
+      'search_profiles',
+      params: {
+        'p_query': trimmed,
+        'p_limit': 10,
+      },
+    );
+    final needle = trimmed.toLowerCase();
+    Map<String, dynamic>? profile;
+    for (final row in (rows as List)) {
+      final map = Map<String, dynamic>.from(row as Map);
+      if ((map['username'] as String?)?.toLowerCase() == needle) {
+        profile = map;
+        break;
+      }
+    }
     if (profile == null) {
       throw Exception('Aucun profil trouvé pour « $username »');
     }

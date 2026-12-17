@@ -232,20 +232,14 @@ class ProfileService {
     final trimmed = username.trim();
     if (trimmed.isEmpty) return true;
 
-    final exact = trimmed
-        .replaceAll(r'\', r'\\')
-        .replaceAll('%', r'\%')
-        .replaceAll('_', r'\_');
-    final rows = await _client
-        .from('profiles')
-        .select('id')
-        .ilike('username', exact);
-
-    for (final row in rows as List) {
-      final id = row['id'] as String?;
-      if (id != null && id != excludeUserId) return true;
-    }
-    return false;
+    final taken = await _client.rpc(
+      'is_username_taken',
+      params: {
+        'p_username': trimmed,
+        'p_exclude_id': excludeUserId,
+      },
+    );
+    return taken == true;
   }
 
   Future<UserProfile> updateProfile(UserProfile profile) async {

@@ -706,7 +706,7 @@ class BggService {
       return XmlDocument.parse(trimmed);
     } catch (e) {
       lastSearchError =
-          'Réponse BGG illisible. Vérifie bgg-proxy sur Supabase (JWT off + token BGG).';
+          'Réponse BGG illisible. Vérifie bgg-api sur Supabase (JWT off + token BGG).';
       if (kDebugMode) debugPrint('BGG XML parse: $e');
       return null;
     }
