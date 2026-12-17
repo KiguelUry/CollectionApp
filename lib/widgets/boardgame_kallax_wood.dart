@@ -310,19 +310,17 @@ class KallaxNiche extends StatelessWidget {
   }
 }
 
-/// Portes fermées de l’armoire (état compact mobile).
+/// Portes fermées de l’armoire (état compact mobile) — noyer seul, sans texte.
 class KallaxClosedDoors extends StatelessWidget {
   const KallaxClosedDoors({
     super.key,
     required this.wood,
     required this.openProgress,
-    required this.badgeLabel,
     this.onTap,
   });
 
   final KallaxWoodColors wood;
   final double openProgress; // 0 = fermé, 1 = ouvert
-  final String badgeLabel;
   final VoidCallback? onTap;
 
   @override
@@ -364,40 +362,7 @@ class KallaxClosedDoors extends StatelessWidget {
                     hingeRight: false,
                   ),
                 ),
-                if (badgeLabel.isNotEmpty && slide < 0.85)
-                  IgnorePointer(
-                    child: Opacity(
-                      opacity: (1 - slide * 1.2).clamp(0.0, 1.0),
-                      child: Center(
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 20),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xE6111114),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: const Color(0xFFF59E0B)
-                                  .withValues(alpha: 0.45),
-                            ),
-                          ),
-                          child: Text(
-                            badgeLabel,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Color(0xFFF4F4F5),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              height: 1.25,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                // Poignées (disparaissent à l’ouverture)
+                // Poignées laiton (disparaissent à l’ouverture)
                 if (slide < 0.5) ...[
                   Positioned(
                     left: doorW - 14 - doorW * slide,

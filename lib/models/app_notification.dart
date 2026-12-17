@@ -7,7 +7,9 @@ enum AppNotificationType {
   friendAccepted('friend_accepted'),
   activityReaction('activity_reaction'),
   loanDecision('loan_decision'),
-  groupItemChanged('group_item_changed');
+  groupItemChanged('group_item_changed'),
+  groupItemRemovedOffer('group_item_removed_offer'),
+  groupItemRemovedOwner('group_item_removed_owner');
 
   const AppNotificationType(this.dbValue);
   final String dbValue;
@@ -91,6 +93,10 @@ class AppNotification {
       type == AppNotificationType.activityReaction ||
       type == AppNotificationType.loanDecision ||
       type == AppNotificationType.groupItemChanged;
+
+  bool get isGroupRemovalOffer =>
+      type == AppNotificationType.groupItemRemovedOffer ||
+      type == AppNotificationType.groupItemRemovedOwner;
 
   /// En attente d'une réponse (accepter / refuser).
   bool get isPending =>

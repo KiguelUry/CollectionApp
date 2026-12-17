@@ -220,6 +220,17 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
         message = await PlayShareService.instance.importSharedPlay(n.payload);
       case AppNotificationType.borrowRequest:
         message = await _lendToSender(n);
+      case AppNotificationType.groupItemRemovedOffer:
+      case AppNotificationType.groupItemRemovedOwner:
+        await _client.rpc(
+          'accept_group_item_offer',
+          params: {'p_notification_id': n.id},
+        );
+        _replaceLocal([n.id], AppNotificationStatus.accepted);
+        CollectionRefresh.instance.bump();
+        return n.type == AppNotificationType.groupItemRemovedOwner
+            ? 'Objet conservé dans ta collection'
+            : 'Ajouté chez toi (« Chez moi »)';
       case AppNotificationType.friendAccepted:
       case AppNotificationType.activityReaction:
       case AppNotificationType.loanDecision:
@@ -228,6 +239,20 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
     }
     await _setStatus([n.id], AppNotificationStatus.accepted);
     return message;
+  }
+
+  /// Owner : supprimer la fiche perso après retrait du groupe par un membre.
+  Future<String> declineOwnerRemovedItem(AppNotification n) async {
+    if (n.type != AppNotificationType.groupItemRemovedOwner) {
+      return decline(n);
+    }
+    await _client.rpc(
+      'delete_own_item_from_owner_notice',
+      params: {'p_notification_id': n.id},
+    );
+    _replaceLocal([n.id], AppNotificationStatus.declined);
+    CollectionRefresh.instance.bump();
+    return 'Objet supprimé de ta collection';
   }
 
   /// « Prêter » : marque l'objet comme prêté au demandeur.
@@ -271,6 +296,9 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<String> decline(AppNotification n) async {
+    if (n.type == AppNotificationType.groupItemRemovedOwner) {
+      return declineOwnerRemovedItem(n);
+    }
     if (n.type == AppNotificationType.friendRequest) {
       final friendshipId = n.payload['friendship_id']?.toString();
       if (friendshipId != null) {

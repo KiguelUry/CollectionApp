@@ -239,6 +239,38 @@ class GroupService {
         .eq('profile_id', profileId);
   }
 
+  /// Retire un objet du groupe (RPC) — offres aux autres membres.
+  Future<Map<String, dynamic>> removeItemFromGroup({
+    required String itemId,
+    required bool keepForCaller,
+  }) async {
+    final raw = await _client.rpc(
+      'remove_item_from_group',
+      params: {
+        'p_item_id': itemId,
+        'p_keep_for_caller': keepForCaller,
+      },
+    );
+    return Map<String, dynamic>.from(raw as Map? ?? const {});
+  }
+
+  /// Quitte le groupe : `keep_mine` | `copy_all` | `leave_none`.
+  Future<Map<String, dynamic>> leaveGroup({
+    required String groupId,
+    required String mode,
+  }) async {
+    final raw = await _client.rpc(
+      'leave_group',
+      params: {
+        'p_group_id': groupId,
+        'p_mode': mode,
+      },
+    );
+    _membersCache.remove(groupId);
+    SupabaseReadCache.invalidate('group_members:');
+    return Map<String, dynamic>.from(raw as Map? ?? const {});
+  }
+
   /// Supprime le groupe (cascade membres ; objets : group_id → null en base).
   Future<void> deleteGroup(String groupId) async {
     final group = await fetchGroup(groupId);

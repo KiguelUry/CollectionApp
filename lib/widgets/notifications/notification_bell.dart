@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_notification.dart';
+import '../../models/collection_category.dart';
+import '../../screens/collection_change_history_screen.dart';
 import '../../screens/friend_collection_screen.dart';
 import '../../screens/notification_detail_screen.dart';
 import '../../services/notification_service.dart';
@@ -41,6 +43,22 @@ class _NotificationBellState extends State<NotificationBell> {
   Future<void> _openRow(NotificationRow row) async {
     _menu.close();
     final first = row.items.first;
+    if (first.type == AppNotificationType.groupItemChanged) {
+      await _service.markRead(row.items);
+      if (!mounted) return;
+      final catRaw = first.payload['category']?.toString();
+      final category = CollectionCategory.values.firstWhere(
+        (c) => c.name == catRaw || c.dbValue == catRaw,
+        orElse: () => CollectionCategory.boardgame,
+      );
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CollectionChangeHistoryScreen(category: category),
+        ),
+      );
+      return;
+    }
     if (!row.isGroup && first.isInformational) {
       await _service.markRead([first]);
       if (!mounted) return;

@@ -10,6 +10,7 @@ import '../models/collection_view_mode.dart';
 import '../models/item_tag.dart';
 import '../models/storage_location.dart';
 import '../models/user_collection_type.dart';
+import '../services/boardgame_shelf_sync_service.dart';
 import '../services/collection_change_history_service.dart';
 import '../services/collection_local_cache.dart';
 import '../services/collection_refresh.dart';
@@ -297,6 +298,7 @@ class _AllCollectionScreenState extends State<AllCollectionScreen> {
         .from('collection_items')
         .delete()
         .eq('id', item.id);
+    await BoardgameShelfSyncService.instance.purgeItemId(item.id);
   }
 
   @override

@@ -11,6 +11,9 @@ import '../models/collection_category.dart';
 import '../models/collection_group.dart';
 import '../models/collection_item.dart';
 import '../models/item_condition.dart';
+import '../services/boardgame_shelf_sync_service.dart';
+import '../services/collection_change_history_service.dart';
+import '../services/global_play_history_service.dart';
 import '../services/group_service.dart';
 import '../services/activity_service.dart';
 import '../services/bgg_service.dart';
@@ -72,9 +75,7 @@ import '../utils/boardgame_display.dart';
 import '../utils/boardgame_collection_visibility.dart';
 import '../utils/boardgame_expansion_flow.dart';
 import '../utils/boardgame_expansions.dart';
-import '../services/global_play_history_service.dart';
 import '../services/player_alias_service.dart';
-import '../services/collection_change_history_service.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/whereabouts_apply.dart';
 import '../utils/whereabouts_persistence.dart';
@@ -1037,6 +1038,75 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _delete() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (_item.isGroupOwned) {
+      final isOwner = _item.addedBy == uid;
+      if (isOwner) {
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Retirer du groupe ?'),
+            content: Text(
+              '« ${_item.title} » est dans « ${_item.groupName ?? 'ce groupe'} ».\n\n'
+              'Les autres membres pourront choisir de le garder dans leur collection.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'keep'),
+                child: const Text('Retirer du groupe (garder chez moi)'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'delete'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Supprimer définitivement'),
+              ),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        await GroupService().removeItemFromGroup(
+          itemId: _item.id,
+          keepForCaller: choice == 'keep',
+        );
+        if (choice == 'delete') {
+          await BoardgameShelfSyncService.instance.purgeItemId(_item.id);
+        }
+      } else {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Retirer du groupe ?'),
+            content: Text(
+              '« ${_item.title} » reviendra dans la collection perso du propriétaire. '
+              'Les autres membres pourront aussi choisir de le garder chez eux.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Retirer'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+        await GroupService().removeItemFromGroup(
+          itemId: _item.id,
+          keepForCaller: true,
+        );
+      }
+      CollectionRefresh.instance.bump();
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1066,6 +1136,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         .from('collection_items')
         .delete()
         .eq('id', _item.id);
+    await BoardgameShelfSyncService.instance.purgeItemId(_item.id);
     CollectionRefresh.instance.bump();
     if (mounted) Navigator.pop(context);
   }

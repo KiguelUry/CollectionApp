@@ -88,6 +88,10 @@ String groupedNotificationTitle(AppNotificationType type, int count) {
       return '$count réponses à tes demandes de prêt';
     case AppNotificationType.groupItemChanged:
       return '$count changements sur des objets de groupe';
+    case AppNotificationType.groupItemRemovedOffer:
+      return '$count objets de groupe à récupérer';
+    case AppNotificationType.groupItemRemovedOwner:
+      return '$count objets revenus dans ta collection';
   }
 }
 
@@ -163,6 +167,12 @@ String notificationTitle(AppNotification n) {
       return detail == null || detail.isEmpty
           ? '$who a modifié « $title » (groupe)'
           : '$who · « $title » · $detail';
+    case AppNotificationType.groupItemRemovedOffer:
+      final title = n.payload['item_title']?.toString().trim() ?? 'un objet';
+      return '$who a retiré « $title » du groupe — le garder chez toi ?';
+    case AppNotificationType.groupItemRemovedOwner:
+      final title = n.payload['item_title']?.toString().trim() ?? 'un objet';
+      return '$who a retiré « $title » du groupe — il est revenu chez toi';
   }
 }
 

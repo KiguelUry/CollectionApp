@@ -24,6 +24,10 @@ IconData notificationTypeIcon(AppNotificationType type) {
       return Icons.assignment_turned_in_rounded;
     case AppNotificationType.groupItemChanged:
       return Icons.edit_note_rounded;
+    case AppNotificationType.groupItemRemovedOffer:
+      return Icons.inventory_2_outlined;
+    case AppNotificationType.groupItemRemovedOwner:
+      return Icons.home_outlined;
   }
 }
 
@@ -44,15 +48,26 @@ String notificationAcceptLabel(AppNotificationType type) {
     case AppNotificationType.loanDecision:
     case AppNotificationType.groupItemChanged:
       return 'OK';
+    case AppNotificationType.groupItemRemovedOffer:
+    case AppNotificationType.groupItemRemovedOwner:
+      return 'Garder chez moi';
   }
 }
 
-String notificationDeclineLabel(AppNotificationType type) =>
-    type == AppNotificationType.friendRequest ||
-        type == AppNotificationType.groupInvite ||
-        type == AppNotificationType.borrowRequest
-    ? 'Refuser'
-    : 'Ignorer';
+String notificationDeclineLabel(AppNotificationType type) {
+  switch (type) {
+    case AppNotificationType.friendRequest:
+    case AppNotificationType.groupInvite:
+    case AppNotificationType.borrowRequest:
+      return 'Refuser';
+    case AppNotificationType.groupItemRemovedOwner:
+      return 'Supprimer';
+    case AppNotificationType.groupItemRemovedOffer:
+      return 'Ignorer';
+    default:
+      return 'Ignorer';
+  }
+}
 
 String notificationRelativeTime(DateTime at, DateTime now) =>
     _relativeTime(at, now);

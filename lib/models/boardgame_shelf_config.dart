@@ -38,10 +38,12 @@ class BoardgameShelfConfig {
     Map<String, dynamic>? decor,
     List<String?>? cubbyItemIds,
     List<BoardgameShelfCubbyPreview?>? cubbyPreviews,
+    List<String>? tableGameIds,
     DateTime? updatedAt,
   })  : decor = decor ?? defaultDecor,
         cubbyItemIds = migrateIds(cubbyItemIds),
         cubbyPreviews = _normalizePreviews(cubbyPreviews),
+        tableGameIds = _normalizeTableIds(tableGameIds),
         updatedAt = updatedAt ?? DateTime.now().toUtc();
 
   int version;
@@ -55,6 +57,9 @@ class BoardgameShelfConfig {
   /// Miroir public des cases (titre + image) pour les profils amis.
   List<BoardgameShelfCubbyPreview?> cubbyPreviews;
 
+  /// Jeux posés sur la table (sync PC ↔ GSM).
+  List<String> tableGameIds;
+
   DateTime updatedAt;
 
   static const prefsKey = 'bg_shelf_config_v1';
@@ -66,6 +71,7 @@ class BoardgameShelfConfig {
   static const leftWingCols = 2;
   static const centerCols = 4;
   static const rightWingCols = 2;
+  static const maxTableBoxes = 12;
 
   static const Map<String, dynamic> defaultDecor = {
     'warmMug': true,
@@ -88,6 +94,19 @@ class BoardgameShelfConfig {
     for (var i = 0; i < slotCount && i < raw.length; i++) {
       final p = raw[i];
       out[i] = (p == null || p.id.isEmpty) ? null : p;
+    }
+    return out;
+  }
+
+  static List<String> _normalizeTableIds(List<String>? raw) {
+    if (raw == null || raw.isEmpty) return <String>[];
+    final seen = <String>{};
+    final out = <String>[];
+    for (final id in raw) {
+      final s = id.trim();
+      if (s.isEmpty || !seen.add(s)) continue;
+      out.add(s);
+      if (out.length >= maxTableBoxes) break;
     }
     return out;
   }
@@ -131,6 +150,7 @@ class BoardgameShelfConfig {
   }
 
   /// Complète les cases vides avec des ids pas encore placés (ordre conservé).
+  /// À n'utiliser que pour une armoire **entièrement vide** (1ʳᵉ visite).
   BoardgameShelfConfig fillEmptySlots(Iterable<String> candidateIds) {
     final placed = cubbyItemIds.whereType<String>().toSet();
     final queue = <String>[
@@ -148,8 +168,36 @@ class BoardgameShelfConfig {
     return copyWith(cubbyItemIds: out);
   }
 
+  bool get isCompletelyEmpty => cubbyItemIds.every((e) => e == null);
+
   bool isNewerThan(BoardgameShelfConfig other) =>
       updatedAt.isAfter(other.updatedAt);
+
+  /// Retire un id des niches + table (purge à la suppression d'un jeu).
+  BoardgameShelfConfig withoutItemId(String itemId) {
+    final cubbies = List<String?>.from(cubbyItemIds);
+    final previews = List<BoardgameShelfCubbyPreview?>.from(cubbyPreviews);
+    var changed = false;
+    for (var i = 0; i < cubbies.length; i++) {
+      if (cubbies[i] == itemId) {
+        cubbies[i] = null;
+        previews[i] = null;
+        changed = true;
+      }
+    }
+    final table = [
+      for (final id in tableGameIds)
+        if (id != itemId) id,
+    ];
+    if (table.length != tableGameIds.length) changed = true;
+    if (!changed) return this;
+    return copyWith(
+      cubbyItemIds: cubbies,
+      cubbyPreviews: previews,
+      tableGameIds: table,
+      touchUpdatedAt: true,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'version': version,
@@ -165,6 +213,7 @@ class BoardgameShelfConfig {
         'cubbyPreviews': [
           for (final p in cubbyPreviews) p?.toJson(),
         ],
+        'tableGameIds': tableGameIds,
         'updatedAt': updatedAt.toIso8601String(),
       };
 
@@ -184,6 +233,7 @@ class BoardgameShelfConfig {
       }
     }
     final decorRaw = j['decor'];
+    final rawTable = j['tableGameIds'] as List?;
     return BoardgameShelfConfig(
       version: (j['version'] as num?)?.toInt() ?? 1,
       woodTheme: j['woodTheme'] as String? ?? 'rustic',
@@ -195,6 +245,10 @@ class BoardgameShelfConfig {
           ?.map((e) => e?.toString())
           .toList(),
       cubbyPreviews: previews,
+      tableGameIds: rawTable
+          ?.map((e) => e?.toString() ?? '')
+          .where((e) => e.isNotEmpty)
+          .toList(),
       updatedAt: DateTime.tryParse(j['updatedAt']?.toString() ?? '')?.toUtc(),
     );
   }
@@ -225,6 +279,7 @@ class BoardgameShelfConfig {
     Map<String, dynamic>? decor,
     List<String?>? cubbyItemIds,
     List<BoardgameShelfCubbyPreview?>? cubbyPreviews,
+    List<String>? tableGameIds,
     DateTime? updatedAt,
     bool touchUpdatedAt = false,
   }) =>
@@ -234,8 +289,9 @@ class BoardgameShelfConfig {
         tableTheme: tableTheme ?? this.tableTheme,
         decor: decor ?? Map<String, dynamic>.from(this.decor),
         cubbyItemIds: cubbyItemIds ?? List<String?>.from(this.cubbyItemIds),
-        cubbyPreviews:
-            cubbyPreviews ?? List<BoardgameShelfCubbyPreview?>.from(this.cubbyPreviews),
+        cubbyPreviews: cubbyPreviews ??
+            List<BoardgameShelfCubbyPreview?>.from(this.cubbyPreviews),
+        tableGameIds: tableGameIds ?? List<String>.from(this.tableGameIds),
         updatedAt: touchUpdatedAt
             ? DateTime.now().toUtc()
             : (updatedAt ?? this.updatedAt),

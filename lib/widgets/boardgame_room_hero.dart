@@ -183,7 +183,7 @@ class BoardgameRoomHero extends StatefulWidget {
 }
 
 class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Color _bgDark = Color(0xFF121214);
   static const Color _cardDark = Color(0xFF1A1A1F);
   static const Color _amber = Color(0xFFF59E0B);
@@ -216,6 +216,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   /// Mobile : armoire fermée par défaut (portes). PC : toujours ouverte.
   bool _shelfDoorsOpen = false;
   late final AnimationController _doorsCtrl;
+  StreamSubscription<BoardgameShelfConfig>? _shelfRemoteSub;
+  DateTime _appliedShelfAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
   late List<_ShelfCubby> _cubbies;
   late List<String> _tableGameIds;
@@ -337,9 +339,55 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
     _physicsTicker = createTicker(_onPhysicsTick);
     // Idle by default — start only on cord interaction / tavern mode.
+    WidgetsBinding.instance.addObserver(this);
+    BoardgameShelfSyncService.instance.startRealtime();
+    _shelfRemoteSub =
+        BoardgameShelfSyncService.instance.remoteUpdates.listen(_onRemoteShelf);
     _bootstrapRoomPrefs();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      unawaited(BoardgameShelfSyncService.instance.flushPending());
+    }
+  }
+
+  void _onRemoteShelf(BoardgameShelfConfig remote) {
+    if (!mounted) return;
+    if (!remote.updatedAt.isAfter(_appliedShelfAt)) return;
+    _applyShelfConfig(remote, persistLocalDecor: true);
+  }
+
+  void _applyShelfConfig(
+    BoardgameShelfConfig cfg, {
+    bool persistLocalDecor = false,
+  }) {
+    _appliedShelfAt = cfg.updatedAt;
+    // Remplir les niches seulement si l'armoire est encore totalement vide.
+    final toApply = cfg.isCompletelyEmpty
+        ? cfg.fillEmptySlots(widget.items.map((e) => e.id))
+        : cfg;
+    final remoteDecor = RoomDecorSettings.fromJson(toApply.decor);
+    setState(() {
+      _applyWoodThemeName(toApply.woodTheme);
+      _decor = remoteDecor;
+      _applySavedCubbyIds(toApply.cubbyItemIds);
+      final known = widget.items.map((e) => e.id).toSet();
+      final table = [
+        for (final id in toApply.tableGameIds)
+          if (known.contains(id)) id,
+      ];
+      if (table.isNotEmpty || toApply.tableGameIds.isEmpty) {
+        _tableGameIds = table;
+        _manualTableIds = List<String>.from(table);
+      }
+    });
+    if (persistLocalDecor) unawaited(remoteDecor.save());
+  }
 
   Future<void> _bootstrapRoomPrefs() async {
     await _loadColorCache();
@@ -347,7 +395,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     await BoxFormatStore.load();
     await _sound.load();
     await _loadTableMode();
-    // Prefs locaux d'abord (affichage instantané), puis merge cloud.
+    // Prefs locaux d'abord (affichage instantané), puis merge LWW cloud.
     var shelfCfg = await BoardgameShelfConfig.load();
     final surface = await TableSurfaceTheme.load();
     final decor = await RoomDecorSettings.load();
@@ -359,30 +407,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       _decor = decor;
       _soundEnabled = _sound.enabled;
       _initLayout(preserveTable: true);
-      _applySavedCubbyIds(
-        shelfCfg
-            .fillEmptySlots(widget.items.map((e) => e.id))
-            .cubbyItemIds,
-      );
     });
-    // Toujours recharger le cloud : un rangement PC doit apparaître sur GSM.
+    _applyShelfConfig(shelfCfg);
+    // Toujours recharger le cloud : LWW sur updatedAt uniquement.
     final merged = await BoardgameShelfSyncService.instance.loadMerged();
     if (!mounted) return;
-    final mergedFilled =
-        merged.fillEmptySlots(widget.items.map((e) => e.id));
-    final remoteChanged = merged.woodTheme != shelfCfg.woodTheme ||
-        merged.tableTheme != shelfCfg.tableTheme ||
-        !listEquals(mergedFilled.cubbyItemIds, shelfCfg.cubbyItemIds) ||
-        !mapEquals(merged.decor, shelfCfg.decor);
-    if (remoteChanged || merged.isNewerThan(shelfCfg)) {
-      shelfCfg = mergedFilled;
-      final remoteDecor = RoomDecorSettings.fromJson(shelfCfg.decor);
-      setState(() {
-        _applyWoodThemeName(shelfCfg.woodTheme);
-        _decor = remoteDecor;
-        _applySavedCubbyIds(shelfCfg.cubbyItemIds);
-      });
-      unawaited(remoteDecor.save());
+    if (merged.isNewerThan(shelfCfg) ||
+        !listEquals(merged.cubbyItemIds, shelfCfg.cubbyItemIds) ||
+        !listEquals(merged.tableGameIds, shelfCfg.tableGameIds) ||
+        merged.woodTheme != shelfCfg.woodTheme ||
+        !mapEquals(merged.decor, shelfCfg.decor)) {
+      _applyShelfConfig(merged, persistLocalDecor: true);
     }
     // Différer l'extraction couleurs après transitions / premier frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -485,6 +520,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_shelfRemoteSub?.cancel());
+    _shelfRemoteSub = null;
+    unawaited(BoardgameShelfSyncService.instance.dispose());
     _physicsTicker.dispose();
     _fx.dispose();
     _shelfPageCtrl.dispose();
@@ -677,13 +716,19 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             );
           }(),
     ];
+    final tableIds = <String>[
+      for (final id in _manualTableIds.isNotEmpty ? _manualTableIds : _tableGameIds)
+        if (_byId.containsKey(id)) id,
+    ];
     final cfg = BoardgameShelfConfig(
       woodTheme: _woodTheme.name,
       tableTheme: _tableSurface.name,
       decor: _decor.toJson(),
       cubbyItemIds: ids,
       cubbyPreviews: previews,
+      tableGameIds: tableIds,
     );
+    _appliedShelfAt = DateTime.now().toUtc();
     await BoardgameShelfSyncService.instance.saveLocalAndScheduleRemote(cfg);
   }
 
@@ -2032,9 +2077,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _shelfDoorsOpen) ...[
         SizedBox(width: isMobile ? 6 : 8),
         _cameraPill(
-          icon: Icons.meeting_room_outlined,
+          icon: Icons.door_front_door_outlined,
           label: 'Refermer',
-          active: false,
+          active: true,
           compact: true,
           onTap: _closeShelfDoors,
         ),
@@ -2234,13 +2279,34 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 bottom: 10,
                 child: AnimatedBuilder(
                   animation: _doorsCtrl,
-                  builder: (context, _) => KallaxClosedDoors(
-                    wood: _kallaxWood(),
-                    openProgress: _doorsCtrl.value,
-                    badgeLabel:
-                        'Ma ludothèque · ${_cubbies.where((c) => c.itemIds.isNotEmpty).length} boîtes · Toucher pour ouvrir',
-                    onTap: _openShelfDoors,
-                  ),
+                  builder: (context, _) {
+                    final filled = _cubbies
+                        .where((c) => c.itemIds.isNotEmpty)
+                        .length;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: KallaxClosedDoors(
+                            wood: _kallaxWood(),
+                            openProgress: _doorsCtrl.value,
+                            onTap: _openShelfDoors,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Ma ludothèque · $filled boîtes · Toucher pour ouvrir',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               )
             else ...[
@@ -2276,7 +2342,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             return KallaxClosedDoors(
                               wood: _kallaxWood(),
                               openProgress: _doorsCtrl.value,
-                              badgeLabel: '',
                             );
                           },
                         ),
@@ -2777,35 +2842,79 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         ),
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
             children: [
-              for (var i = 0; i < pages.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Column(
-                  children: [
-                    Container(
-                      width: i == _shelfPage ? 16 : 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(99),
-                        color: i == _shelfPage
-                            ? _amber
-                            : Colors.white.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      pages[i].label,
-                      style: TextStyle(
-                        color: i == _shelfPage
-                            ? _amber
-                            : Colors.white.withValues(alpha: 0.4),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < pages.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Column(
+                      children: [
+                        Container(
+                          width: i == _shelfPage ? 16 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(99),
+                            color: i == _shelfPage
+                                ? _amber
+                                : Colors.white.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          pages[i].label,
+                          style: TextStyle(
+                            color: i == _shelfPage
+                                ? _amber
+                                : Colors.white.withValues(alpha: 0.4),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
+                ],
+              ),
+              if (_shelfDoorsOpen) ...[
+                const SizedBox(height: 8),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _closeShelfDoors,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _amber.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _amber.withValues(alpha: 0.7)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            size: 18,
+                            color: Color(0xFFFBBF24),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Refermer',
+                            style: TextStyle(
+                              color: Color(0xFFFBBF24),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ],

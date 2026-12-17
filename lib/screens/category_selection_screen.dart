@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../services/category_hub_preferences.dart';
@@ -501,16 +502,12 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
           fontWeight: FontWeight.w800,
         );
 
-    final drawerOpen = _scaffoldKey.currentState?.isDrawerOpen ?? false;
-
     return PopScope(
-      // Sur l'Accueil : Back ferme d'abord le Drawer, sinon laisse le système quitter.
-      canPop: !drawerOpen,
+      // Racine uniquement : Back = même logique que « remonter », jamais exit brut.
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-          _scaffoldKey.currentState!.closeDrawer();
-        }
+        unawaited(_onRootSystemBack());
       },
       child: Scaffold(
       key: _scaffoldKey,
@@ -635,6 +632,33 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       ),
       ),
     );
+  }
+
+  Future<void> _onRootSystemBack() async {
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      _scaffoldKey.currentState!.closeDrawer();
+      return;
+    }
+    final quit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Quitter Paloma ?'),
+        content: const Text('Fermer l’application maintenant ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Non'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Oui'),
+          ),
+        ],
+      ),
+    );
+    if (quit == true && mounted) {
+      await SystemNavigator.pop();
+    }
   }
 
   void _openAllCollection() {

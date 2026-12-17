@@ -36,6 +36,7 @@ import '../models/collection_view_mode.dart';
 import '../models/item_tag.dart';
 import '../models/storage_location.dart';
 import '../services/item_group_service.dart';
+import '../services/boardgame_shelf_sync_service.dart';
 import '../services/group_service.dart';
 import '../services/household_service.dart';
 import '../services/location_service.dart';
@@ -588,17 +589,86 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _confirmDeleteItem(CollectionItem item) async {
-    final isGroup = item.isGroupOwned;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (item.isGroupOwned) {
+      final isOwner = item.addedBy == uid;
+      if (isOwner) {
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Retirer du groupe ?'),
+            content: Text(
+              '« ${item.title} » est dans « ${item.groupName ?? 'ce groupe'} ».\n\n'
+              'Les autres membres pourront choisir de le garder dans leur collection.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'keep'),
+                child: const Text('Retirer du groupe (garder chez moi)'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'delete'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Supprimer définitivement'),
+              ),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        await GroupService().removeItemFromGroup(
+          itemId: item.id,
+          keepForCaller: choice == 'keep',
+        );
+        if (choice == 'delete') {
+          await BoardgameShelfSyncService.instance.purgeItemId(item.id);
+        }
+      } else {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Retirer du groupe ?'),
+            content: Text(
+              '« ${item.title} » reviendra dans la collection perso du propriétaire. '
+              'Les autres membres pourront aussi choisir de le garder chez eux.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Retirer'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+        await GroupService().removeItemFromGroup(
+          itemId: item.id,
+          keepForCaller: true,
+        );
+      }
+      CollectionRefresh.instance.bump();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('« ${item.title} » retiré du groupe')),
+      );
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isGroup ? 'Retirer ?' : 'Supprimer ?'),
+        title: const Text('Supprimer ?'),
         content: Text(
-          isGroup
-              ? '« ${item.title} » sera retiré de « ${item.groupName ?? 'ce groupe'} ».'
-              : item.isWishlist
-                  ? '« ${item.title} » sera retiré de ta wishlist.'
-                  : '« ${item.title} » sera retiré de ta collection.',
+          item.isWishlist
+              ? '« ${item.title} » sera retiré de ta wishlist.'
+              : '« ${item.title} » sera retiré de ta collection.',
         ),
         actions: [
           TextButton(
@@ -608,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen>
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: Text(isGroup ? 'Retirer' : 'Supprimer'),
+            child: const Text('Supprimer'),
           ),
         ],
       ),
@@ -624,16 +694,11 @@ class _HomeScreenState extends State<HomeScreen>
         .from('collection_items')
         .delete()
         .eq('id', item.id);
+    await BoardgameShelfSyncService.instance.purgeItemId(item.id);
     CollectionRefresh.instance.bump();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isGroup
-              ? '« ${item.title} » retiré du groupe'
-              : '« ${item.title} » supprimé',
-        ),
-      ),
+      SnackBar(content: Text('« ${item.title} » supprimé')),
     );
   }
 
@@ -647,6 +712,7 @@ class _HomeScreenState extends State<HomeScreen>
           .from('collection_items')
           .delete()
           .eq('id', item.id);
+      await BoardgameShelfSyncService.instance.purgeItemId(item.id);
     }
     CollectionRefresh.instance.bump();
     if (!mounted) return;

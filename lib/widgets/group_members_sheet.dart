@@ -68,16 +68,64 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
         .fetchGroup(widget.groupId)
         .then((g) => _groupService.canEdit(g));
 
+    if (!mounted) return;
     if (!isSelf && !canManage) return;
+
+    if (isSelf) {
+      final mode = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Quitter le groupe ?'),
+          content: Text(
+            'Que faire de tes objets dans « ${widget.groupName} » ?',
+          ),
+          actionsAlignment: MainAxisAlignment.start,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Annuler'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'keep_mine'),
+              child: const Text('Garder mes objets en perso'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'copy_all'),
+              child: const Text('Garder une copie de tout le groupe'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'leave_none'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Quitter sans rien garder'),
+            ),
+          ],
+        ),
+      );
+      if (mode == null || !mounted) return;
+      try {
+        await _groupService.leaveGroup(groupId: widget.groupId, mode: mode);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tu as quitté le groupe')),
+        );
+        Navigator.pop(context);
+        Navigator.pop(context);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('$e')),
+          );
+        }
+      }
+      return;
+    }
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isSelf ? 'Quitter le groupe ?' : 'Retirer ce membre ?'),
+        title: const Text('Retirer ce membre ?'),
         content: Text(
-          isSelf
-              ? 'Tu ne verras plus la collection partagée de « ${widget.groupName} ».'
-              : 'Retirer « $username » du groupe « ${widget.groupName} » ?',
+          'Retirer « $username » du groupe « ${widget.groupName} » ?',
         ),
         actions: [
           TextButton(
@@ -85,11 +133,9 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
             child: const Text('Annuler'),
           ),
           FilledButton(
-            style: isSelf
-                ? null
-                : FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(isSelf ? 'Quitter' : 'Retirer'),
+            child: const Text('Retirer'),
           ),
         ],
       ),
@@ -100,17 +146,8 @@ class _GroupMembersSheetState extends State<_GroupMembersSheet> {
       await _groupService.removeMember(widget.groupId, profileId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isSelf ? 'Tu as quitté le groupe' : '$username retiré du groupe',
-          ),
-        ),
+        SnackBar(content: Text('$username retiré du groupe')),
       );
-      if (isSelf) {
-        Navigator.pop(context);
-        Navigator.pop(context);
-        return;
-      }
       await _load();
     } catch (e) {
       if (mounted) {
