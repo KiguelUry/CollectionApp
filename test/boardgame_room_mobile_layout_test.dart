@@ -61,7 +61,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Vue Armoire : grille 4×4 Centre + décos cosy (pas d'overflow).
+    // Vue Armoire : portes fermées compactes → 4 cartes visibles sans scroll.
     final armoire = find.text('Armoire');
     if (armoire.evaluate().isNotEmpty) {
       await tester.tap(armoire.first);
@@ -78,6 +78,7 @@ void main() {
     }
 
     expect(details, isNull, reason: details?.exceptionAsString());
+    expect(find.textContaining('Toucher pour ouvrir'), findsOneWidget);
     expect(find.text('Ma collection'), findsOneWidget);
     expect(find.textContaining('Tendances BGG'), findsOneWidget);
     expect(find.textContaining('Scores & podium'), findsOneWidget);

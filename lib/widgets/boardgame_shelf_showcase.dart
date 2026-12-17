@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/boardgame_shelf_config.dart';
 import '../models/collection_item.dart';
 import 'bgg_network_image.dart';
+import 'boardgame_kallax_wood.dart';
 
 /// Armoire 32 cases réutilisable (profil readOnly / édition via hero).
 class BoardgameShelfShowcase extends StatefulWidget {
@@ -39,31 +40,8 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
     super.dispose();
   }
 
-  Color get _woodLight {
-    switch (widget.config.woodTheme) {
-      case 'lightOak':
-        return const Color(0xFFC99D68);
-      case 'darkWalnut':
-        return const Color(0xFF5A3B28);
-      case 'anthracite':
-        return const Color(0xFF3F3F46);
-      default:
-        return const Color(0xFF8C5A34);
-    }
-  }
-
-  Color get _woodDark {
-    switch (widget.config.woodTheme) {
-      case 'lightOak':
-        return const Color(0xFF8C663B);
-      case 'darkWalnut':
-        return const Color(0xFF2C1B12);
-      case 'anthracite':
-        return const Color(0xFF27272A);
-      default:
-        return const Color(0xFF4E2F18);
-    }
-  }
+  KallaxWoodColors get _wood =>
+      KallaxWoodColors.fromThemeName(widget.config.woodTheme);
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +97,7 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: isMobile ? 360 : 320,
+          height: isMobile ? 380 : 340,
           child: isMobile ? _mobilePager() : _desktopU(),
         ),
       ],
@@ -189,7 +167,7 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
             onPageChanged: (i) => setState(() => _page = i),
             itemBuilder: (_, i) {
               final p = pages[i];
-              return _panel(p.$1, cols: p.$2, rows: p.$3);
+              return _panel(p.$1, cols: p.$2, rows: p.$3, lockRef: true);
             },
           ),
         ),
@@ -216,38 +194,31 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
     );
   }
 
-  Widget _panel(List<int> indices, {required int cols, required int rows}) {
-    return Container(
-      padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_woodLight, _woodDark],
-        ),
-      ),
-      child: Column(
-        children: [
-          for (var r = 0; r < rows; r++) ...[
-            if (r > 0) const SizedBox(height: 4),
-            Expanded(
-              child: Row(
-                children: [
-                  for (var c = 0; c < cols; c++) ...[
-                    if (c > 0) const SizedBox(width: 4),
-                    Expanded(child: _cell(indices[r * cols + c])),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+  Widget _panel(
+    List<int> indices, {
+    required int cols,
+    required int rows,
+    bool lockRef = false,
+  }) {
+    return KallaxSquareGrid(
+      cols: cols,
+      rows: rows,
+      wood: _wood,
+      lockToReferenceGrid: lockRef,
+      plank: 5,
+      outerPad: 6,
+      outerRadius: 4,
+      cellBuilder: (context, r, c) {
+        final index = indices[r * cols + c];
+        return KallaxNiche(
+          wood: _wood,
+          child: _cellContent(index),
+        );
+      },
     );
   }
 
-  Widget _cell(int index) {
+  Widget _cellContent(int index) {
     final id = index < widget.config.cubbyItemIds.length
         ? widget.config.cubbyItemIds[index]
         : null;
@@ -267,17 +238,24 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
       onTap = () => widget.onOpenPreview!(preview);
     }
 
-    return Material(
-      color: const Color(0xFF1A120C),
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: imageUrl != null && imageUrl.isNotEmpty
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
+    final art = imageUrl != null && imageUrl.isNotEmpty
+        ? Align(
+            alignment: Alignment.bottomCenter,
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 3,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
                   child: BggNetworkImage(
                     url: imageUrl,
                     fit: BoxFit.contain,
@@ -285,27 +263,30 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
                     compact: true,
                     cacheWidth: 180,
                   ),
-                )
-              : Center(
-                  child: title != null && title.isNotEmpty
-                      ? Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.45),
-                            fontSize: 9,
-                          ),
-                        )
-                      : Icon(
-                          Icons.inventory_2_outlined,
-                          size: 16,
-                          color: Colors.white.withValues(alpha: 0.2),
-                        ),
                 ),
-        ),
-      ),
-    );
+              ),
+            ),
+          )
+        : Center(
+            child: title != null && title.isNotEmpty
+                ? Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 9,
+                    ),
+                  )
+                : Icon(
+                    Icons.inventory_2_outlined,
+                    size: 16,
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+          );
+
+    if (onTap == null) return art;
+    return GestureDetector(onTap: onTap, child: art);
   }
 }

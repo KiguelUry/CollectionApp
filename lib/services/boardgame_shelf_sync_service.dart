@@ -19,12 +19,17 @@ class BoardgameShelfSyncService {
   Future<BoardgameShelfConfig> loadLocal() => BoardgameShelfConfig.load();
 
   /// Cloud en arrière-plan : applique si plus récent (ou cache local vide).
+  /// Garantit PC → GSM : un push plus récent écrase toujours le cache local.
   Future<BoardgameShelfConfig> loadMerged() async {
     final local = await loadLocal();
     final remote = await fetchRemote();
     if (remote == null) return local;
     final localEmpty = local.cubbyItemIds.every((e) => e == null);
-    if (localEmpty || remote.isNewerThan(local)) {
+    final remoteRicher = remote.cubbyItemIds.whereType<String>().length >
+        local.cubbyItemIds.whereType<String>().length;
+    if (localEmpty ||
+        remote.isNewerThan(local) ||
+        (!local.isNewerThan(remote) && remoteRicher)) {
       await remote.save();
       return remote;
     }
@@ -49,12 +54,12 @@ class BoardgameShelfSyncService {
     }
   }
 
-  /// Persist local immédiat + push cloud debouncé (~800 ms).
+  /// Persist local immédiat + push cloud debouncé (~500 ms).
   Future<void> saveLocalAndScheduleRemote(BoardgameShelfConfig cfg) async {
     final stamped = cfg.copyWith(touchUpdatedAt: true);
     await stamped.save();
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 800), () {
+    _debounce = Timer(const Duration(milliseconds: 500), () {
       unawaited(pushRemote(stamped));
     });
   }

@@ -45,6 +45,8 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
           REBRICKABLE_API_KEY: ${{ secrets.REBRICKABLE_API_KEY }}
+          DEVELOPER_TIP_IBAN: ${{ secrets.DEVELOPER_TIP_IBAN }}
+          DEVELOPER_TIP_NAME: ${{ secrets.DEVELOPER_TIP_NAME }}
         run: bash scripts/write_ci_env.sh
 
       - name: Build web
