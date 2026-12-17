@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('CollectionCategory.defaultActive', () {
-    test('contient exactement les 7 catégories actives', () {
+    test('contient le hub focus (menu hors lab)', () {
       expect(CollectionCategory.defaultActive, {
         CollectionCategory.boardgame,
         CollectionCategory.book,
@@ -13,7 +13,13 @@ void main() {
         CollectionCategory.lego,
         CollectionCategory.videogame,
         CollectionCategory.movie,
+        CollectionCategory.miniature,
+        CollectionCategory.sneaker,
+        CollectionCategory.perfume,
+        CollectionCategory.spirit,
+        CollectionCategory.figure,
       });
+      expect(CollectionCategory.defaultActive.length, 12);
     });
 
     test('exclut lab et catégories retirées', () {
@@ -31,7 +37,7 @@ void main() {
   });
 
   group('ActiveCategories.resolve', () {
-    test('masquage lab par défaut = 7 catégories', () {
+    test('masquage lab par défaut = hub focus', () {
       final hidden = CollectionCategory.labCategories.map((c) => c.dbValue);
       expect(
         ActiveCategories.resolve(hiddenDbValues: hidden.toSet()),
@@ -46,7 +52,7 @@ void main() {
       };
       final active = ActiveCategories.resolve(hiddenDbValues: hidden);
       expect(active.contains(CollectionCategory.card), isFalse);
-      expect(active.length, 6);
+      expect(active.length, CollectionCategory.defaultActive.length - 1);
     });
 
     test('les catégories retirées du menu ne reviennent jamais', () {

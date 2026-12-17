@@ -6,8 +6,14 @@ import '../services/supabase_read_cache.dart';
 class CollectionItemScope {
   CollectionItemScope._();
 
-  static String? get currentUserId =>
-      Supabase.instance.client.auth.currentUser?.id;
+  static String? get currentUserId {
+    try {
+      // Tests / splash avant Supabase.initialize → pas d'utilisateur.
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Filtre PostgREST : objets perso (hors groupes) du compte connecté.
   static String personalOrFilter(String userId) =>
