@@ -35,7 +35,7 @@ class BoardgameCollectionScreen extends StatefulWidget {
     this.initialShelfView = false,
   });
 
-  /// Ouvre directement la Vue Armoire (ex. bouton Personnaliser du profil).
+  /// Ouvre directement la Vue Ludothèque (ex. bouton Personnaliser du profil).
   final bool initialShelfView;
 
   @override

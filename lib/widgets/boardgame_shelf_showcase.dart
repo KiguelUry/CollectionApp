@@ -14,7 +14,7 @@ class BoardgameShelfShowcase extends StatefulWidget {
     this.onOpenItem,
     this.onOpenPreview,
     this.onCustomize,
-    this.title = 'Armoire ludothèque',
+    this.title = 'Ludothèque',
     this.readOnly = true,
   });
 

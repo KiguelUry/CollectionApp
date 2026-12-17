@@ -57,7 +57,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Armoire ludothèque'), findsOneWidget);
+    expect(find.text('Ludothèque'), findsOneWidget);
     expect(find.textContaining('/ 32'), findsOneWidget);
     expect(find.text('Personnaliser'), findsOneWidget);
   });

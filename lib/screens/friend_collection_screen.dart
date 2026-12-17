@@ -676,7 +676,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
         config: cfg,
         itemsById: byId,
         readOnly: true,
-        title: _mine ? 'Armoire ludothèque' : 'Armoire de ${widget.username}',
+        title: _mine ? 'Ludothèque' : 'Ludothèque de ${widget.username}',
         onCustomize: _mine
             ? () {
                 Navigator.push(

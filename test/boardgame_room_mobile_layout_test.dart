@@ -61,10 +61,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Vue Armoire : portes fermées compactes → 4 cartes visibles sans scroll.
-    final armoire = find.text('Armoire');
-    if (armoire.evaluate().isNotEmpty) {
-      await tester.tap(armoire.first);
+    // Vue Ludothèque : portes fermées compactes → 4 cartes visibles sans scroll.
+    final ludotheque = find.text('Ludothèque');
+    if (ludotheque.evaluate().isNotEmpty) {
+      await tester.tap(ludotheque.first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
     }

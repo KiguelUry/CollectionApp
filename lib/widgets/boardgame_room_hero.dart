@@ -11,13 +11,16 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../models/boardgame_shelf_config.dart';
-import '../config/developer_tip.dart';
+import '../config/support_links.dart';
 import '../services/boardgame_shelf_sync_service.dart';
 import '../services/image_edge_color_cache.dart';
 import '../utils/cover_image_url.dart';
 import 'bgg_network_image.dart';
 import 'boardgame_kallax_wood.dart';
+import 'boardgame_ledge_plant.dart';
 import 'boardgame_room_box_format.dart';
 import 'boardgame_room_fx.dart';
 import 'boardgame_room_kallax_layout.dart';
@@ -26,6 +29,7 @@ import 'boardgame_room_sound.dart';
 import 'boardgame_room_surface.dart';
 import 'boardgame_room_table_box3d.dart';
 import 'boardgame_room_true_dice.dart';
+import 'boardgame_table_hourglass.dart';
 
 /// Modèle léger indépendant pour brancher facilement tes CollectionItem Paloma.
 class BoardgameTableItem {
@@ -70,9 +74,14 @@ class BoardgameTableItem {
   }
 
   String get durationLabel => playingTime != null ? '$playingTime min' : '—';
+
+  String get gamesPlayedLabel =>
+      gamesPlayed == 1 ? '1 partie' : '$gamesPlayed parties';
 }
 
 enum BoardgameRoomCamera { table, shelf }
+
+enum _GameSheetSource { shelf, table }
 
 enum ShelfWoodTheme { rustic, lightOak, darkWalnut, anthracite }
 
@@ -222,7 +231,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   StreamSubscription<BoardgameShelfConfig>? _shelfRemoteSub;
   DateTime _appliedShelfAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
   bool _shelfHydrated = false;
-  double _plantBite = 0;
 
   late List<_ShelfCubby> _cubbies;
   late List<String> _tableGameIds;
@@ -461,11 +469,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         playingTime: item.playingTime,
       );
 
-  Future<void> _setBoxFormat(String id, BoxFormat format) async {
-    await BoxFormatStore.set(id, format);
-    if (mounted) setState(() {});
-  }
-
   Future<void> _toggleSound() async {
     await _sound.ensureStarted();
     setState(() {
@@ -643,9 +646,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       if (!mounted) return;
       _mugLiftCtrl.reverse();
     });
-    Future.delayed(const Duration(milliseconds: 900), () {
+    Future.delayed(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _mugPuff = 0);
     });
+    _showDeveloperCoffeeTip();
   }
 
   void _onMugLongPress() {
@@ -659,13 +663,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       if (!mounted) return;
       _mugLiftCtrl.reverse();
     });
-    _showDeveloperCoffeeTip();
+    _showToast('Tasse vide');
   }
 
   Future<void> _showDeveloperCoffeeTip() async {
     if (!mounted) return;
-    final iban = DeveloperTip.iban;
-    final name = DeveloperTip.beneficiary;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -675,36 +677,46 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           side: BorderSide(color: _amber.withValues(alpha: 0.35)),
         ),
         title: const Text(
-          '☕ Payer un café au développeur ?',
-          style: TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w700),
+          'Offrir un café au créateur ☕',
+          style: TextStyle(
+            color: Color(0xFFF4F4F5),
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+          ),
         ),
-        content: Text(
-          iban.isEmpty
-              ? 'Merci pour le café ! Si tu veux soutenir le projet un jour, un vrai espresso fera toujours plaisir ☕'
-              : 'Si la ludothèque t’a plu, tu peux offrir un vrai café à $name.\n\nIBAN :\n$iban',
-          style: const TextStyle(color: Color(0xFFD4D4D8), height: 1.4),
+        content: const Text(
+          'Paloma est développé en indépendant par passion. '
+          'Si l’app te plaît, tu peux m’offrir un petit café pour soutenir '
+          'les prochaines nouveautés !',
+          style: TextStyle(color: Color(0xFFD4D4D8), height: 1.45),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Plus tard'),
           ),
-          if (iban.isNotEmpty)
-            FilledButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: iban));
-                if (ctx.mounted) Navigator.pop(ctx);
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final uri = Uri.tryParse(kSupportCoffeeUrl);
+              if (uri == null) return;
+              try {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              } catch (_) {
                 if (mounted) {
-                  _showToast('IBAN copié — merci pour le café !');
+                  _showToast('Impossible d’ouvrir le lien pour le moment');
                 }
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: _amber,
-                foregroundColor: Colors.black,
-              ),
-              icon: const Icon(Icons.copy_rounded, size: 16),
-              label: const Text('Copier l’IBAN'),
+              }
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: _amber,
+              foregroundColor: Colors.black,
             ),
+            child: const Text(
+              'Offrir un café',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
@@ -947,7 +959,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _diceFace = 0;
           _diceRollingFace = null;
         });
-        _showToast('Armoire vide');
+        _showToast('Ludothèque vide');
         return;
       }
       final sides = flat.length;
@@ -1270,7 +1282,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _showToast(
       placed
           ? (toast ?? 'Boîte rangée')
-          : 'Armoire pleine — jeu retiré de la table',
+          : 'Ludothèque pleine — jeu retiré de la table',
     );
   }
 
@@ -1285,6 +1297,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     return false;
   }
 
+  // Conservé pour bascule tranche/couverture éventuelle (plus exposée dans l’UI).
+  // ignore: unused_element
   void _toggleCubbyDisplay(int cubbyIndex, String gameId) {
     setState(() {
       final cubby = _cubbies[cubbyIndex];
@@ -1336,7 +1350,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         // Restore rather than lose
         cubby.itemIds.addAll(stranded);
         cubby.displayAsCover = false;
-        _showToast('Armoire pleine — bascule annulée (aucun jeu perdu)');
+        _showToast('Ludothèque pleine — bascule annulée (aucun jeu perdu)');
       } else {
         _kallax.save();
       }
@@ -1413,7 +1427,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Bois de la bibliothèque',
+                    'Bois de la ludothèque',
                     style: TextStyle(
                       color: Color(0xFFD4D4D8),
                       fontSize: 13,
@@ -1556,6 +1570,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     }),
                     ('Plante carnivore', _decor.hangingPlant, (v) {
                       _decor.hangingPlant = v;
+                    }),
+                    ('Sablier', _decor.hourglass, (v) {
+                      _decor.hourglass = v;
                     }),
                     ('Abat-jour', _decor.showLampshade, (v) {
                       _decor.showLampshade = v;
@@ -1868,7 +1885,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           ? Center(
                               child: Text(
                                 unplaced.isEmpty
-                                    ? 'Tous les jeux sont déjà sur la table ou dans l’armoire.'
+                                    ? 'Tous les jeux sont déjà sur la table ou dans la ludothèque.'
                                     : 'Aucun jeu trouvé',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Color(0xFFA1A1AA)),
@@ -1917,7 +1934,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                         ),
                                       ),
                                       IconButton(
-                                        tooltip: 'Dans l’armoire',
+                                        tooltip: 'Dans la ludothèque',
                                         onPressed: () {
                                           Navigator.pop(ctx);
                                           setState(() {
@@ -1940,7 +1957,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                             pitch: _formatOf(item).soundPitch,
                                           );
                                           _showToast(
-                                            '📦 ${item.title} rangé dans l’armoire',
+                                            '📦 ${item.title} rangé dans la ludothèque',
                                           );
                                         },
                                         icon: const Icon(
@@ -2163,7 +2180,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       SizedBox(width: isMobile ? 6 : 8),
       _cameraPill(
         icon: Icons.shelves,
-        label: 'Armoire',
+        label: 'Ludothèque',
         active: _camera == BoardgameRoomCamera.shelf,
         compact: isMobile,
         onTap: () => setState(() {
@@ -2177,18 +2194,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           }
         }),
       ),
-      if (isMobile &&
-          _camera == BoardgameRoomCamera.shelf &&
-          _shelfDoorsOpen) ...[
-        SizedBox(width: isMobile ? 6 : 8),
-        _cameraPill(
-          icon: Icons.door_front_door_outlined,
-          label: 'Refermer',
-          active: true,
-          compact: true,
-          onTap: _closeShelfDoors,
-        ),
-      ],
       SizedBox(width: isMobile ? 6 : 8),
       _cameraPill(
         icon: Icons.add_rounded,
@@ -2431,50 +2436,24 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     opacity: _fx.lampOn ? 1.0 : 0.45,
                     child: child,
                   ),
-                  child: Stack(
+                  child: LayoutBuilder(
+                    builder: (context, shelfBox) => Stack(
+                    clipBehavior: Clip.none,
                     fit: StackFit.expand,
                     children: [
                       isMobile
                           ? _buildMobileShelfPager()
                           : _buildUShapedWoodenShelf(isDesktop),
                       if (_decor.hangingPlant)
-                        Positioned(
-                          top: 0,
-                          right: isDesktop ? 28 : 12,
-                          width: 72,
-                          height: 96,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              _sound.playClick();
-                              setState(() => _plantBite = 1);
-                              Future<void>.delayed(
-                                const Duration(milliseconds: 140),
-                                () {
-                                  if (mounted) setState(() => _plantBite = 0.15);
-                                },
-                              );
-                              Future<void>.delayed(
-                                const Duration(milliseconds: 360),
-                                () {
-                                  if (mounted) setState(() => _plantBite = 0);
-                                },
-                              );
-                              _showToast('🌱 Miam !');
-                            },
-                            child: AnimatedBuilder(
-                              animation: _mugSteamCtrl,
-                              builder: (context, _) => CustomPaint(
-                                painter: HangingCarnivorousPlantPainter(
-                                  sway: (_mugSteamCtrl.lastElapsedDuration
-                                              ?.inMilliseconds ??
-                                          0) /
-                                      1000.0,
-                                  bite: _plantBite,
-                                ),
-                              ),
-                            ),
-                          ),
+                        BoardgameLedgePlant(
+                          ledgeWidth: shelfBox.maxWidth,
+                          height: isMobile ? 58 : 66,
+                          plantWidth: isMobile ? 48 : 54,
+                          soundEnabled: _soundEnabled,
+                          onChomp: () {
+                            _sound.playClick(softCrackle: true);
+                            _showToast('🌱 Miam !');
+                          },
                         ),
                       if (isMobile)
                         AnimatedBuilder(
@@ -2490,6 +2469,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           },
                         ),
                     ],
+                  ),
                   ),
                 ),
               ),
@@ -2720,8 +2700,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             ),
                           ),
                         ),
-                        // Tasse : PC seulement — jamais sous les jaquettes mobile.
-                        if (_decor.warmMug && !isMobile)
+                        // Tasse : coin haut-droit du tapis (mobile + PC).
+                        if (_decor.warmMug)
                           Positioned.fill(
                             child: IgnorePointer(
                               child: AnimatedBuilder(
@@ -2740,18 +2720,18 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                     mugPuff: _mugPuff,
                                     mugLift: _mugLiftCtrl.value,
                                     mugEmpty: _mugEmpty,
-                                    compact: false,
+                                    compact: isMobile,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        if (_decor.warmMug && !isMobile)
+                        if (_decor.warmMug)
                           Positioned(
-                            right: 18,
-                            top: 18,
-                            width: 88,
-                            height: 96,
+                            right: isMobile ? 10 : 18,
+                            top: isMobile ? 10 : 18,
+                            width: isMobile ? 56 : 88,
+                            height: isMobile ? 64 : 96,
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: _onMugTap,
@@ -2759,9 +2739,20 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               child: Tooltip(
                                 message: _mugEmpty
                                     ? 'Tap : resservir'
-                                    : 'Tap : soulever · Appui long : vider',
+                                    : 'Tap : offrir un café · Appui long : vider',
                                 child: const SizedBox.expand(),
                               ),
+                            ),
+                          ),
+                        // Sablier : coin haut-gauche du tapis.
+                        if (_decor.hourglass)
+                          Positioned(
+                            left: isMobile ? 10 : 18,
+                            top: isMobile ? 8 : 14,
+                            child: BoardgameTableHourglass(
+                              size: isMobile ? 36 : 44,
+                              soundEnabled: _soundEnabled,
+                              onDing: () => _sound.playChip(),
                             ),
                           ),
                       ],
@@ -2843,30 +2834,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           if (_isBoxOpen && selectedItem != null)
             Positioned.fill(
               child: _buildOpenBoxOverlay(selectedItem, width, height),
-            ),
-
-          if (selectedItem != null && !_isBoxOpen)
-            Positioned(
-              bottom: isMobile ? 8 : (isShelf ? 10 : 18),
-              left: isDesktop ? 120 : (isMobile ? 8 : 72),
-              right: isDesktop ? 24 : 12,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: _buildSelectedActionBar(selectedItem),
-              ),
-            ),
-
-          if (_highlightedCubbyIndex != null &&
-              selectedItem == null &&
-              !_isBoxOpen)
-            Positioned(
-              bottom: isMobile ? 8 : (isShelf ? 10 : 18),
-              left: isDesktop ? 120 : (isMobile ? 8 : 72),
-              right: isDesktop ? 24 : 12,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: _buildCubbyHighlightBar(),
-              ),
             ),
 
           if (!isShelf)
@@ -3216,192 +3183,258 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
 
-  Widget _buildSelectedActionBar(BoardgameTableItem selectedItem) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF18181E).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+  void _openGameActionsSheet(
+    BoardgameTableItem item, {
+    required _GameSheetSource source,
+    int? cubbyIndex,
+  }) {
+    final onTable = _tableGameIds.contains(item.id);
+    final idx = cubbyIndex ?? _cubbyIndexOf(item.id);
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final meta =
+        '${item.playersLabel} · ${item.durationLabel} · ${item.gamesPlayedLabel}';
+
+    Widget sheetBody(BuildContext sheetCtx) {
+      Widget actionBtn({
+        required String label,
+        required IconData icon,
+        required VoidCallback onPressed,
+        bool primary = false,
+        bool danger = false,
+      }) {
+        if (primary) {
+          return FilledButton.icon(
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(
+              backgroundColor: _amber,
+              foregroundColor: Colors.black,
+              minimumSize: const Size.fromHeight(46),
+            ),
+            icon: Icon(icon, size: 18),
+            label: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          );
+        }
+        return OutlinedButton.icon(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor:
+                danger ? const Color(0xFFF87171) : const Color(0xFFF4F4F5),
+            side: BorderSide(
+              color: danger
+                  ? const Color(0xFFF87171).withValues(alpha: 0.45)
+                  : Colors.white.withValues(alpha: 0.18),
+            ),
+            minimumSize: const Size.fromHeight(44),
           ),
-        ],
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                selectedItem.title,
-                style: const TextStyle(
-                  color: Color(0xFFF4F4F5),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
+          icon: Icon(icon, size: 17),
+          label: Text(label),
+        );
+      }
+
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + MediaQuery.paddingOf(sheetCtx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              Text(
-                '${selectedItem.playersLabel} · ${selectedItem.durationLabel}',
-                style: const TextStyle(
-                  color: Color(0xFFA1A1AA),
-                  fontSize: 11,
+            ),
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 56,
+                    height: 72,
+                    child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                        ? BggNetworkImage(
+                            url: item.imageUrl!,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            color: const Color(0xFF27272A),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.casino_outlined,
+                              color: Color(0xFFA1A1AA),
+                            ),
+                          ),
+                  ),
                 ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFF4F4F5),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        meta,
+                        style: const TextStyle(
+                          color: Color(0xFFA1A1AA),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            if (source == _GameSheetSource.shelf) ...[
+              actionBtn(
+                label: onTable ? 'Retirer de la table' : 'Poser sur la table',
+                icon: onTable
+                    ? Icons.remove_circle_outline
+                    : Icons.table_restaurant_rounded,
+                primary: true,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  if (onTable) {
+                    _returnGameToShelf(item.id, toast: 'Retiré de la table');
+                  } else {
+                    _dropGameOnTable(item.id);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Voir la fiche',
+                icon: Icons.open_in_new_rounded,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  widget.onOpenGame(item);
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Remplacer par…',
+                icon: Icons.swap_horiz_rounded,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  if (idx != null && idx >= 0) {
+                    _openCubbyPicker(idx, replaceId: item.id);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Retirer de la ludothèque',
+                icon: Icons.delete_outline_rounded,
+                danger: true,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  if (idx != null) {
+                    _clearCubby(idx);
+                    _showToast('Retiré de la ludothèque');
+                  }
+                },
+              ),
+            ] else ...[
+              actionBtn(
+                label: 'Ouvrir la boîte',
+                icon: Icons.unarchive_outlined,
+                primary: true,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  _openSelectedBox(item);
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Voir la fiche',
+                icon: Icons.open_in_new_rounded,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  widget.onOpenGame(item);
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Retirer de la table',
+                icon: Icons.remove_circle_outline,
+                danger: true,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  _returnGameToShelf(item.id, toast: 'Retiré de la table');
+                },
               ),
             ],
-          ),
-          const SizedBox(width: 14),
-          if (_camera == BoardgameRoomCamera.table)
-            FilledButton.icon(
-              onPressed: () => _openSelectedBox(selectedItem),
-              style: FilledButton.styleFrom(
-                backgroundColor: _amber,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-              ),
-              icon: const Icon(Icons.unarchive_outlined, size: 16),
-              label: const Text(
-                'Ouvrir la boîte',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-              ),
-            ),
-          if (_camera == BoardgameRoomCamera.table) const SizedBox(width: 8),
-          if (_camera == BoardgameRoomCamera.table)
-            OutlinedButton.icon(
-              onPressed: () => _returnGameToShelf(
-                selectedItem.id,
-                toast: 'Retiré de la table',
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFF4F4F5),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              icon: const Icon(Icons.remove_circle_outline, size: 16),
-              label: const Text(
-                'Enlever de la table',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          if (_camera == BoardgameRoomCamera.table) const SizedBox(width: 8),
-          if (_camera == BoardgameRoomCamera.shelf)
-            FilledButton.icon(
-              onPressed: () => _dropGameOnTable(selectedItem.id),
-              style: FilledButton.styleFrom(
-                backgroundColor: _amber,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-              ),
-              icon: const Icon(Icons.table_restaurant_rounded, size: 16),
-              label: const Text(
-                'Poser sur la table',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-              ),
-            ),
-          if (_camera == BoardgameRoomCamera.shelf) const SizedBox(width: 8),
-          if (_camera == BoardgameRoomCamera.shelf)
-            OutlinedButton.icon(
-              onPressed: () {
-                final idx = _highlightedCubbyIndex ??
-                    _cubbyIndexOf(selectedItem.id);
-                if (idx != null) {
-                  _clearCubby(idx);
-                  _showToast('Retiré de l\'armoire');
-                }
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFF4F4F5),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              icon: const Icon(Icons.remove_circle_outline, size: 16),
-              label: const Text(
-                'Enlever de l\'armoire',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          if (_camera == BoardgameRoomCamera.shelf) const SizedBox(width: 8),
-          if (_camera == BoardgameRoomCamera.shelf)
-            OutlinedButton(
-              onPressed: () {
-                final idx = _highlightedCubbyIndex ??
-                    _cubbyIndexOf(selectedItem.id) ??
-                    -1;
-                if (idx >= 0) _openCubbyPicker(idx, replaceId: selectedItem.id);
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFF4F4F5),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              child: const Text(
-                'Remplacer par…',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          if (_camera == BoardgameRoomCamera.shelf) const SizedBox(width: 4),
-          if (_camera == BoardgameRoomCamera.shelf)
-            IconButton(
-              tooltip: 'Options boîte',
-              visualDensity: VisualDensity.compact,
-              onPressed: () {
-                final idx = _highlightedCubbyIndex ??
-                    _cubbyIndexOf(selectedItem.id) ??
-                    -1;
-                if (idx >= 0) _showShelfQuickMenu(selectedItem, idx);
-              },
-              icon: const Icon(Icons.more_horiz, color: Color(0xFFD4D4D8)),
-            ),
-          const SizedBox(width: 4),
-          OutlinedButton(
-            onPressed: () => widget.onOpenGame(selectedItem),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFF4F4F5),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-            child: const Text('Voir la fiche', style: TextStyle(fontSize: 12.5)),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() {
-              _selectedGameId = null;
-              _highlightedCubbyIndex = null;
-            }),
-            icon: const Icon(Icons.close, color: Color(0xFFA1A1AA), size: 18),
-          ),
-        ],
+          ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCubbyHighlightBar() {
-    final idx = _highlightedCubbyIndex;
-    if (idx == null || idx < 0 || idx >= _cubbies.length) {
-      return const SizedBox.shrink();
+      );
     }
-    final ids = _cubbies[idx].itemIds;
-    final item = ids.isEmpty ? null : _byId[ids.first];
-    if (item == null) return const SizedBox.shrink();
-    return _buildSelectedActionBar(item);
+
+    setState(() {
+      _selectedGameId = item.id;
+      _highlightedCubbyIndex =
+          source == _GameSheetSource.shelf ? idx : null;
+      if (source == _GameSheetSource.table) {
+        _camera = BoardgameRoomCamera.table;
+      }
+    });
+
+    if (isDesktop) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: const Color(0xFF1A1A1F),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: sheetBody(ctx),
+          ),
+        ),
+      ).whenComplete(() {
+        if (mounted) {
+          setState(() {
+            _selectedGameId = null;
+            _highlightedCubbyIndex = null;
+          });
+        }
+      });
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: sheetBody,
+    ).whenComplete(() {
+      if (mounted) {
+        setState(() {
+          _selectedGameId = null;
+          _highlightedCubbyIndex = null;
+        });
+      }
+    });
   }
 
   Widget _cameraPill({
@@ -4010,138 +4043,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         child: GestureDetector(
           onTap: () {
             HapticFeedback.selectionClick();
-            setState(() {
-              _selectedGameId = item.id;
-              _highlightedCubbyIndex = cubbyIndex;
-            });
+            _openGameActionsSheet(
+              item,
+              source: _GameSheetSource.shelf,
+              cubbyIndex: cubbyIndex,
+            );
           },
-          onDoubleTap: () => _showShelfQuickMenu(item, cubbyIndex),
           child: visual,
-        ),
-      ),
-    );
-  }
-
-  void _showShelfQuickMenu(BoardgameTableItem item, int cubbyIndex) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: const Color(0xFF1A1A21),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 340),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    color: Color(0xFFF4F4F5),
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${item.playersLabel} · ${item.durationLabel} · ${item.gamesPlayed} parties',
-                  style: const TextStyle(
-                    color: Color(0xFFA1A1AA),
-                    fontSize: 12.5,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _dropGameOnTable(item.id);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _amber,
-                    foregroundColor: Colors.black,
-                  ),
-                  icon: const Icon(Icons.table_restaurant_rounded, size: 18),
-                  label: const Text(
-                    'Poser sur la table',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Format de boîte',
-                  style: TextStyle(
-                    color: Color(0xFFA1A1AA),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: BoxFormat.values.map((f) {
-                    final active = _formatOf(item) == f;
-                    return ChoiceChip(
-                      label: Text(f.label),
-                      selected: active,
-                      onSelected: (_) async {
-                        await _setBoxFormat(item.id, f);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _sound.playBoxPlace(pitch: f.soundPitch);
-                      },
-                      selectedColor: _amber.withValues(alpha: 0.35),
-                      labelStyle: TextStyle(
-                        color: active ? _amber : const Color(0xFFE4E4E7),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      backgroundColor: const Color(0xFF27272A),
-                      side: BorderSide(
-                        color: active
-                            ? _amber
-                            : Colors.white.withValues(alpha: 0.12),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 8),
-                if (cubbyIndex >= 0)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _toggleCubbyDisplay(cubbyIndex, item.id);
-                    },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFF4F4F5),
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    icon: const Icon(Icons.rotate_90_degrees_cw, size: 17),
-                    label: const Text('Basculer Tranche / Couverture'),
-                  ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    widget.onOpenGame(item);
-                  },
-                  child: const Text(
-                    'Ouvrir la fiche complète',
-                    style: TextStyle(
-                      color: _amber,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -4265,14 +4173,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       child: GestureDetector(
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          setState(() {
-                            if (_selectedGameId == item.id) {
-                              _openSelectedBox(item);
-                            } else {
-                              _selectedGameId = item.id;
-                              _camera = BoardgameRoomCamera.table;
-                            }
-                          });
+                          _openGameActionsSheet(
+                            item,
+                            source: _GameSheetSource.table,
+                          );
                         },
                         child: Transform(
                           alignment: Alignment.center,
@@ -4386,18 +4290,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       return GestureDetector(
         onTap: () {
           HapticFeedback.selectionClick();
-          setState(() {
-            if (_selectedGameId == item.id) {
-              _openSelectedBox(item);
-            } else {
-              _selectedGameId = item.id;
-              _camera = BoardgameRoomCamera.table;
-            }
-          });
           _sound.playCardRustle();
+          _openGameActionsSheet(
+            item,
+            source: _GameSheetSource.table,
+          );
         },
-        onLongPress: () =>
-            _showShelfQuickMenu(item, _cubbyIndexOf(item.id) ?? -1),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: _buildTableBox3D(
@@ -4663,7 +4561,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${item.gamesPlayed} partie(s)${item.rating != null ? ' · ★ ${item.rating!.toStringAsFixed(1)}' : ''}',
+                      '${item.gamesPlayedLabel}${item.rating != null ? ' · ★ ${item.rating!.toStringAsFixed(1)}' : ''}',
                       style: const TextStyle(
                         color: Color(0xFFA1A1AA),
                         fontSize: 12,
