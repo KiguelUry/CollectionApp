@@ -2530,24 +2530,26 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               ),
                             ),
                           ),
-                          // Plante posée sur le feutre de la mini-table (Vue Ludothèque).
+                          // Plante centrée sur le feutre de la mini-table (Vue Ludothèque).
                           if (_decor.hangingPlant)
                             Positioned(
-                              top: isMobile ? 4 : 6,
-                              right: isMobile ? 36 : 56,
-                              width: isMobile ? 100 : 140,
-                              height: isMobile ? 46 : 52,
-                              child: BoardgameLedgePlant(
-                                ledgeWidth: isMobile ? 100 : 140,
-                                height: isMobile ? 46 : 52,
-                                plantWidth: isMobile ? 38 : 44,
-                                usePositioned: false,
-                                prefsKey: BoardgameLedgePlant.prefsKeyTable,
-                                soundEnabled: _soundEnabled,
-                                onChomp: () {
-                                  _sound.playClick(softCrackle: true);
-                                  _showToast('🌱 Miam !');
-                                },
+                              top: isMobile ? 2 : 4,
+                              left: 0,
+                              right: 0,
+                              height: isMobile ? 56 : 72,
+                              child: Center(
+                                child: BoardgameLedgePlant(
+                                  ledgeWidth: isMobile ? 140 : 200,
+                                  height: isMobile ? 56 : 72,
+                                  plantWidth: isMobile ? 48 : 62,
+                                  usePositioned: false,
+                                  prefsKey: BoardgameLedgePlant.prefsKeyTable,
+                                  soundEnabled: _soundEnabled,
+                                  onChomp: () {
+                                    _sound.playClick(softCrackle: true);
+                                    _showToast('🌱 Miam !');
+                                  },
+                                ),
                               ),
                             ),
                           LayoutBuilder(
@@ -2816,10 +2818,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           children: [
                             if (_decor.hourglass)
                               Positioned(
-                                left: feltLeft + (isMobile ? 6 : 10),
-                                top: isMobile ? 22 : 28,
+                                left: feltLeft + (isMobile ? 8 : 14),
+                                top: isMobile ? 26 : 32,
                                 child: BoardgameTableHourglass(
-                                  size: isMobile ? 34 : 44,
+                                  size: isMobile ? 38 : 52,
                                   soundEnabled: _soundEnabled,
                                   enableBreak: true,
                                   onDing: () => _sound.playChip(),
@@ -2827,17 +2829,21 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               ),
                             if (_decor.hangingPlant)
                               Positioned(
-                                left: feltLeft + 48,
-                                right: feltRight + 56,
-                                top: isMobile ? 18 : 22,
-                                height: isMobile ? 50 : 58,
+                                // Un peu à droite du centre, loin du sablier / tasse.
+                                left: feltLeft + (isMobile ? 72 : 100),
+                                right: feltRight + (isMobile ? 64 : 90),
+                                top: isMobile ? 16 : 18,
+                                height: isMobile ? 68 : 86,
                                 child: BoardgameLedgePlant(
                                   ledgeWidth: math.max(
-                                    80,
-                                    c.maxWidth - feltLeft - feltRight - 104,
+                                    100,
+                                    c.maxWidth -
+                                        feltLeft -
+                                        feltRight -
+                                        (isMobile ? 136 : 190),
                                   ),
-                                  height: isMobile ? 50 : 58,
-                                  plantWidth: isMobile ? 42 : 50,
+                                  height: isMobile ? 68 : 86,
+                                  plantWidth: isMobile ? 56 : 72,
                                   usePositioned: false,
                                   prefsKey: BoardgameLedgePlant.prefsKeyTable,
                                   soundEnabled: _soundEnabled,

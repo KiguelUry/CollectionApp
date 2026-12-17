@@ -198,7 +198,15 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
 
     final plant = GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: () {
+        // Tap = gober une mouche (même séquence que le timer / double-tap).
+        if (_seqCtrl.isAnimating) return;
+        HapticFeedback.selectionClick();
+        _idleTimer?.cancel();
+        _startFlySequence();
+      },
       onDoubleTap: () {
+        if (_seqCtrl.isAnimating) return;
         HapticFeedback.selectionClick();
         _idleTimer?.cancel();
         _startFlySequence();
