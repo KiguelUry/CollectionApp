@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/app_notification.dart';
 import '../services/notification_service.dart';
 import '../utils/notification_grouping.dart';
+import '../widgets/notifications/group_batch_offer_sheet.dart';
 import '../widgets/notifications/notification_widgets.dart';
 
 /// Détail d'une ligne du centre de notifications (groupe ou seule).
@@ -59,6 +60,23 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     }
   }
 
+  Future<void> _acceptOne(AppNotification n) async {
+    if (n.type == AppNotificationType.groupItemsBatchOffer) {
+      final selected = await showGroupBatchOfferSheet(
+        context: context,
+        notification: n,
+      );
+      if (!mounted || selected == null) return;
+      await _run(
+        n,
+        (x) => _service.acceptBatchOffer(x, selectedItemIds: selected),
+        AppNotificationStatus.accepted,
+      );
+      return;
+    }
+    await _run(n, _service.accept, AppNotificationStatus.accepted);
+  }
+
   Future<void> _acceptAll() async {
     final pending = _items.where((n) => n.isPending).toList();
     for (final n in pending) {
@@ -95,8 +113,7 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
           child: NotificationDetailView(
             notifications: _items,
             busyIds: _busy,
-            onAccept: (n) =>
-                _run(n, _service.accept, AppNotificationStatus.accepted),
+            onAccept: _acceptOne,
             onDecline: (n) =>
                 _run(n, _service.decline, AppNotificationStatus.declined),
             onAcceptAll: row.isGroup ? _acceptAll : null,

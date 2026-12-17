@@ -231,6 +231,9 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
         return n.type == AppNotificationType.groupItemRemovedOwner
             ? 'Objet conservé dans ta collection'
             : 'Ajouté chez toi (« Chez moi »)';
+      case AppNotificationType.groupItemsBatchOffer:
+        // Accept all by default; UI may call [acceptBatchOffer] with a selection.
+        return acceptBatchOffer(n);
       case AppNotificationType.friendAccepted:
       case AppNotificationType.activityReaction:
       case AppNotificationType.loanDecision:
@@ -239,6 +242,29 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
     }
     await _setStatus([n.id], AppNotificationStatus.accepted);
     return message;
+  }
+
+  /// Garde une sélection (ou tout) depuis une notif batch.
+  Future<String> acceptBatchOffer(
+    AppNotification n, {
+    List<String>? selectedItemIds,
+  }) async {
+    if (n.type != AppNotificationType.groupItemsBatchOffer) {
+      return accept(n);
+    }
+    await _client.rpc(
+      'accept_group_items_batch_offer',
+      params: {
+        'p_notification_id': n.id,
+        if (selectedItemIds != null) 'p_selected_item_ids': selectedItemIds,
+      },
+    );
+    _replaceLocal([n.id], AppNotificationStatus.accepted);
+    CollectionRefresh.instance.bump();
+    final count = selectedItemIds?.length ?? n.eventCount;
+    return count <= 1
+        ? 'Ajouté chez toi (« Chez moi »)'
+        : '$count objets ajoutés chez toi';
   }
 
   /// Owner : supprimer la fiche perso après retrait du groupe par un membre.

@@ -50,6 +50,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
   List<CollectionItem> _wishlist = [];
   List<GlobalPlayHistoryEntry> _recentPlays = [];
   bool _loading = true;
+  bool _collectionFetchSucceeded = false;
 
   @override
   void initState() {
@@ -77,9 +78,15 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
         _wishlist = wish;
         _recentPlays = recent;
         _loading = false;
+        _collectionFetchSucceeded = true;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _collectionFetchSucceeded = false;
+        });
+      }
     }
   }
 
@@ -145,6 +152,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
                       children: [
                         BoardgameRoomHero(
                           items: _tableItems,
+                          collectionFetchSucceeded: _collectionFetchSucceeded,
                           initialCamera: widget.initialShelfView
                               ? BoardgameRoomCamera.shelf
                               : BoardgameRoomCamera.shelf,

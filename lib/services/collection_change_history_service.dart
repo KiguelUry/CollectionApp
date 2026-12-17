@@ -497,26 +497,36 @@ class CollectionChangeHistoryService {
           .eq('group_id', groupId);
       final detail = entry.detail ?? _actionLabel(entry.action);
       final actorName = entry.actorUsername ?? 'Quelqu\'un';
+      String? groupName;
+      try {
+        final g = await Supabase.instance.client
+            .from('groups')
+            .select('name')
+            .eq('id', groupId)
+            .maybeSingle();
+        groupName = g?['name']?.toString();
+      } catch (_) {}
       for (final row in members as List) {
         final pid = (row as Map)['profile_id']?.toString();
         if (pid == null || pid.isEmpty || pid == actorId) continue;
         try {
-          await Supabase.instance.client.from('app_notifications').insert({
-            'recipient_id': pid,
-            'sender_id': actorId,
-            'type': 'group_item_changed',
-            'payload': {
-              'sender_username': actorName,
-              'group_id': groupId,
-              'item_id':
-                  entry.snapshot['id'] ?? entry.snapshot['_previous_id'],
-              'item_title': entry.title,
-              'category': entry.category.dbValue,
-              'detail': detail,
-              'action': entry.action,
+          await Supabase.instance.client.rpc(
+            'notify_group_item_changed',
+            params: {
+              'p_recipient_id': pid,
+              'p_group_id': groupId,
+              'p_actor_id': actorId,
+              'p_actor_name': actorName,
+              'p_action': entry.action,
+              'p_item_title': entry.title,
+              'p_item_id':
+                  (entry.snapshot['id'] ?? entry.snapshot['_previous_id'])
+                      ?.toString(),
+              'p_category': entry.category.dbValue,
+              'p_detail': detail,
+              'p_group_name': groupName,
             },
-            'dedupe_key': 'gmod:$groupId:${entry.id}:$pid',
-          });
+          );
         } catch (_) {}
       }
     } catch (_) {}

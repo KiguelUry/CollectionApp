@@ -118,6 +118,21 @@ class BoardgameShelfSyncService {
     await flushPending();
   }
 
+  /// Purge les niches/table fantômes **uniquement** si le fetch collection a réussi.
+  /// Ne sauvegarde que si au moins un ID a réellement été retiré.
+  /// [collectionFetchSucceeded] doit être false pendant le loading / en erreur réseau.
+  Future<BoardgameShelfConfig?> purgeGhostIds({
+    required Set<String> validBoardgameIds,
+    required bool collectionFetchSucceeded,
+  }) async {
+    if (!collectionFetchSucceeded) return null;
+    final local = await loadLocal();
+    final cleaned = local.purgeGhostIds(validBoardgameIds);
+    if (identical(cleaned, local)) return local;
+    await saveLocalAndScheduleRemote(cleaned);
+    return cleaned;
+  }
+
   /// Abonnement Realtime sur le profil courant.
   void startRealtime() {
     final client = _clientOrNull;

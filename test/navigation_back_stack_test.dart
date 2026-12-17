@@ -1,4 +1,5 @@
 import 'package:collection_app/navigation/app_navigation.dart';
+import 'package:collection_app/navigation/app_route_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,6 +52,41 @@ void main() {
   );
 
   testWidgets(
+    'RouteAware : canPop redevient true quand une route est poussée dessus',
+    (tester) async {
+      final observer = RouteObserver<PageRoute<dynamic>>();
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          navigatorObservers: [observer],
+          home: _PopScopeRouteAwareStub(observer: observer),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('route-current'), findsOneWidget);
+
+      navKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(
+            key: Key('child-route'),
+            body: Text('child'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('route-covered', skipOffstage: false), findsOneWidget);
+      expect(navKey.currentState!.canPop(), isTrue);
+
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('route-current'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'openCollections popUntil conserve /categories (pas de wipe total)',
     (tester) async {
       await tester.pumpWidget(
@@ -81,6 +117,64 @@ void main() {
       expect(Navigator.of(homeCtx).canPop(), isFalse);
     },
   );
+}
+
+/// Miroir du PopScope RouteAware de CategorySelectionScreen.
+class _PopScopeRouteAwareStub extends StatefulWidget {
+  const _PopScopeRouteAwareStub({required this.observer});
+
+  final RouteObserver<PageRoute<dynamic>> observer;
+
+  @override
+  State<_PopScopeRouteAwareStub> createState() =>
+      _PopScopeRouteAwareStubState();
+}
+
+class _PopScopeRouteAwareStubState extends State<_PopScopeRouteAwareStub>
+    with RouteAware {
+  bool _isRouteCurrent = true;
+  PageRoute<dynamic>? _subscribedRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute && !identical(route, _subscribedRoute)) {
+      if (_subscribedRoute != null) {
+        widget.observer.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      widget.observer.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.observer.unsubscribe(this);
+    _subscribedRoute = null;
+    super.dispose();
+  }
+
+  @override
+  void didPushNext() {
+    if (mounted) setState(() => _isRouteCurrent = false);
+  }
+
+  @override
+  void didPopNext() {
+    if (mounted) setState(() => _isRouteCurrent = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isRouteCurrent,
+      child: Scaffold(
+        key: const Key('popscope-current'),
+        body: Text(_isRouteCurrent ? 'route-current' : 'route-covered'),
+      ),
+    );
+  }
 }
 
 class _AccueilStub extends StatelessWidget {

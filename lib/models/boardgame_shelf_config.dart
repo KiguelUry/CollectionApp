@@ -173,6 +173,35 @@ class BoardgameShelfConfig {
   bool isNewerThan(BoardgameShelfConfig other) =>
       updatedAt.isAfter(other.updatedAt);
 
+  /// Purge les IDs absents de [validBoardgameIds] sans décaler les niches.
+  /// Retourne `this` si rien n'a changé.
+  BoardgameShelfConfig purgeGhostIds(Set<String> validBoardgameIds) {
+    final cubbies = List<String?>.from(cubbyItemIds);
+    final previews = List<BoardgameShelfCubbyPreview?>.from(cubbyPreviews);
+    var changed = false;
+    for (var i = 0; i < cubbies.length; i++) {
+      final id = cubbies[i];
+      if (id == null || id.isEmpty) continue;
+      if (!validBoardgameIds.contains(id)) {
+        cubbies[i] = null;
+        previews[i] = null;
+        changed = true;
+      }
+    }
+    final table = [
+      for (final id in tableGameIds)
+        if (validBoardgameIds.contains(id)) id,
+    ];
+    if (table.length != tableGameIds.length) changed = true;
+    if (!changed) return this;
+    return copyWith(
+      cubbyItemIds: cubbies,
+      cubbyPreviews: previews,
+      tableGameIds: table,
+      touchUpdatedAt: true,
+    );
+  }
+
   /// Retire un id des niches + table (purge à la suppression d'un jeu).
   BoardgameShelfConfig withoutItemId(String itemId) {
     final cubbies = List<String?>.from(cubbyItemIds);

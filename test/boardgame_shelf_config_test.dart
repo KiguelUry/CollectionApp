@@ -63,6 +63,37 @@ void main() {
     expect(BoardgameShelfConfig.slotCount, 32);
   });
 
+  test('purgeGhostIds vide les niches sans décaler les autres', () {
+    final cfg = BoardgameShelfConfig(
+      cubbyItemIds: [
+        'keep',
+        'ghost',
+        null,
+        'keep2',
+        for (var i = 4; i < 32; i++) null,
+      ],
+      tableGameIds: ['keep', 'ghost_table', 'keep2'],
+    );
+    final cleaned = cfg.purgeGhostIds({'keep', 'keep2'});
+    expect(cleaned.cubbyItemIds[0], 'keep');
+    expect(cleaned.cubbyItemIds[1], isNull);
+    expect(cleaned.cubbyItemIds[2], isNull);
+    expect(cleaned.cubbyItemIds[3], 'keep2');
+    expect(cleaned.tableGameIds, ['keep', 'keep2']);
+    // Idempotent
+    expect(identical(cleaned.purgeGhostIds({'keep', 'keep2'}), cleaned), isTrue);
+  });
+
+  test('purgeGhostIds modèle : collection vide valide nettoie tout', () {
+    final cfg = BoardgameShelfConfig(
+      cubbyItemIds: ['a', null, 'b'],
+      tableGameIds: ['a'],
+    );
+    final purged = cfg.purgeGhostIds(const {});
+    expect(purged.cubbyItemIds.every((e) => e == null), isTrue);
+    expect(purged.tableGameIds, isEmpty);
+  });
+
   test('toJson / fromJson conserve version, decor, previews, updatedAt', () {
     final now = DateTime.utc(2026, 12, 15, 22);
     final cfg = BoardgameShelfConfig(

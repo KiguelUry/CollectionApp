@@ -92,6 +92,8 @@ String groupedNotificationTitle(AppNotificationType type, int count) {
       return '$count objets de groupe à récupérer';
     case AppNotificationType.groupItemRemovedOwner:
       return '$count objets revenus dans ta collection';
+    case AppNotificationType.groupItemsBatchOffer:
+      return '$count lots d\'objets de groupe à récupérer';
   }
 }
 
@@ -162,8 +164,17 @@ String notificationTitle(AppNotification n) {
           ? '$who a accepté de te prêter « $title »'
           : '$who a refusé ta demande pour « $title »';
     case AppNotificationType.groupItemChanged:
-      final title = n.payload['item_title']?.toString().trim() ?? 'un objet';
+      final summary = n.summaryText;
+      if (summary != null) return summary;
+      final title = n.payload['last_item_title']?.toString().trim() ??
+          n.payload['item_title']?.toString().trim() ??
+          'un objet';
       final detail = n.payload['detail']?.toString().trim();
+      final count = n.eventCount;
+      if (count > 1) {
+        final group = n.payload['group_name']?.toString().trim() ?? 'le groupe';
+        return '$who a apporté $count modifications dans $group';
+      }
       return detail == null || detail.isEmpty
           ? '$who a modifié « $title » (groupe)'
           : '$who · « $title » · $detail';
@@ -173,6 +184,16 @@ String notificationTitle(AppNotification n) {
     case AppNotificationType.groupItemRemovedOwner:
       final title = n.payload['item_title']?.toString().trim() ?? 'un objet';
       return '$who a retiré « $title » du groupe — il est revenu chez toi';
+    case AppNotificationType.groupItemsBatchOffer:
+      final summary = n.summaryText;
+      if (summary != null) return summary;
+      final group = n.payload['group_name']?.toString().trim() ?? 'le groupe';
+      final count = n.eventCount;
+      final reason = n.payload['reason']?.toString();
+      if (reason == 'leave_group') {
+        return '$who a quitté $group · $count objet${count > 1 ? 's' : ''} retiré${count > 1 ? 's' : ''}';
+      }
+      return '$count objet${count > 1 ? 's' : ''} retiré${count > 1 ? 's' : ''} de $group';
   }
 }
 

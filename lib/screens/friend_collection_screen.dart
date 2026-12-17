@@ -137,12 +137,17 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     _load();
   }
 
+  PageRoute<dynamic>? _subscribedRoute;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
-    if (route is PageRoute) {
-      appRouteObserver.unsubscribe(this);
+    if (route is PageRoute && !identical(route, _subscribedRoute)) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
       appRouteObserver.subscribe(this, route);
     }
   }
@@ -150,6 +155,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
+    _subscribedRoute = null;
     PantheonMemory.instance.removeListener(_onPantheonMemory);
     _search.dispose();
     super.dispose();

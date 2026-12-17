@@ -53,11 +53,13 @@ class RoomDecorSettings {
     this.warmMug = true,
     this.diceTray = true,
     this.showLampshade = true,
+    this.hangingPlant = true,
   });
 
   bool warmMug;
   bool diceTray;
   bool showLampshade;
+  bool hangingPlant;
 
   static const prefsKey = 'bg_room_decor_v1';
 
@@ -65,17 +67,20 @@ class RoomDecorSettings {
     bool? warmMug,
     bool? diceTray,
     bool? showLampshade,
+    bool? hangingPlant,
   }) =>
       RoomDecorSettings(
         warmMug: warmMug ?? this.warmMug,
         diceTray: diceTray ?? this.diceTray,
         showLampshade: showLampshade ?? this.showLampshade,
+        hangingPlant: hangingPlant ?? this.hangingPlant,
       );
 
   Map<String, dynamic> toJson() => {
         'warmMug': warmMug,
         'diceTray': diceTray,
         'showLampshade': showLampshade,
+        'hangingPlant': hangingPlant,
       };
 
   factory RoomDecorSettings.fromJson(Map<String, dynamic> j) {
@@ -84,6 +89,7 @@ class RoomDecorSettings {
       warmMug: mug,
       diceTray: j['diceTray'] as bool? ?? true,
       showLampshade: j['showLampshade'] as bool? ?? true,
+      hangingPlant: j['hangingPlant'] as bool? ?? true,
     );
   }
 
@@ -735,4 +741,110 @@ class SuspendedLampshadePainter extends CustomPainter {
       old.flicker != flicker ||
       old.glowColor != glowColor ||
       old.drawShade != drawShade;
+}
+
+/// Plante carnivore suspendue au plafond (balancement + mâchoire).
+class HangingCarnivorousPlantPainter extends CustomPainter {
+  HangingCarnivorousPlantPainter({
+    required this.sway,
+    required this.bite,
+  });
+
+  final double sway;
+  final double bite;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final top = 2.0;
+    final swing = math.sin(sway * 1.4) * 0.12;
+    canvas.save();
+    canvas.translate(cx, top);
+    canvas.rotate(swing);
+
+    // Fil
+    canvas.drawLine(
+      Offset.zero,
+      Offset(0, 18),
+      Paint()
+        ..color = const Color(0xFF8B7355)
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Pot / base
+    final pot = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(-10, 16, 20, 10),
+      const Radius.circular(2),
+    );
+    canvas.drawRRect(pot, Paint()..color = const Color(0xFF5C4033));
+
+    // Tige
+    canvas.drawLine(
+      const Offset(0, 26),
+      const Offset(0, 38),
+      Paint()
+        ..color = const Color(0xFF2F6B3A)
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Mâchoires (s'ouvrent / se ferment avec bite)
+    final open = 0.55 + bite * 0.7;
+    final jawPaint = Paint()..color = const Color(0xFF3FA34D);
+    final mouthPaint = Paint()..color = const Color(0xFF8B1E1E);
+
+    void jaw(bool upper) {
+      final y = upper ? 38.0 : 52.0;
+      final sign = upper ? -1.0 : 1.0;
+      final path = Path()
+        ..moveTo(-14, y)
+        ..quadraticBezierTo(0, y + sign * 10 * open, 14, y)
+        ..quadraticBezierTo(0, y + sign * 4, -14, y)
+        ..close();
+      canvas.drawPath(path, jawPaint);
+      // Dents
+      for (var i = -2; i <= 2; i++) {
+        final tx = i * 5.0;
+        canvas.drawPath(
+          Path()
+            ..moveTo(tx - 2, y)
+            ..lineTo(tx, y + sign * 5 * open)
+            ..lineTo(tx + 2, y),
+          Paint()..color = const Color(0xFFE8E0D0),
+        );
+      }
+      if (!upper) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(0, y - 2 * open),
+            width: 10,
+            height: 5 * open,
+          ),
+          mouthPaint,
+        );
+      }
+    }
+
+    jaw(true);
+    jaw(false);
+
+    // Œil
+    canvas.drawCircle(
+      Offset(-6, 44 - bite * 2),
+      2.2,
+      Paint()..color = const Color(0xFFF5F5F4),
+    );
+    canvas.drawCircle(
+      Offset(-6, 44 - bite * 2),
+      1.1,
+      Paint()..color = const Color(0xFF111111),
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant HangingCarnivorousPlantPainter old) =>
+      old.sway != sway || old.bite != bite;
 }

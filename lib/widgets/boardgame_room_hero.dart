@@ -158,9 +158,12 @@ class BoardgameRoomHero extends StatefulWidget {
     this.onOpenLoans,
     this.onOpenFingerPick,
     this.initialCamera = BoardgameRoomCamera.shelf,
+    this.collectionFetchSucceeded = false,
   });
 
   final List<BoardgameTableItem> items;
+  /// True uniquement après un fetch collection réussi (pas loading / erreur).
+  final bool collectionFetchSucceeded;
   final int totalGamesCount;
   final int baseGamesCount;
   final int expansionsCount;
@@ -218,6 +221,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   late final AnimationController _doorsCtrl;
   StreamSubscription<BoardgameShelfConfig>? _shelfRemoteSub;
   DateTime _appliedShelfAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  bool _shelfHydrated = false;
+  double _plantBite = 0;
 
   late List<_ShelfCubby> _cubbies;
   late List<String> _tableGameIds;
@@ -327,7 +332,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _mugSteamCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2800),
-    )..repeat();
+    )..repeat(); // Rebuild only — steamTime uses lastElapsedDuration (seamless).
     _mugLiftCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -406,18 +411,34 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       _tableSurface = surface;
       _decor = decor;
       _soundEnabled = _sound.enabled;
-      _initLayout(preserveTable: true);
     });
-    _applyShelfConfig(shelfCfg);
+    // Appliquer la config sauvée (y compris niches vides) — jamais de re-remplissage
+    // sauf armoire totalement vide (1ʳᵉ visite).
+    final toSeed = shelfCfg.isCompletelyEmpty
+        ? shelfCfg.fillEmptySlots(widget.items.map((e) => e.id))
+        : shelfCfg;
+    if (toSeed.tableGameIds.isNotEmpty) {
+      _tableGameIds = List<String>.from(toSeed.tableGameIds);
+      _manualTableIds = List<String>.from(toSeed.tableGameIds);
+    } else {
+      _initLayout(preserveTable: false, fillEmptyCubbies: false);
+    }
+    _applyShelfConfig(toSeed);
+    if (shelfCfg.isCompletelyEmpty && !toSeed.isCompletelyEmpty) {
+      unawaited(_persistShelfConfig());
+    }
     // Toujours recharger le cloud : LWW sur updatedAt uniquement.
     final merged = await BoardgameShelfSyncService.instance.loadMerged();
     if (!mounted) return;
-    if (merged.isNewerThan(shelfCfg) ||
-        !listEquals(merged.cubbyItemIds, shelfCfg.cubbyItemIds) ||
-        !listEquals(merged.tableGameIds, shelfCfg.tableGameIds) ||
-        merged.woodTheme != shelfCfg.woodTheme ||
-        !mapEquals(merged.decor, shelfCfg.decor)) {
+    if (merged.isNewerThan(toSeed) ||
+        !listEquals(merged.cubbyItemIds, toSeed.cubbyItemIds) ||
+        !listEquals(merged.tableGameIds, toSeed.tableGameIds) ||
+        merged.woodTheme != toSeed.woodTheme ||
+        !mapEquals(merged.decor, toSeed.decor)) {
       _applyShelfConfig(merged, persistLocalDecor: true);
+    }
+    if (widget.collectionFetchSucceeded) {
+      unawaited(_maybePurgeGhosts());
     }
     // Différer l'extraction couleurs après transitions / premier frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -487,14 +508,16 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   void _applySavedCubbyIds(List<String?> ids) {
-    if (ids.isEmpty) return;
-    final known = widget.items.map((e) => e.id).toSet();
+    // Toujours appliquer les nulls (cases volontairement vides).
     final table = _tableGameIds.toSet();
-    for (var i = 0; i < _cubbies.length && i < ids.length; i++) {
-      final id = ids[i];
-      if (id == null || id.isEmpty || !known.contains(id) || table.contains(id)) {
+    final len = _cubbies.length;
+    for (var i = 0; i < len; i++) {
+      final id = i < ids.length ? ids[i] : null;
+      if (id == null || id.isEmpty || table.contains(id)) {
+        _cubbies[i] = _ShelfCubby(itemIds: []);
         continue;
       }
+      // Conserve l'id même si items pas encore chargés (purge plus tard).
       _cubbies[i] = _ShelfCubby(itemIds: [id], displayAsCover: true);
     }
     // Deduplicate: a game may only occupy one cubby.
@@ -507,14 +530,56 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         _cubbies[i] = _ShelfCubby(itemIds: []);
       }
     }
+    _shelfHydrated = true;
   }
 
+  Future<void> _maybePurgeGhosts() async {
+    if (!widget.collectionFetchSucceeded) return;
+    final valid = widget.items.map((e) => e.id).toSet();
+    final before = await BoardgameShelfConfig.load();
+    final cleaned = await BoardgameShelfSyncService.instance.purgeGhostIds(
+      validBoardgameIds: valid,
+      collectionFetchSucceeded: true,
+    );
+    if (!mounted || cleaned == null) return;
+    if (identical(cleaned, before)) return;
+    _applyShelfConfig(cleaned);
+  }
 
   @override
   void didUpdateWidget(covariant BoardgameRoomHero oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.items.length != widget.items.length) {
-      _initLayout(preserveTable: true);
+    if (!_shelfHydrated) return;
+    final itemsChanged = oldWidget.items.length != widget.items.length ||
+        !listEquals(
+          oldWidget.items.map((e) => e.id).toList(),
+          widget.items.map((e) => e.id).toList(),
+        );
+    if (itemsChanged ||
+        (!oldWidget.collectionFetchSucceeded &&
+            widget.collectionFetchSucceeded)) {
+      // Ne jamais re-remplir les niches vides : juste sync table + purge.
+      setState(() {
+        final ids = widget.items.map((e) => e.id).toSet();
+        _tableGameIds = _tableGameIds.where(ids.contains).toList();
+        _manualTableIds = _manualTableIds.where(ids.contains).toList();
+      });
+      // 1ʳᵉ visite : config encore totalement vide + items maintenant dispo.
+      if (widget.collectionFetchSucceeded &&
+          widget.items.isNotEmpty &&
+          _cubbies.every((c) => c.itemIds.isEmpty) &&
+          _tableGameIds.isEmpty) {
+        final seeded = BoardgameShelfConfig()
+            .fillEmptySlots(widget.items.map((e) => e.id));
+        if (!seeded.isCompletelyEmpty) {
+          _tableGameIds =
+              widget.items.take(_maxTableBoxes).map((e) => e.id).toList();
+          _manualTableIds = List<String>.from(_tableGameIds);
+          _applyShelfConfig(seeded);
+          unawaited(_persistShelfConfig());
+        }
+      }
+      unawaited(_maybePurgeGhosts());
     }
   }
 
@@ -659,31 +724,39 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     }
   }
 
-  void _initLayout({bool preserveTable = false}) {
+  void _initLayout({bool preserveTable = false, bool fillEmptyCubbies = false}) {
     final all = widget.items;
     final prevTable = preserveTable ? List<String>.from(_tableGameIds) : null;
     final favs = all.where((e) => e.isFavorite).toList();
     final tableSource = favs.length >= 4 ? favs : all;
     if (!preserveTable || _tableGameIds.isEmpty) {
-      _tableGameIds = tableSource.take(_maxTableBoxes).map((e) => e.id).toList();
-      _manualTableIds = List<String>.from(_tableGameIds);
+      // Table auto seulement avant hydratation shelf (sinon tableGameIds sauvés).
+      if (!_shelfHydrated) {
+        _tableGameIds =
+            tableSource.take(_maxTableBoxes).map((e) => e.id).toList();
+        _manualTableIds = List<String>.from(_tableGameIds);
+      }
     } else if (prevTable != null) {
       final ids = all.map((e) => e.id).toSet();
       _tableGameIds = prevTable.where(ids.contains).toList();
-      _manualTableIds =
-          _manualTableIds.where(ids.contains).toList();
+      _manualTableIds = _manualTableIds.where(ids.contains).toList();
     }
 
     _kallax.clamp();
-    final placed = <String>{..._tableGameIds};
-    final remaining =
-        all.where((e) => !placed.contains(e.id)).toList();
+    // Si l'armoire est déjà hydratée depuis prefs/cloud : ne touche pas aux niches.
+    if (_shelfHydrated && !fillEmptyCubbies) {
+      return;
+    }
 
-    // 1 boîte / case, disposition fixe (pas de scroll).
+    final placed = <String>{..._tableGameIds};
+    final remaining = all.where((e) => !placed.contains(e.id)).toList();
+
     _cubbies = List.generate(
       _kallax.slotCount,
       (_) => _ShelfCubby(itemIds: []),
     );
+    // Remplir uniquement 1ʳᵉ visite (armoire totalement vide) — cases vides OK après.
+    if (!fillEmptyCubbies) return;
     var cursor = 0;
     for (var c = 0; c < _cubbies.length && cursor < remaining.length; c++) {
       _cubbies[c] = _ShelfCubby(
@@ -1481,6 +1554,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     ('Tasse chaude', _decor.warmMug, (v) {
                       _decor.warmMug = v;
                     }),
+                    ('Plante carnivore', _decor.hangingPlant, (v) {
+                      _decor.hangingPlant = v;
+                    }),
                     ('Abat-jour', _decor.showLampshade, (v) {
                       _decor.showLampshade = v;
                     }),
@@ -1931,7 +2007,40 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _sound.playBoxPlace();
   }
 
+  Set<String> _occupiedGameIds({String? allowId}) {
+    final occupied = <String>{
+      for (final c in _cubbies)
+        if (c.itemIds.isNotEmpty) c.itemIds.first,
+      ..._tableGameIds,
+    };
+    if (allowId != null) occupied.remove(allowId);
+    return occupied;
+  }
+
+  void _openTablePicker() {
+    _openGamePickerDialog(
+      title: 'Ajouter un jeu sur la table',
+      onPicked: (id) {
+        _dropGameOnTable(id);
+      },
+    );
+  }
+
   void _openCubbyPicker(int cubbyIndex, {String? replaceId}) {
+    _openGamePickerDialog(
+      title: replaceId != null
+          ? 'Remplacer par…'
+          : 'Choisir un jeu pour cette case',
+      allowId: replaceId,
+      onPicked: (id) => _assignGameToCubby(id, cubbyIndex),
+    );
+  }
+
+  void _openGamePickerDialog({
+    required String title,
+    required ValueChanged<String> onPicked,
+    String? allowId,
+  }) {
     _sound.ensureStarted();
     _sound.playClick();
     var query = '';
@@ -1940,8 +2049,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
           final q = query.trim().toLowerCase();
+          final occupied = _occupiedGameIds(allowId: allowId);
           final candidates = widget.items.where((e) {
-            if (replaceId != null && e.id == replaceId) return false;
+            if (occupied.contains(e.id)) return false;
             if (q.isEmpty) return true;
             return e.title.toLowerCase().contains(q);
           }).toList();
@@ -1959,9 +2069,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      replaceId != null
-                          ? 'Remplacer par…'
-                          : 'Choisir un jeu pour cette case',
+                      title,
                       style: const TextStyle(
                         color: Color(0xFFF4F4F5),
                         fontSize: 16,
@@ -1993,7 +2101,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       child: candidates.isEmpty
                           ? const Center(
                               child: Text(
-                                'Aucun jeu trouvé',
+                                'Aucun jeu disponible',
                                 style: TextStyle(color: Color(0xFFA1A1AA)),
                               ),
                             )
@@ -2005,7 +2113,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               ),
                               itemBuilder: (_, i) {
                                 final item = candidates[i];
-                                final already = _cubbyIndexOf(item.id);
                                 return ListTile(
                                   dense: true,
                                   title: Text(
@@ -2017,9 +2124,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                     ),
                                   ),
                                   subtitle: Text(
-                                    already != null
-                                        ? 'Case #${already + 1} · échange'
-                                        : '${item.playersLabel} · ${item.durationLabel}',
+                                    '${item.playersLabel} · ${item.durationLabel}',
                                     style: const TextStyle(
                                       color: Color(0xFFA1A1AA),
                                       fontSize: 11.5,
@@ -2027,7 +2132,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                   ),
                                   onTap: () {
                                     Navigator.pop(ctx);
-                                    _assignGameToCubby(item.id, cubbyIndex);
+                                    onPicked(item.id);
                                   },
                                 );
                               },
@@ -2332,6 +2437,45 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       isMobile
                           ? _buildMobileShelfPager()
                           : _buildUShapedWoodenShelf(isDesktop),
+                      if (_decor.hangingPlant)
+                        Positioned(
+                          top: 0,
+                          right: isDesktop ? 28 : 12,
+                          width: 72,
+                          height: 96,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              _sound.playClick();
+                              setState(() => _plantBite = 1);
+                              Future<void>.delayed(
+                                const Duration(milliseconds: 140),
+                                () {
+                                  if (mounted) setState(() => _plantBite = 0.15);
+                                },
+                              );
+                              Future<void>.delayed(
+                                const Duration(milliseconds: 360),
+                                () {
+                                  if (mounted) setState(() => _plantBite = 0);
+                                },
+                              );
+                              _showToast('🌱 Miam !');
+                            },
+                            child: AnimatedBuilder(
+                              animation: _mugSteamCtrl,
+                              builder: (context, _) => CustomPaint(
+                                painter: HangingCarnivorousPlantPainter(
+                                  sway: (_mugSteamCtrl.lastElapsedDuration
+                                              ?.inMilliseconds ??
+                                          0) /
+                                      1000.0,
+                                  bite: _plantBite,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (isMobile)
                         AnimatedBuilder(
                           animation: _doorsCtrl,
@@ -2546,6 +2690,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           _highlightedCubbyIndex = null;
                           _diceWinnerHaloId = null;
                         });
+                        return;
+                      }
+                      // Tap table vide → proposer d'ajouter un jeu.
+                      if (_tableGameIds.length < _maxTableBoxes) {
+                        _openTablePicker();
                       }
                     },
                     child: Stack(
@@ -2583,7 +2732,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                 builder: (context, _) => CustomPaint(
                                   painter: TableCornerDecorPainter(
                                     showMug: true,
-                                    steamTime: _mugSteamCtrl.value * math.pi * 2,
+                                    steamTime:
+                                        (_mugSteamCtrl.lastElapsedDuration
+                                                    ?.inMilliseconds ??
+                                                0) /
+                                            1000.0,
                                     mugPuff: _mugPuff,
                                     mugLift: _mugLiftCtrl.value,
                                     mugEmpty: _mugEmpty,

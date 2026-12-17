@@ -9,7 +9,8 @@ enum AppNotificationType {
   loanDecision('loan_decision'),
   groupItemChanged('group_item_changed'),
   groupItemRemovedOffer('group_item_removed_offer'),
-  groupItemRemovedOwner('group_item_removed_owner');
+  groupItemRemovedOwner('group_item_removed_owner'),
+  groupItemsBatchOffer('group_items_batch_offer');
 
   const AppNotificationType(this.dbValue);
   final String dbValue;
@@ -96,7 +97,19 @@ class AppNotification {
 
   bool get isGroupRemovalOffer =>
       type == AppNotificationType.groupItemRemovedOffer ||
-      type == AppNotificationType.groupItemRemovedOwner;
+      type == AppNotificationType.groupItemRemovedOwner ||
+      type == AppNotificationType.groupItemsBatchOffer;
+
+  int get eventCount {
+    final raw = payload['event_count'] ?? payload['count'];
+    if (raw is int) return raw;
+    return int.tryParse(raw?.toString() ?? '') ?? 1;
+  }
+
+  String? get summaryText {
+    final s = payload['summary']?.toString().trim();
+    return (s == null || s.isEmpty) ? null : s;
+  }
 
   /// En attente d'une réponse (accepter / refuser).
   bool get isPending =>

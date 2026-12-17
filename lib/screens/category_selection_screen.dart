@@ -59,6 +59,11 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
   List<HubTileEntry> _orderedTiles = [];
   int _ownedShown = 0;
   bool _collectionFolded = false;
+  /// `PopScope(canPop: false)` ne doit bloquer le Back **que** si cet écran
+  /// est au sommet — sinon sur web GSM le back système quitte l'app depuis
+  /// Accueil / Ma collection au lieu de pop la route du dessus.
+  bool _isRouteCurrent = true;
+  PageRoute<dynamic>? _subscribedRoute;
 
   @override
   void initState() {
@@ -106,8 +111,13 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
-    if (route is PageRoute) {
-      appRouteObserver.unsubscribe(this);
+    // S'abonner une seule fois pour la même route : un resubscribe rappelle
+    // didPush() et réarmerait canPop:false alors qu'on est encore couvert.
+    if (route is PageRoute && !identical(route, _subscribedRoute)) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
       appRouteObserver.subscribe(this, route);
     }
   }
@@ -115,14 +125,21 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
+    _subscribedRoute = null;
     ProfileCacheService.instance.removeListener(_onProfileCacheChanged);
     super.dispose();
+  }
+
+  @override
+  void didPushNext() {
+    if (mounted) setState(() => _isRouteCurrent = false);
   }
 
   @override
   void didPopNext() {
     if (mounted) {
       setState(() {
+        _isRouteCurrent = true;
         // Nouveau surnom à chaque retour sur le Hub (fixe tant qu'on reste).
         _greeting = HubGreetingSession.reroll(
           username: _username,
@@ -503,10 +520,12 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
         );
 
     return PopScope(
-      // Racine uniquement : Back = même logique que « remonter », jamais exit brut.
-      canPop: false,
+      // Bloque le Back seulement quand Collections est vraiment au sommet.
+      // Couvert par Accueil/Ma collection → canPop true pour ne pas piéger le
+      // back système web (sinon 2e back quitte l'app au lieu de pop).
+      canPop: !_isRouteCurrent,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop || !_isRouteCurrent) return;
         unawaited(_onRootSystemBack());
       },
       child: Scaffold(

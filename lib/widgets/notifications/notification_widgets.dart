@@ -28,6 +28,8 @@ IconData notificationTypeIcon(AppNotificationType type) {
       return Icons.inventory_2_outlined;
     case AppNotificationType.groupItemRemovedOwner:
       return Icons.home_outlined;
+    case AppNotificationType.groupItemsBatchOffer:
+      return Icons.inventory_2_rounded;
   }
 }
 
@@ -51,6 +53,8 @@ String notificationAcceptLabel(AppNotificationType type) {
     case AppNotificationType.groupItemRemovedOffer:
     case AppNotificationType.groupItemRemovedOwner:
       return 'Garder chez moi';
+    case AppNotificationType.groupItemsBatchOffer:
+      return 'Choisir / Garder';
   }
 }
 
@@ -63,6 +67,7 @@ String notificationDeclineLabel(AppNotificationType type) {
     case AppNotificationType.groupItemRemovedOwner:
       return 'Supprimer';
     case AppNotificationType.groupItemRemovedOffer:
+    case AppNotificationType.groupItemsBatchOffer:
       return 'Ignorer';
     default:
       return 'Ignorer';
