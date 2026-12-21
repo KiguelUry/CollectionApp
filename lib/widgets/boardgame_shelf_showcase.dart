@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/boardgame_shelf_config.dart';
@@ -96,16 +98,24 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
           ],
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: isMobile ? 380 : 340,
-          child: isMobile ? _mobilePager() : _desktopU(),
-        ),
+        if (isMobile)
+          SizedBox(height: 380, child: _mobilePager())
+        else
+          _desktopU(),
       ],
     );
   }
 
-  /// Même proportions que [_BoardgameRoomHeroState._buildUShapedWoodenShelf].
+  /// U compact : les ailes restent collées au meuble central, même sur un
+  /// profil très large. La hauteur suit les 4 rangées pour que le bas du
+  /// meuble entre entièrement dans le scroll.
   Widget _desktopU() {
+    const plank = 5.5;
+    const pad = 7.0;
+    const gap = 8.0;
+    const rows = 4;
+    const maxCell = 92.0;
+
     Widget wing({
       required List<int> indices,
       required int cols,
@@ -152,40 +162,80 @@ class _BoardgameShelfShowcaseState extends State<BoardgameShelfShowcase> {
       );
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 4, // 2 cols × 2 — comme l’accueil
-          child: wing(
-            indices: BoardgameShelfConfig.leftIndices,
-            cols: 2,
-            hinge: Alignment.centerRight,
-            rotY: -0.30,
-            hingeOnRight: true,
+    double panelWidth(double cell, int cols) =>
+        cell * cols + plank * (cols - 1) + pad * 2;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        // 2 + 4 + 2 cases, 5 planches internes, 6 marges de cadre, 2 joints.
+        final cellFromW =
+            (maxW - plank * 5 - pad * 6 - gap * 2) / 8;
+        var cell = cellFromW;
+        if (constraints.maxHeight.isFinite) {
+          final cellFromH =
+              (constraints.maxHeight - pad * 2 - plank * (rows - 1)) / rows;
+          cell = math.min(cell, cellFromH);
+        }
+        cell = math.min(maxCell, math.max(8.0, cell));
+        var wingW = panelWidth(cell, 2);
+        var centerW = panelWidth(cell, 4);
+        var packedW = wingW * 2 + centerW + gap * 2;
+        if (packedW > maxW && maxW > 0) {
+          cell = math.max(8.0, (maxW - plank * 5 - pad * 6 - gap * 2) / 8);
+          wingW = panelWidth(cell, 2);
+          centerW = panelWidth(cell, 4);
+          packedW = wingW * 2 + centerW + gap * 2;
+        }
+        final panelH = cell * rows + plank * (rows - 1) + pad * 2;
+        // Si le plafond de case laisse de la marge, on reste centré.
+        final rowW = math.min(maxW, packedW);
+
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Center(
+            child: SizedBox(
+              width: rowW,
+              height: panelH,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: wingW,
+                    child: wing(
+                      indices: BoardgameShelfConfig.leftIndices,
+                      cols: 2,
+                      hinge: Alignment.centerRight,
+                      rotY: -0.30,
+                      hingeOnRight: true,
+                    ),
+                  ),
+                  const SizedBox(width: gap),
+                  SizedBox(
+                    width: centerW,
+                    child: _panel(
+                      BoardgameShelfConfig.centerIndices,
+                      cols: 4,
+                      rows: 4,
+                    ),
+                  ),
+                  const SizedBox(width: gap),
+                  SizedBox(
+                    width: wingW,
+                    child: wing(
+                      indices: BoardgameShelfConfig.rightIndices,
+                      cols: 2,
+                      hinge: Alignment.centerLeft,
+                      rotY: 0.30,
+                      hingeOnRight: false,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 3),
-        Expanded(
-          flex: 9,
-          child: _panel(
-            BoardgameShelfConfig.centerIndices,
-            cols: 4,
-            rows: 4,
-          ),
-        ),
-        const SizedBox(width: 3),
-        Expanded(
-          flex: 4,
-          child: wing(
-            indices: BoardgameShelfConfig.rightIndices,
-            cols: 2,
-            hinge: Alignment.centerLeft,
-            rotY: 0.30,
-            hingeOnRight: false,
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 

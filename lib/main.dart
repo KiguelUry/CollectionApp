@@ -22,10 +22,12 @@ import 'services/image_resume_service.dart';
 import 'services/settings_service.dart';
 import 'services/web_update_checker.dart';
 import 'navigation/app_route_observer.dart';
+import 'navigation/paloma_web_back.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PalomaWebBack.install();
   if (kIsWeb) {
     final cache = PaintingBinding.instance.imageCache;
     cache.maximumSize = 2500;
@@ -132,7 +134,7 @@ class _MyAppState extends State<MyApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      navigatorObservers: [appRouteObserver],
+      navigatorObservers: [appRouteObserver, PalomaWebBack.observer],
       builder: (context, child) {
         if (kIsWeb) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

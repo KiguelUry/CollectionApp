@@ -1,5 +1,4 @@
 import 'package:collection_app/navigation/app_navigation.dart';
-import 'package:collection_app/navigation/app_route_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,6 +47,75 @@ void main() {
 
       final homeCtx = tester.element(find.byKey(const Key('screen-accueil')));
       expect(Navigator.of(homeCtx).canPop(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'deux maybePop consécutifs sans interaction : Ma collection → Accueil, app ouverte',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          initialRoute: AppNavigation.collectionsRoute,
+          routes: {
+            AppNavigation.collectionsRoute: (_) => const _AccueilStub(),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ouvrir Jeux de société'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ma collection'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen-ma-collection')), findsOneWidget);
+
+      // 1er Retour système (maybePop) : Ma collection → Hub.
+      final collectionCtx =
+          tester.element(find.byKey(const Key('screen-ma-collection')));
+      final first = await Navigator.of(collectionCtx).maybePop();
+      await tester.pumpAndSettle();
+      expect(first, isTrue);
+      expect(find.byKey(const Key('screen-hub-jds')), findsOneWidget);
+      expect(find.byKey(const Key('screen-ma-collection')), findsNothing);
+
+      // 2e Retour immédiat, sans tap ni scroll entre les deux.
+      final hubCtx = tester.element(find.byKey(const Key('screen-hub-jds')));
+      final second = await Navigator.of(hubCtx).maybePop();
+      await tester.pumpAndSettle();
+      expect(second, isTrue);
+      expect(find.byKey(const Key('screen-accueil')), findsOneWidget);
+      expect(find.byKey(const Key('screen-hub-jds')), findsNothing);
+
+      final homeCtx = tester.element(find.byKey(const Key('screen-accueil')));
+      expect(Navigator.of(homeCtx).canPop(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'deux handlePopRoute sans interaction ne vident pas la pile',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          initialRoute: AppNavigation.collectionsRoute,
+          routes: {
+            AppNavigation.collectionsRoute: (_) => const _AccueilStub(),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ouvrir Jeux de société'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ma collection'));
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen-hub-jds')), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen-accueil')), findsOneWidget);
+      expect(find.byKey(const Key('screen-hub-jds')), findsNothing);
     },
   );
 

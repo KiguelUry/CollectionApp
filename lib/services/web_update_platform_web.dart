@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
 
 StreamSubscription<html.Event>? _visSub;
 
@@ -18,16 +20,9 @@ void unbindVisibilityChange() {
 
 Future<void> clearWebCaches() async {
   try {
-    final caches = js_util.getProperty(html.window, 'caches');
-    if (caches != null) {
-      final keys = await js_util.promiseToFuture<List<dynamic>>(
-        js_util.callMethod(caches, 'keys', const []),
-      );
-      for (final key in keys) {
-        await js_util.promiseToFuture(
-          js_util.callMethod(caches, 'delete', [key]),
-        );
-      }
+    final keys = (await web.window.caches.keys().toDart).toDart;
+    for (final key in keys) {
+      await web.window.caches.delete(key.toDart).toDart;
     }
   } catch (_) {}
 }

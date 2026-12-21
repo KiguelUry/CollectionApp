@@ -1,0 +1,106 @@
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
+
+/// Chrome Android (PWA / Flutter Web) applique la History Manipulation
+/// Intervention : après un Retour, le `pushState` qui ré-arme l’entrée
+/// sentinelle de Flutter est marqué « skippable ». Le 2ᵉ Retour, sans
+/// nouveau tap, saute cette entrée et ferme l’app.
+///
+/// Correctif : chaque navigation ouverte par un tap pousse une entrée
+/// d’historique *pendant* l’activation utilisateur (donc non skippable).
+/// Les Retours suivants consomment ces entrées, une par écran.
+class PalomaWebBack {
+  PalomaWebBack._();
+
+  static final NavigatorObserver observer = _PalomaWebBackObserver();
+
+  static bool _installed = false;
+  static bool _rootArmed = false;
+  static bool _ignoreNextPopState = false;
+  static bool _handlingBrowserPop = false;
+  static int _extraDepth = 0;
+
+  static void install() {
+    if (_installed) return;
+    _installed = true;
+    // Capture : passe avant le listener bubble du moteur Flutter.
+    web.window.addEventListener('popstate', _onPopState.toJS, true.toJS);
+    web.window.addEventListener('pointerdown', _onPointerDown.toJS, true.toJS);
+  }
+
+  static void noteUiPop() {
+    if (_extraDepth <= 0) return;
+    _extraDepth -= 1;
+    _ignoreNextPopState = true;
+    web.window.history.back();
+  }
+
+  static void _onPointerDown(web.Event _) {
+    _armRootIfNeeded();
+  }
+
+  static void _armRootIfNeeded() {
+    if (_rootArmed) return;
+    _rootArmed = true;
+    _pushEntry();
+  }
+
+  static void _pushEntry() {
+    final state = JSObject();
+    state.setProperty('palomaBack'.toJS, true.toJS);
+    web.window.history.pushState(state, '', web.window.location.href);
+  }
+
+  static void _onPopState(web.Event event) {
+    event.stopImmediatePropagation();
+    if (_ignoreNextPopState) {
+      _ignoreNextPopState = false;
+      return;
+    }
+    if (_extraDepth > 0) {
+      _extraDepth -= 1;
+    } else {
+      // La garde racine a été consommée : le prochain tap la ré-arme.
+      _rootArmed = false;
+    }
+    _handlingBrowserPop = true;
+    // Canal public : même chemin que le Retour système (maybePop / PopScope).
+    SystemChannels.navigation.invokeMethod<void>('popRoute').whenComplete(() {
+      _handlingBrowserPop = false;
+    });
+  }
+
+  static void onRoutePushed() {
+    if (_handlingBrowserPop) return;
+    _armRootIfNeeded();
+    _extraDepth += 1;
+    _pushEntry();
+  }
+
+  static void onRoutePoppedByBrowserOrUi() {
+    if (_handlingBrowserPop) return;
+    noteUiPop();
+  }
+}
+
+class _PalomaWebBackObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) return;
+    PalomaWebBack.onRoutePushed();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    PalomaWebBack.onRoutePoppedByBrowserOrUi();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    PalomaWebBack.onRoutePoppedByBrowserOrUi();
+  }
+}

@@ -1,6 +1,7 @@
 import 'package:collection_app/models/boardgame_shelf_config.dart';
 import 'package:collection_app/models/collection_item.dart';
 import 'package:collection_app/models/collection_category.dart';
+import 'package:collection_app/widgets/boardgame_kallax_wood.dart';
 import 'package:collection_app/widgets/boardgame_shelf_showcase.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,29 @@ void main() {
     expect(find.text('Ludothèque'), findsOneWidget);
     expect(find.textContaining('/ 32'), findsOneWidget);
     expect(find.text('Personnaliser'), findsOneWidget);
+
+    final grids = tester
+        .renderObjectList<RenderBox>(find.byType(KallaxSquareGrid))
+        .toList()
+      ..sort((a, b) => a.localToGlobal(Offset.zero).dx
+          .compareTo(b.localToGlobal(Offset.zero).dx));
+    expect(grids, hasLength(3));
+    final left = grids[0];
+    final center = grids[1];
+    final right = grids[2];
+    final leftRight = left.localToGlobal(Offset(left.size.width, 0)).dx;
+    final centerLeft = center.localToGlobal(Offset.zero).dx;
+    final centerRight = center.localToGlobal(Offset(center.size.width, 0)).dx;
+    final rightLeft = right.localToGlobal(Offset.zero).dx;
+    expect(centerLeft - leftRight, lessThan(28));
+    expect(rightLeft - centerRight, lessThan(28));
+
+    // Les 4 rangées tiennent dans la hauteur de mise en page (bas visible).
+    final showcaseBottom =
+        tester.getRect(find.byType(BoardgameShelfShowcase)).bottom;
+    final gridBottom = center.localToGlobal(Offset(0, center.size.height)).dy;
+    expect(gridBottom, lessThanOrEqualTo(showcaseBottom + 0.5));
+    expect(center.size.height, greaterThan(220));
   });
 
   testWidgets('showcase mobile 360×800 PageView sans overflow', (tester) async {

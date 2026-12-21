@@ -999,7 +999,13 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   Widget _buildProfile() {
     if (_mine) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          48 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           const OwnProfilePanel(),
           const SizedBox(height: 12),
@@ -1015,7 +1021,13 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1040),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            4,
+            16,
+            48 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             _FriendHeader(
               username: widget.username,

@@ -225,6 +225,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   int _shelfPage = 1; // Centre
   late final PageController _shelfPageCtrl =
       PageController(initialPage: 1);
+  final GlobalKey _stageKey = GlobalKey();
+  DateTime? _shelfEdgeFlipAt;
+  int _shelfEdgeHint = 0; // -1 gauche, 1 droite, 0 aucun
+  String? _relocateGameId;
+  bool _relocatePickCubby = false;
   /// Mobile : armoire fermée par défaut (portes). PC : toujours ouverte.
   bool _shelfDoorsOpen = false;
   late final AnimationController _doorsCtrl;
@@ -1761,8 +1766,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             ? (shelfClosedCompact
                                 ? 142.0
                                 : (_camera == BoardgameRoomCamera.shelf
-                                    ? 520.0
-                                    : 440.0))
+                                    ? 612.0
+                                    : 460.0))
                             : (w >= 760 ? 560.0 : 520.0));
 
                     return Column(
@@ -2203,7 +2208,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _highlightedCubbyIndex = null;
         }),
       ),
-      SizedBox(width: isMobile ? 6 : 8),
+      SizedBox(width: isMobile ? 4 : 8),
       _cameraPill(
         icon: Icons.shelves,
         label: 'Ludothèque',
@@ -2220,12 +2225,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           }
         }),
       ),
-      SizedBox(width: isMobile ? 6 : 8),
+      SizedBox(width: isMobile ? 4 : 8),
       _cameraPill(
         icon: Icons.add_rounded,
-        label: isMobile ? 'Jeu' : 'Sur la table',
+        label: isMobile ? '' : 'Sur la table',
         active: false,
         compact: isMobile,
+        iconOnly: isMobile,
         onTap: _openPlaceGamePicker,
       ),
       if (!isMobile) const Spacer(),
@@ -2234,17 +2240,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _buildTableModePill(),
         ],
         if (isMobile && _camera == BoardgameRoomCamera.table) ...[
-          const SizedBox(width: 6),
-          _buildTableModePill(),
+          const SizedBox(width: 4),
+          _buildTableModePill(compact: true),
         ],
-        if (isMobile) const SizedBox(width: 8),
+        if (isMobile) const SizedBox(width: 4),
         if (isMobile)
           InkWell(
             onTap: _toggleSound,
           borderRadius: BorderRadius.circular(999),
           child: Container(
-            width: 34,
-            height: 34,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: _soundEnabled
                   ? _amber.withValues(alpha: 0.2)
@@ -2280,11 +2286,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       return Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
               child: Row(children: pills.sublist(0, pills.length - 1)),
             ),
           ),
+          const SizedBox(width: 4),
           pills.last,
         ],
       );
@@ -2292,7 +2300,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     return Row(children: pills);
   }
 
-  Widget _buildTableModePill() {
+  Widget _buildTableModePill({bool compact = false}) {
     return Material(
       color: Colors.black.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(999),
@@ -2308,7 +2316,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           _sound.playClick();
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10,
+            vertical: compact ? 5 : 6,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2316,15 +2327,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 _tableMode == TableLayoutMode.neat
                     ? Icons.grid_view_rounded
                     : Icons.style_rounded,
-                size: 14,
+                size: compact ? 13 : 14,
                 color: _amber,
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: compact ? 4 : 6),
               Text(
                 _tableMode == TableLayoutMode.neat ? 'Rangé' : 'Éventail',
-                style: const TextStyle(
-                  color: Color(0xFFF4F4F5),
-                  fontSize: 11.5,
+                style: TextStyle(
+                  color: const Color(0xFFF4F4F5),
+                  fontSize: compact ? 12 : 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -2345,6 +2356,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final isShelf = _camera == BoardgameRoomCamera.shelf;
 
     return Container(
+      key: _stageKey,
       height: height,
       // hardEdge : empêche l’armoire de recouvrir la toolbar au-dessus.
       clipBehavior: Clip.hardEdge,
@@ -2424,6 +2436,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       children: [
                         Expanded(
                           child: KallaxClosedDoors(
+                            key: const Key('shelf-closed-doors'),
                             wood: _kallaxWood(),
                             openProgress: _doorsCtrl.value,
                             onTap: _openShelfDoors,
@@ -2449,11 +2462,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             AnimatedPositioned(
               duration: const Duration(milliseconds: 420),
               curve: Curves.easeOutCubic,
-              top: isMobile ? 10 : 18,
+              top: isMobile ? 8 : 12,
               left: isDesktop ? width * 0.02 : 6,
               // Marge droite : gouttière cordelette bien dégagée.
               right: isDesktop ? 46 : (isMobile ? 48 : 42),
-              bottom: height * 0.16,
+              bottom: isMobile ? height * 0.20 : height * 0.16,
               child: RepaintBoundary(
                 child: ListenableBuilder(
                   listenable: _fx,
@@ -2466,9 +2479,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     clipBehavior: Clip.none,
                     fit: StackFit.expand,
                     children: [
-                      isMobile
-                          ? _buildMobileShelfPager()
-                          : _buildUShapedWoodenShelf(isDesktop),
+                      _wrapShelfWithLedgePlant(
+                        isMobile: isMobile,
+                        child: isMobile
+                            ? _buildMobileShelfPager()
+                            : _buildUShapedWoodenShelf(isDesktop),
+                      ),
                       if (isMobile)
                         AnimatedBuilder(
                           animation: _doorsCtrl,
@@ -2491,7 +2507,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               left: isDesktop ? width * 0.02 : 6,
               right: isDesktop ? 46 : (isMobile ? 48 : 42),
               bottom: 4,
-              height: height * 0.16,
+              height: isMobile ? height * 0.18 : height * 0.16,
               child: DragTarget<String>(
                 onAcceptWithDetails: (d) => _dropGameOnTable(d.data),
                 builder: (context, candidates, _) {
@@ -2530,28 +2546,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                               ),
                             ),
                           ),
-                          // Plante centrée sur le feutre de la mini-table (Vue Ludothèque).
-                          if (_decor.hangingPlant)
-                            Positioned(
-                              top: isMobile ? 2 : 4,
-                              left: 0,
-                              right: 0,
-                              height: isMobile ? 56 : 72,
-                              child: Center(
-                                child: BoardgameLedgePlant(
-                                  ledgeWidth: isMobile ? 140 : 200,
-                                  height: isMobile ? 56 : 72,
-                                  plantWidth: isMobile ? 48 : 62,
-                                  usePositioned: false,
-                                  prefsKey: BoardgameLedgePlant.prefsKeyTable,
-                                  soundEnabled: _soundEnabled,
-                                  onChomp: () {
-                                    _sound.playClick(softCrackle: true);
-                                    _showToast('🌱 Miam !');
-                                  },
-                                ),
-                              ),
-                            ),
                           LayoutBuilder(
                             builder: (context, box) {
                               // Zone réservée dé + règles, centrée hors bois.
@@ -2745,16 +2739,19 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             ),
             Positioned.fill(
               child: Align(
-                alignment: Alignment(0, isMobile ? -0.05 : 0.18),
+                alignment: Alignment.center,
                 child: RepaintBoundary(
                   child: Padding(
-                    padding: EdgeInsets.only(bottom: isMobile ? 88 : 0),
+                    padding: EdgeInsets.only(
+                      top: isMobile ? 54 : 0,
+                      bottom: isMobile ? 76 : 0,
+                    ),
                     child: _buildInteractiveFan(width, isDesktop),
                   ),
                 ),
               ),
             ),
-            // Déco table AU-DESSUS de l’éventail (z-order) : tasse, sablier, plante.
+            // Déco table AU-DESSUS de l’éventail (z-order) : tasse, sablier.
             // Pas de plein écran opaque : seules les hitboxes locales capturent les taps.
             Positioned(
               left: isDesktop ? width * 0.02 : 6,
@@ -2807,12 +2804,11 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         ),
                       ),
                     ),
-                  // Sablier + plante : INSETS sur le feutre (pas dans la marge hors bois).
+                  // Sablier seul sur le feutre (plante = corniche Kallax, jamais la table).
                   Positioned.fill(
                     child: LayoutBuilder(
                       builder: (context, c) {
                         final feltLeft = c.maxWidth * 0.13;
-                        final feltRight = c.maxWidth * 0.13;
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -2825,32 +2821,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                   soundEnabled: _soundEnabled,
                                   enableBreak: true,
                                   onDing: () => _sound.playChip(),
-                                ),
-                              ),
-                            if (_decor.hangingPlant)
-                              Positioned(
-                                // Un peu à droite du centre, loin du sablier / tasse.
-                                left: feltLeft + (isMobile ? 72 : 100),
-                                right: feltRight + (isMobile ? 64 : 90),
-                                top: isMobile ? 16 : 18,
-                                height: isMobile ? 68 : 86,
-                                child: BoardgameLedgePlant(
-                                  ledgeWidth: math.max(
-                                    100,
-                                    c.maxWidth -
-                                        feltLeft -
-                                        feltRight -
-                                        (isMobile ? 136 : 190),
-                                  ),
-                                  height: isMobile ? 68 : 86,
-                                  plantWidth: isMobile ? 56 : 72,
-                                  usePositioned: false,
-                                  prefsKey: BoardgameLedgePlant.prefsKeyTable,
-                                  soundEnabled: _soundEnabled,
-                                  onChomp: () {
-                                    _sound.playClick(softCrackle: true);
-                                    _showToast('🌱 Miam !');
-                                  },
                                 ),
                               ),
                           ],
@@ -2876,9 +2846,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               // Décalé vers le centre du tapis pour ne plus chevaucher le bois.
               left: isDesktop ? (isShelf ? 40 : 28) : (isShelf ? 22 : 10),
               right: isDesktop ? 28 : 10,
-              bottom: isDesktop ? 22 : 10,
+              bottom: isDesktop ? 22 : (isShelf && isMobile ? 8 : 10),
               child: isMobile
-                  ? _buildMobileTableDock(showChips: !isShelf)
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        top: isShelf ? 6 : 0,
+                        bottom: 2,
+                      ),
+                      child: _buildMobileTableDock(showChips: !isShelf),
+                    )
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -2960,6 +2936,33 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               child: RepaintBoundary(child: _buildLampCord()),
             ),
 
+          if (_shelfEdgeHint != 0)
+            Positioned(
+              top: 0,
+              bottom: 0,
+              left: _shelfEdgeHint < 0 ? 0 : null,
+              right: _shelfEdgeHint > 0 ? 0 : null,
+              width: 44,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: _shelfEdgeHint < 0
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      end: _shelfEdgeHint < 0
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      colors: [
+                        _amber.withValues(alpha: 0.38),
+                        _amber.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
           if (_toastMessage != null)
             Positioned(
               top: 12,
@@ -2994,6 +2997,213 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         ],
       ),
     );
+  }
+
+  Widget _wrapShelfWithLedgePlant({
+    required bool isMobile,
+    required Widget child,
+  }) {
+    final showPlant = _decor.hangingPlant && (!isMobile || _shelfDoorsOpen);
+    if (!showPlant) return child;
+    final ledge = isMobile ? 50.0 : 62.0;
+    return LayoutBuilder(
+      builder: (context, box) {
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: ledge),
+              child: child,
+            ),
+            Positioned(
+              top: 0,
+              left: 8,
+              right: 8,
+              height: ledge + 10,
+              child: BoardgameLedgePlant(
+                ledgeWidth: math.max(80, box.maxWidth - 16),
+                height: ledge + 10,
+                plantWidth: isMobile ? 46 : 58,
+                usePositioned: false,
+                prefsKey: BoardgameLedgePlant.prefsKeyDefault,
+                soundEnabled: _soundEnabled,
+                onChomp: () {
+                  _sound.playClick(softCrackle: true);
+                  _showToast('🌱 Miam !');
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// PC / souris : glisser tout de suite. Mobile : appui long, pour laisser
+  /// le swipe du PageView changer d’aile.
+  Widget _shelfItemDraggable({
+    required String gameId,
+    required Widget feedback,
+    required Widget childWhenDragging,
+    required Widget child,
+    void Function(DragUpdateDetails details)? onDragUpdate,
+    VoidCallback? onDragFinished,
+  }) {
+    void started() => setState(() => _draggingGameId = gameId);
+    void finished() {
+      if (onDragFinished != null) {
+        onDragFinished();
+      } else if (mounted) {
+        setState(() => _draggingGameId = null);
+      }
+    }
+
+    if (!_stageIsMobile) {
+      return Draggable<String>(
+        data: gameId,
+        onDragStarted: started,
+        onDragUpdate: onDragUpdate,
+        onDragEnd: (_) => finished(),
+        onDraggableCanceled: (_, _) => finished(),
+        feedback: feedback,
+        childWhenDragging: childWhenDragging,
+        child: child,
+      );
+    }
+
+    return LongPressDraggable<String>(
+      data: gameId,
+      delay: const Duration(milliseconds: 220),
+      hapticFeedbackOnStart: true,
+      onDragStarted: started,
+      onDragUpdate: onDragUpdate,
+      onDragEnd: (_) => finished(),
+      onDraggableCanceled: (_, _) => finished(),
+      feedback: feedback,
+      childWhenDragging: childWhenDragging,
+      child: child,
+    );
+  }
+
+  void _onShelfDragUpdate(DragUpdateDetails details) {
+    if (!_stageIsMobile || !_shelfPageCtrl.hasClients) return;
+    final ctx = _stageKey.currentContext;
+    final box = ctx?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final local = box.globalToLocal(details.globalPosition);
+    const edge = 44.0;
+    final hint = local.dx <= edge
+        ? -1
+        : (local.dx >= box.size.width - edge ? 1 : 0);
+    if (hint != _shelfEdgeHint && mounted) {
+      setState(() => _shelfEdgeHint = hint);
+    }
+    if (hint == 0) return;
+    final now = DateTime.now();
+    final last = _shelfEdgeFlipAt;
+    if (last != null &&
+        now.difference(last) < const Duration(milliseconds: 500)) {
+      return;
+    }
+    final next = (_shelfPage + hint).clamp(0, 2);
+    if (next == _shelfPage) return;
+    _shelfEdgeFlipAt = now;
+    _shelfPageCtrl.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _clearShelfDragChrome() {
+    if (_shelfEdgeHint == 0 && _draggingGameId == null) return;
+    if (!mounted) return;
+    setState(() {
+      _shelfEdgeHint = 0;
+      _draggingGameId = null;
+    });
+  }
+
+  Future<void> _openRelocateSheet(BoardgameTableItem item) async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        Widget row(int page, String label) {
+          return ListTile(
+            title: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFF4F4F5),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            trailing: const Icon(
+              Icons.chevron_right_rounded,
+              color: Color(0xFFA1A1AA),
+            ),
+            onTap: () => Navigator.pop(ctx, page),
+          );
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Déplacer vers…',
+                    style: TextStyle(
+                      color: Color(0xFFF4F4F5),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              row(0, 'Gauche'),
+              row(1, 'Centre'),
+              row(2, 'Droite'),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    setState(() {
+      _relocateGameId = item.id;
+      _relocatePickCubby = true;
+      _camera = BoardgameRoomCamera.shelf;
+      _shelfDoorsOpen = true;
+      _doorsCtrl.value = 1;
+      _shelfPage = choice;
+    });
+    if (_shelfPageCtrl.hasClients) {
+      await _shelfPageCtrl.animateToPage(
+        choice,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    _showToast('Touche la case cible');
+  }
+
+  bool _handleRelocateTap(int cubbyIndex) {
+    final gameId = _relocateGameId;
+    if (!_relocatePickCubby || gameId == null) return false;
+    _moveGameToCubby(gameId, cubbyIndex);
+    setState(() {
+      _relocateGameId = null;
+      _relocatePickCubby = false;
+    });
+    return true;
   }
 
   Widget _buildMobileShelfPager() {
@@ -3048,44 +3258,68 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
           child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   for (var i = 0; i < pages.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Column(
-                      children: [
-                        Container(
-                          width: i == _shelfPage ? 16 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(99),
-                            color: i == _shelfPage
-                                ? _amber
-                                : Colors.white.withValues(alpha: 0.25),
+                    if (i > 0) const SizedBox(width: 4),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: Key('shelf-page-${pages[i].label}'),
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          _shelfPageCtrl.animateToPage(
+                            i,
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutCubic,
+                          );
+                        },
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: i == _shelfPage ? 16 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(99),
+                                    color: i == _shelfPage
+                                        ? _amber
+                                        : Colors.white.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  pages[i].label,
+                                  style: TextStyle(
+                                    color: i == _shelfPage
+                                        ? _amber
+                                        : Colors.white.withValues(alpha: 0.55),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          pages[i].label,
-                          style: TextStyle(
-                            color: i == _shelfPage
-                                ? _amber
-                                : Colors.white.withValues(alpha: 0.4),
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ],
               ),
               if (_shelfDoorsOpen) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -3093,8 +3327,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
+                        horizontal: 12,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: _amber.withValues(alpha: 0.18),
@@ -3106,7 +3340,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         children: [
                           Icon(
                             Icons.keyboard_arrow_up_rounded,
-                            size: 18,
+                            size: 16,
                             color: Color(0xFFFBBF24),
                           ),
                           SizedBox(width: 4),
@@ -3114,7 +3348,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                             'Refermer',
                             style: TextStyle(
                               color: Color(0xFFFBBF24),
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -3123,6 +3357,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                     ),
                   ),
                 ),
+                const SizedBox(height: 4),
               ],
             ],
           ),
@@ -3140,6 +3375,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final item = cubby.itemIds.isEmpty ? null : _byId[cubby.itemIds.first];
     final highlighted = _highlightedCubbyIndex == cubbyIndex;
     return DragTarget<String>(
+      key: Key('shelf-cubby-$cubbyIndex'),
       onAcceptWithDetails: (d) => _moveGameToCubby(d.data, cubbyIndex),
       builder: (context, candidate, _) {
         final hot = candidate.isNotEmpty;
@@ -3209,37 +3445,43 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           highlighted: highlighted,
           hot: hot,
           highlightColor: _amber,
-          child: GestureDetector(
-            onTap: () {
-              if (item == null) {
-                _openCubbyPicker(cubbyIndex);
-                return;
-              }
-              setState(() {
-                _selectedGameId = item.id;
-                _highlightedCubbyIndex = cubbyIndex;
-              });
-              _sound.playClick();
-            },
-            child: item == null
-                ? boxArt()
-                : LongPressDraggable<String>(
-                    data: item.id,
-                    delay: const Duration(milliseconds: 220),
-                    hapticFeedbackOnStart: true,
-                    feedback: Material(
-                      color: Colors.transparent,
-                      elevation: 6,
-                      child: SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: boxArt(),
-                      ),
+          child: item == null
+              ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (_handleRelocateTap(cubbyIndex)) return;
+                    _openCubbyPicker(cubbyIndex);
+                  },
+                  child: boxArt(),
+                )
+              : _shelfItemDraggable(
+                  gameId: item.id,
+                  onDragUpdate: _onShelfDragUpdate,
+                  onDragFinished: _clearShelfDragChrome,
+                  feedback: Material(
+                    color: Colors.transparent,
+                    elevation: 6,
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: boxArt(),
                     ),
-                    childWhenDragging: boxArt(ghost: true),
+                  ),
+                  childWhenDragging: boxArt(ghost: true),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_handleRelocateTap(cubbyIndex)) return;
+                      HapticFeedback.selectionClick();
+                      _openGameActionsSheet(
+                        item,
+                        source: _GameSheetSource.shelf,
+                        cubbyIndex: cubbyIndex,
+                      );
+                    },
                     child: boxArt(),
                   ),
-          ),
+                ),
         );
       },
     );
@@ -3427,6 +3669,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               ),
               const SizedBox(height: 8),
               actionBtn(
+                label: 'Déplacer vers…',
+                icon: Icons.open_with_rounded,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  unawaited(_openRelocateSheet(item));
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
                 label: 'Retirer de la ludothèque',
                 icon: Icons.delete_outline_rounded,
                 danger: true,
@@ -3530,13 +3781,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     required bool active,
     required VoidCallback onTap,
     bool compact = false,
+    bool iconOnly = false,
   }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 9 : 11,
+          horizontal: iconOnly ? 8 : (compact ? 8 : 11),
           vertical: compact ? 5 : 6,
         ),
         decoration: BoxDecoration(
@@ -3556,15 +3808,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               size: compact ? 13 : 14,
               color: active ? _amber : const Color(0xFFD4D4D8),
             ),
-            SizedBox(width: compact ? 4 : 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: active ? _amber : const Color(0xFFE4E4E7),
-                fontSize: compact ? 11 : 11.5,
-                fontWeight: FontWeight.w600,
+            if (!iconOnly) ...[
+              SizedBox(width: compact ? 4 : 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: active ? _amber : const Color(0xFFE4E4E7),
+                  fontSize: compact ? 12 : 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -3718,6 +3972,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
 
     return DragTarget<String>(
+      key: Key('shelf-cubby-$cubbyIndex'),
       onAcceptWithDetails: (d) => _moveGameToCubby(d.data, cubbyIndex),
       builder: (context, candidates, _) {
         final isHot = candidates.isNotEmpty;
@@ -3734,7 +3989,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           child: items.isEmpty
               ? GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => _openCubbyPicker(cubbyIndex),
+                  onTap: () {
+                    if (_handleRelocateTap(cubbyIndex)) return;
+                    _openCubbyPicker(cubbyIndex);
+                  },
                   child: Center(
                     child: Icon(
                       Icons.add_rounded,
@@ -3777,14 +4035,12 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     return MouseRegion(
       cursor: SystemMouseCursors.grab,
       child: Tooltip(
-        message: '${item.title}\nAppui long : glisser vers une autre case',
+        message: _stageIsMobile
+            ? '${item.title}\nAppui long : glisser vers une autre case'
+            : '${item.title}\nGlisser vers une autre case',
         waitDuration: const Duration(milliseconds: 420),
-        child: LongPressDraggable<String>(
-            data: item.id,
-            delay: const Duration(milliseconds: 220),
-            hapticFeedbackOnStart: true,
-            onDragStarted: () => setState(() => _draggingGameId = item.id),
-            onDragEnd: (_) => setState(() => _draggingGameId = null),
+        child: _shelfItemDraggable(
+            gameId: item.id,
             feedback: Material(
               color: Colors.transparent,
               elevation: 8,
@@ -3804,6 +4060,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
+                if (_handleRelocateTap(cubbyIndex)) return;
                 HapticFeedback.selectionClick();
                 _openGameActionsSheet(
                   item,
@@ -4111,12 +4368,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       cursor: _draggingGameId == item.id
           ? SystemMouseCursors.grabbing
           : SystemMouseCursors.grab,
-      child: LongPressDraggable<String>(
-        data: item.id,
-        delay: const Duration(milliseconds: 220),
-        hapticFeedbackOnStart: true,
-        onDragStarted: () => setState(() => _draggingGameId = item.id),
-        onDragEnd: (_) => setState(() => _draggingGameId = null),
+      child: _shelfItemDraggable(
+        gameId: item.id,
         feedback: Material(
           color: Colors.transparent,
           child: Transform.rotate(
@@ -4131,6 +4384,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         childWhenDragging: Opacity(opacity: 0.25, child: visual),
         child: GestureDetector(
           onTap: () {
+            if (_handleRelocateTap(cubbyIndex)) return;
             HapticFeedback.selectionClick();
             _openGameActionsSheet(
               item,
