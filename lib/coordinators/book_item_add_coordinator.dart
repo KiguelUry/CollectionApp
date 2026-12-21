@@ -254,7 +254,13 @@ class BookItemAddCoordinator {
       if (context.mounted) {
         Navigator.pop(context); // loading
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('« $name » ajoutée à ta collection')),
+          SnackBar(
+            content: Text(
+              stats.ownedCount < 1
+                  ? 'Série ajoutée à ta Wishlist'
+                  : '« $name » ajoutée à ta collection',
+            ),
+          ),
         );
       }
       return true;
@@ -883,6 +889,11 @@ class BookItemAddCoordinator {
           }
           if (!context.mounted) return;
           CollectionRefresh.instance.bump();
+          if (range.choice == BookOwnedRangeChoice.none) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Série ajoutée à ta Wishlist')),
+            );
+          }
           await Navigator.push(
             context,
             MaterialPageRoute(

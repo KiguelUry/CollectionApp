@@ -8,6 +8,7 @@ import '../utils/book_series_normalizer.dart';
 import '../utils/tile_rating_display.dart';
 import 'collection_cover_image.dart';
 import 'item_title_text.dart';
+import 'profile_avatar.dart';
 
 /// Tuile série livres — même langage vertical que les jeux de société.
 class BookSeriesTile extends StatelessWidget {
@@ -23,6 +24,12 @@ class BookSeriesTile extends StatelessWidget {
   final VoidCallback? onReadTap;
   final VoidCallback? onRatingTap;
   final VoidCallback? onLocationTap;
+  /// Wishlist : couverture couleur, pied réduit, puce ami éventuelle.
+  final bool wishlistMode;
+  final String? friendBadgeLabel;
+  final String? friendAvatarUrl;
+  final String? friendAccentColor;
+  final VoidCallback? onFriendBadgeTap;
 
   const BookSeriesTile({
     super.key,
@@ -38,6 +45,11 @@ class BookSeriesTile extends StatelessWidget {
     this.onReadTap,
     this.onRatingTap,
     this.onLocationTap,
+    this.wishlistMode = false,
+    this.friendBadgeLabel,
+    this.friendAvatarUrl,
+    this.friendAccentColor,
+    this.onFriendBadgeTap,
   });
 
   @override
@@ -83,9 +95,9 @@ class BookSeriesTile extends StatelessWidget {
                               : const CoverImagePlaceholder(
                                   bookCover: true,
                                 );
-                          // Série non possédée → couverture grisée
-                          // (même si des tomes sont marqués lus).
-                          if (stats.ownedCount > 0) return cover;
+                          // Collection : série non possédée → couverture grisée.
+                          // Wishlist : couverture en couleur.
+                          if (wishlistMode || stats.ownedCount > 0) return cover;
                           return ColorFiltered(
                             colorFilter: const ColorFilter.matrix(<double>[
                               0.35, 0.45, 0.05, 0, 0,
@@ -129,7 +141,7 @@ class BookSeriesTile extends StatelessWidget {
               const SizedBox(height: 6),
               ItemTitleText(
                 title: BookSeriesNormalizer.displaySeriesName(series.name),
-                maxLines: 1,
+                maxLines: wishlistMode ? 2 : 1,
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 12,
@@ -146,7 +158,7 @@ class BookSeriesTile extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (!isOneShot && stats.totalSlots > 0) ...[
+              if (!wishlistMode && !isOneShot && stats.totalSlots > 0) ...[
                 const SizedBox(height: 4),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -161,7 +173,15 @@ class BookSeriesTile extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 4),
-              if (isOneShot)
+              if (wishlistMode)
+                _WishlistFooter(
+                  ratingLabel: _wishlistRatingLabel(),
+                  friendBadgeLabel: friendBadgeLabel,
+                  friendAvatarUrl: friendAvatarUrl,
+                  friendAccentColor: friendAccentColor,
+                  onFriendBadgeTap: onFriendBadgeTap,
+                )
+              else if (isOneShot)
                 _MetaRow(
                   children: [
                     _MetaChip(
@@ -295,6 +315,104 @@ class BookSeriesTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  String? _wishlistRatingLabel() {
+    final personal = series.userRating;
+    if (personal != null && personal >= 0) {
+      final onFive = personal > 5 ? personal / 2 : personal;
+      return onFive.toStringAsFixed(1);
+    }
+    final display = stats.displayRating;
+    if (display == null || display < 0) return null;
+    final onFive = display > 5 ? display / 2 : display;
+    return onFive.toStringAsFixed(1);
+  }
+}
+
+class _WishlistFooter extends StatelessWidget {
+  final String? ratingLabel;
+  final String? friendBadgeLabel;
+  final String? friendAvatarUrl;
+  final String? friendAccentColor;
+  final VoidCallback? onFriendBadgeTap;
+
+  const _WishlistFooter({
+    required this.ratingLabel,
+    required this.friendBadgeLabel,
+    required this.friendAvatarUrl,
+    required this.friendAccentColor,
+    required this.onFriendBadgeTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (ratingLabel == null && friendBadgeLabel == null) {
+      return const SizedBox.shrink();
+    }
+    return SizedBox(
+      height: 20,
+      child: Row(
+        children: [
+          if (ratingLabel != null) ...[
+            const Icon(Icons.star_rounded, size: 13, color: Color(0xFF38BDF8)),
+            const SizedBox(width: 2),
+            Text(
+              ratingLabel!,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF38BDF8),
+              ),
+            ),
+          ],
+          if (ratingLabel != null && friendBadgeLabel != null)
+            const SizedBox(width: 6),
+          if (friendBadgeLabel != null)
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    onTap: onFriendBadgeTap,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(3, 2, 6, 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ProfileAvatar(
+                            avatarUrl: friendAvatarUrl,
+                            accentColorHex: friendAccentColor,
+                            fallbackInitial: friendBadgeLabel!.isEmpty
+                                ? '?'
+                                : friendBadgeLabel!.substring(0, 1),
+                            radius: 7,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              friendBadgeLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

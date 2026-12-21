@@ -91,23 +91,18 @@ void main() {
       );
     });
 
-    test('le filtre À découvrir rend les séries suivies accessibles', () {
+    test('une série à 0 tome reste hors Collection et visible en suivi', () {
+      expect(bookSeriesIsOwned(ownedCount: 0), isFalse);
+      expect(bookSeriesIsDiscoverOnly(ownedCount: 0), isTrue);
       expect(
         bookSeriesMatchesCollectionFilter(
           ownedCount: 0,
           subcategory: BookSubcategory.bd,
-          discoverOnly: true,
-        ),
-        isTrue,
-      );
-      expect(
-        bookSeriesMatchesCollectionFilter(
-          ownedCount: 1,
-          subcategory: BookSubcategory.bd,
-          discoverOnly: true,
+          discoverOnly: false,
         ),
         isFalse,
       );
+      expect(bookSeriesIsOwned(ownedCount: 1), isTrue);
     });
 
     test('le libellé de carte accorde le singulier 1 tome', () {
@@ -132,13 +127,6 @@ void main() {
       expect(owned[BookSubcategory.novel], 1);
       expect(owned[BookSubcategory.bd], 0);
 
-      final discover = bookSubcategoryCounts(
-        entries: entries,
-        discoverOnly: true,
-      );
-      expect(discover[null], 2);
-      expect(discover[BookSubcategory.manga], 1);
-      expect(discover[BookSubcategory.bd], 1);
       expect(countDiscoverSeries(entries.map((e) => e.ownedCount)), 2);
     });
   });
@@ -171,7 +159,24 @@ void main() {
       expect(hits, hasLength(1));
       expect(hits.first.username, 'Lea');
       expect(hits.first.volumeCount, 2);
-      expect(hits.first.volumesLabel, contains('T12'));
+      expect(hits.first.volumesLabel, 'T12, T13');
+    });
+
+    test('trie les tomes par numéro et condense les plages', () {
+      expect(formatBookVolumeRanges([10, 2, 15, 3, 4]), 'T2–T4, T10, T15');
+      final hits = matchFriendsWhoOwnBook(
+        seriesName: 'Thorgal',
+        catalog: [
+          for (final n in [10, 2, 15, 3, 4])
+            FriendCatalogHit(
+              friend: lea,
+              shareCollections: true,
+              item: _book('t$n', 'Thorgal - Tome $n'),
+            ),
+        ],
+      );
+      expect(hits.single.volumesLabel, 'T2–T4, T10, T15');
+      expect(bookFriendCardBadgeLabel(hits), 'Lea · 5 t.');
     });
 
     test('matche un tome wishlist par ISBN même si le titre diffère', () {

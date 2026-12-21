@@ -74,104 +74,13 @@ class _BookFriendsWhoHaveState extends State<BookFriendsWhoHave> {
     }
   }
 
-  Future<void> _openFriend(BookFriendOwnerHit hit) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => FriendCollectionScreen(
-          profileId: hit.hit.friend.profileId,
-          username: hit.hit.friend.username,
-          avatarUrl: hit.hit.friend.avatarUrl,
-          accentColor: hit.hit.friend.accentColor,
-          shareCollections: hit.hit.shareCollections,
-          collectionView: true,
-          initialCategory: CollectionCategory.book,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showVolumes(BookFriendOwnerHit hit) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${hit.username} · ${hit.volumesLabel}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                for (final item in hit.volumes)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(item.title),
-                    subtitle: Text(
-                      item.isOnLoan
-                          ? 'Prêté · ${item.loaneeDisplayName}'
-                          : 'Disponible au prêt',
-                    ),
-                    trailing: item.isOnLoan
-                        ? null
-                        : TextButton(
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-                              await _askLoan(hit, item);
-                            },
-                            child: const Text('Demander'),
-                          ),
-                  ),
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _openFriend(hit);
-                  },
-                  child: const Text('Voir sa collection'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _askLoan(BookFriendOwnerHit hit, CollectionItem item) async {
-    final note = await showFriendNoteSheet(
-      context,
-      title: 'Emprunter à ${hit.username}',
-      initialMessage: defaultLoanAskMessage(item.title),
-      confirmLabel: 'Demander le prêt',
-    );
-    if (note == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final msg = await requestBorrowFriendItem(item, message: note);
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Envoi impossible : $e')));
-    }
+  Future<void> _showVolumes(BookFriendOwnerHit hit) {
+    return showBookFriendsSheet(context, [hit]);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 6),
-        child: Text(
-          'Amis qui l’ont…',
-          style: TextStyle(fontSize: 12, color: Colors.grey),
-        ),
-      );
-    }
-    if (_hits.isEmpty) return const SizedBox.shrink();
+    if (_loading || _hits.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Column(
@@ -204,5 +113,108 @@ class _BookFriendsWhoHaveState extends State<BookFriendsWhoHave> {
         ],
       ),
     );
+  }
+}
+
+/// Feuille détaillée : amis et tomes, demande de prêt, collection filtrée.
+Future<void> showBookFriendsSheet(
+  BuildContext context,
+  List<BookFriendOwnerHit> hits,
+) {
+  if (hits.isEmpty) return Future.value();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final hit in hits) ...[
+                  Text(
+                    '${hit.username} · ${hit.volumesLabel}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final item in hit.volumesSorted)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.title),
+                      subtitle: Text(
+                        item.isOnLoan
+                            ? 'Prêté · ${item.loaneeDisplayName}'
+                            : 'Disponible au prêt',
+                      ),
+                      trailing: item.isOnLoan
+                          ? null
+                          : TextButton(
+                              onPressed: () async {
+                                Navigator.pop(ctx);
+                                await _askBookFriendLoan(context, hit, item);
+                              },
+                              child: const Text('Demander'),
+                            ),
+                    ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openBookFriendCollection(context, hit);
+                    },
+                    child: const Text('Voir sa collection'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> _openBookFriendCollection(
+  BuildContext context,
+  BookFriendOwnerHit hit,
+) {
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => FriendCollectionScreen(
+        profileId: hit.hit.friend.profileId,
+        username: hit.hit.friend.username,
+        avatarUrl: hit.hit.friend.avatarUrl,
+        accentColor: hit.hit.friend.accentColor,
+        shareCollections: hit.hit.shareCollections,
+        collectionView: true,
+        initialCategory: CollectionCategory.book,
+      ),
+    ),
+  );
+}
+
+Future<void> _askBookFriendLoan(
+  BuildContext context,
+  BookFriendOwnerHit hit,
+  CollectionItem item,
+) async {
+  final note = await showFriendNoteSheet(
+    context,
+    title: 'Emprunter à ${hit.username}',
+    initialMessage: defaultLoanAskMessage(item.title),
+    confirmLabel: 'Demander le prêt',
+  );
+  if (note == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final msg = await requestBorrowFriendItem(item, message: note);
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Envoi impossible : $e')));
   }
 }

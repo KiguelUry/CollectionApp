@@ -5,8 +5,8 @@ String bookSeriesVolumeCountLabel(int totalSlots) =>
     totalSlots == 1 ? '1 tome' : '$totalSlots tomes';
 
 /// Une série (ou un livre isolé) reste dans « Collection » dès qu’au moins
-/// un tome est possédé. Les séries suivies à 0 tome passent par le filtre
-/// « À découvrir ».
+/// un tome est possédé. Les séries suivies à 0 tome vivent uniquement
+/// dans l’onglet Wishlist.
 bool bookSeriesIsOwned({required int ownedCount}) => ownedCount > 0;
 
 bool bookSeriesIsDiscoverOnly({required int ownedCount}) => ownedCount < 1;

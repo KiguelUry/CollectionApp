@@ -65,7 +65,6 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
   final _search = TextEditingController();
   bool _loading = true;
   BookSubcategory? _filterSub;
-  bool _discoverOnly = false;
   _BookCollectionViewMode _viewMode = _BookCollectionViewMode.bySeries;
   _BookLayoutMode _layout = _BookLayoutMode.grid;
   _BookSeriesSort _sort = _BookSeriesSort.alpha;
@@ -621,7 +620,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
           !bookSeriesMatchesCollectionFilter(
             ownedCount: _displayStats(e).ownedCount,
             subcategory: e.series.subcategory,
-            discoverOnly: _discoverOnly,
+            discoverOnly: false,
             subcategoryFilter: _filterSub,
           )) {
         return false;
@@ -914,22 +913,9 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
                   children: [
-                    if (!widget.wishlistOnly) ...[
-                      _booksFilterChip(
-                        label: _discoverOnly
-                            ? 'Possédées'
-                            : 'À découvrir (${countDiscoverSeries(_entries.map((e) => _displayStats(e).ownedCount))})',
-                        selected: _discoverOnly,
-                        onTap: () => setState(() {
-                          _discoverOnly = !_discoverOnly;
-                          _filterSub = null;
-                        }),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
                     _booksFilterChip(
                       label:
-                          'Tous (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: widget.wishlistOnly ? false : _discoverOnly)[null] ?? 0})',
+                          'Tous (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: false)[null] ?? 0})',
                       selected: _filterSub == null,
                       onTap: () => setState(() => _filterSub = null),
                     ),
@@ -939,7 +925,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
                         padding: const EdgeInsets.only(right: 8),
                         child: _booksFilterChip(
                           label:
-                              '${sub.label} (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: widget.wishlistOnly ? false : _discoverOnly)[sub] ?? 0})',
+                              '${sub.label} (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: false)[sub] ?? 0})',
                           emoji: sub.filterEmoji,
                           selected: _filterSub == sub,
                           onTap: () => setState(() => _filterSub = sub),

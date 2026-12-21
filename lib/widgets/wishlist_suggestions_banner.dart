@@ -226,7 +226,101 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
                 onPressed: () => setState(() => _expanded = !_expanded),
               ),
             ),
-            if (_expanded)
+            if (_expanded && widget.category == CollectionCategory.book)
+              SizedBox(
+                height: 92,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  itemCount: _suggestions.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) {
+                    final s = _suggestions[i];
+                    final busy = _adding.contains(s.title.toLowerCase());
+                    return SizedBox(
+                      width: 280,
+                      child: Material(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surface
+                            .withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: busy ? null : () => _addToWishlist(s),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 42,
+                                    height: 62,
+                                    child: s.imageUrl != null
+                                        ? BggNetworkImage(url: s.imageUrl!)
+                                        : ColoredBox(
+                                            color: Colors.grey.shade800,
+                                            child: Icon(widget.category.icon),
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        s.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        s.reason,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                busy
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(8),
+                                        child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      )
+                                    : IconButton(
+                                        tooltip: 'Ajouter à la wishlist',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(
+                                          Icons.favorite_border,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => _addToWishlist(s),
+                                      ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              )
+            else if (_expanded)
               ..._suggestions.map(
                 (s) {
                   final busy = _adding.contains(s.title.toLowerCase());

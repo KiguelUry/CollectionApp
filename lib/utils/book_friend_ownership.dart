@@ -14,21 +14,80 @@ class BookFriendOwnerHit {
   String get username => hit.friend.username;
   int get volumeCount => volumes.length;
 
-  String get volumesLabel {
-    final nums = <String>[];
+  List<int> get volumeNumbers {
+    final nums = <int>{};
     for (final item in volumes) {
       final parsed = BookSeriesNormalizer.parse(item.title);
-      if (parsed.hasVolume) {
-        nums.add('T${parsed.volumeNumber!.round()}');
-      }
+      if (parsed.hasVolume) nums.add(parsed.volumeNumber!.round());
     }
+    final sorted = nums.toList()..sort();
+    return sorted;
+  }
+
+  String get volumesLabel {
+    final nums = volumeNumbers;
     if (nums.isEmpty) {
       return volumeCount == 1 ? '1 tome' : '$volumeCount tomes';
     }
-    nums.sort();
-    if (nums.length <= 6) return nums.join(', ');
-    return '${nums.take(5).join(', ')}… · $volumeCount tomes';
+    return formatBookVolumeRanges(nums);
   }
+
+  /// Volumes triés par numéro croissant, titres sans numéro en dernier.
+  List<CollectionItem> get volumesSorted {
+    final copy = [...volumes];
+    copy.sort((a, b) {
+      final na = BookSeriesNormalizer.parse(a.title).volumeNumber;
+      final nb = BookSeriesNormalizer.parse(b.title).volumeNumber;
+      if (na == null && nb == null) {
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }
+      if (na == null) return 1;
+      if (nb == null) return -1;
+      return na.compareTo(nb);
+    });
+    return copy;
+  }
+}
+
+/// `T2, T3, T4, T10` → `T2–T4, T10`.
+String formatBookVolumeRanges(List<int> numbers) {
+  if (numbers.isEmpty) return '';
+  final nums = [...numbers]..sort();
+  final parts = <String>[];
+  var start = nums.first;
+  var prev = start;
+
+  void flush() {
+    if (start == prev) {
+      parts.add('T$start');
+    } else if (prev == start + 1) {
+      parts.add('T$start, T$prev');
+    } else {
+      parts.add('T$start–T$prev');
+    }
+  }
+
+  for (var i = 1; i < nums.length; i++) {
+    if (nums[i] == prev + 1) {
+      prev = nums[i];
+      continue;
+    }
+    if (nums[i] == prev) continue;
+    flush();
+    start = prev = nums[i];
+  }
+  flush();
+  return parts.join(', ');
+}
+
+/// Puce de carte : un ami → `rabuso · 10 t.`, plusieurs → `2 amis`.
+String? bookFriendCardBadgeLabel(List<BookFriendOwnerHit> hits) {
+  if (hits.isEmpty) return null;
+  if (hits.length == 1) {
+    final hit = hits.first;
+    return '${hit.username} · ${hit.volumeCount} t.';
+  }
+  return '${hits.length} amis';
 }
 
 String? _isbnOf(CollectionItem item) {

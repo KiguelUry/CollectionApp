@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../constants/book_accent.dart';
@@ -7,9 +9,12 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/book_series_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/friend_loan_lookup.dart';
+import '../utils/book_friend_ownership.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_collection_visibility.dart';
 import '../utils/collection_grid_layout.dart';
+import '../utils/friend_catalog_match.dart';
 import '../widgets/book_friends_who_have.dart';
 import '../widgets/book_series_tile.dart';
 import '../widgets/collection_cover_image.dart';
@@ -30,6 +35,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
   List<_WishSeries> _series = [];
   List<_WishSeries> _discover = [];
   List<_FreeElectron> _electrons = [];
+  List<FriendCatalogHit> _friendCatalog = [];
 
   @override
   void initState() {
@@ -105,9 +111,42 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
         _electrons = electrons;
         _loading = false;
       });
+      unawaited(_loadFriends());
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _loadFriends() async {
+    try {
+      final catalog = await FriendLoanLookup().visibleCatalog();
+      if (!mounted) return;
+      setState(() => _friendCatalog = catalog);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _friendCatalog = []);
+    }
+  }
+
+  List<BookFriendOwnerHit> _friendsForSeries(String seriesName) {
+    return matchFriendsWhoOwnBook(
+      seriesName: seriesName,
+      catalog: _friendCatalog,
+    );
+  }
+
+  List<BookFriendOwnerHit> _friendsForVolume(_FreeElectron e) {
+    return matchFriendsWhoOwnBook(
+      seriesName: e.series.name,
+      catalog: _friendCatalog,
+      volumeItem: e.item,
+      volumeNumber: e.volume.volumeNumber.round(),
+    );
+  }
+
+  Future<void> _openFriendHits(List<BookFriendOwnerHit> hits) async {
+    if (hits.isEmpty || !mounted) return;
+    await showBookFriendsSheet(context, hits);
   }
 
   Future<void> _buyElectron(_FreeElectron e) async {
@@ -162,9 +201,21 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               gridDelegate: CollectionGridLayout.bookSeriesDelegate,
               itemBuilder: (ctx, i) {
                 final e = _series[i];
+                final friends = _friendsForSeries(e.series.name);
+                final badge = bookFriendCardBadgeLabel(friends);
                 return BookSeriesTile(
                   series: e.series,
                   stats: e.stats,
+                  wishlistMode: true,
+                  friendBadgeLabel: badge,
+                  friendAvatarUrl: friends.isEmpty
+                      ? null
+                      : friends.first.hit.friend.avatarUrl,
+                  friendAccentColor: friends.isEmpty
+                      ? null
+                      : friends.first.hit.friend.accentColor,
+                  onFriendBadgeTap:
+                      friends.isEmpty ? null : () => _openFriendHits(friends),
                   onTap: () async {
                     await Navigator.push(
                       context,
@@ -178,8 +229,6 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                 );
               },
             ),
-            for (final e in _series)
-              BookFriendsWhoHave(seriesName: e.series.name),
           ],
           if (_discover.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -189,7 +238,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Séries à 0 tome possédé — aussi accessibles via le filtre Collection.',
+              'Séries à 0 tome possédé.',
               style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -200,9 +249,21 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               gridDelegate: CollectionGridLayout.bookSeriesDelegate,
               itemBuilder: (ctx, i) {
                 final e = _discover[i];
+                final friends = _friendsForSeries(e.series.name);
+                final badge = bookFriendCardBadgeLabel(friends);
                 return BookSeriesTile(
                   series: e.series,
                   stats: e.stats,
+                  wishlistMode: true,
+                  friendBadgeLabel: badge,
+                  friendAvatarUrl: friends.isEmpty
+                      ? null
+                      : friends.first.hit.friend.avatarUrl,
+                  friendAccentColor: friends.isEmpty
+                      ? null
+                      : friends.first.hit.friend.accentColor,
+                  onFriendBadgeTap:
+                      friends.isEmpty ? null : () => _openFriendHits(friends),
                   onTap: () async {
                     await Navigator.push(
                       context,
@@ -216,8 +277,6 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                 );
               },
             ),
-            for (final e in _discover)
-              BookFriendsWhoHave(seriesName: e.series.name),
           ],
           if (_electrons.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -249,7 +308,11 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                     '${BookSeriesNormalizer.displaySeriesName(e.series.name)} — Tome ${e.volume.displayNumber}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: const Text('♡ Wishlist'),
+                  subtitle: Text(
+                    bookFriendCardBadgeLabel(_friendsForVolume(e)) == null
+                        ? '♡ Wishlist'
+                        : '♡ Wishlist · ${bookFriendCardBadgeLabel(_friendsForVolume(e))}',
+                  ),
                   trailing: FilledButton(
                     onPressed: () => _buyElectron(e),
                     style: FilledButton.styleFrom(
@@ -268,14 +331,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                     );
                     if (mounted) _load();
                   },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: BookFriendsWhoHave(
-                  seriesName: e.series.name,
-                  volumeItem: e.item,
-                  volumeNumber: e.volume.volumeNumber.round(),
+                  onLongPress: () => _openFriendHits(_friendsForVolume(e)),
                 ),
               ),
             ],
