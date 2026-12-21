@@ -2663,65 +2663,6 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           // --- TABLE VIEW ---
           if (!isShelf) ...[
             Positioned(
-              top: -8,
-              left: isDesktop ? width * 0.06 : 16,
-              right: isDesktop ? width * 0.06 : 16,
-              height: height * 0.28,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (_isBoxOpen) {
-                    _closeBoxWithSuction();
-                    return;
-                  }
-                  if (_selectedGameId != null ||
-                      _highlightedCubbyIndex != null) {
-                    setState(() {
-                      _selectedGameId = null;
-                      _highlightedCubbyIndex = null;
-                      _diceWinnerHaloId = null;
-                    });
-                    return;
-                  }
-                  _sound.playClick();
-                  setState(() => _camera = BoardgameRoomCamera.shelf);
-                },
-                child: isMobile
-                    ? Opacity(
-                        opacity: 0.22,
-                        child: IgnorePointer(
-                          child: ColoredBox(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    _woodColors(_woodTheme)
-                                        .frameDark
-                                        .withValues(alpha: 0.55),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    : ImageFiltered(
-                        imageFilter:
-                            ui.ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
-                        child: Opacity(
-                          opacity: 0.26,
-                          child: IgnorePointer(
-                            child: _buildUShapedWoodenShelf(isDesktop),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-            Positioned(
               left: isDesktop ? width * 0.02 : 6,
               right: isDesktop ? width * 0.02 : 6,
               top: height * 0.18,
@@ -2776,6 +2717,89 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                           ),
                         ),
                       ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            Positioned(
+              top: -8,
+              left: isDesktop ? width * 0.06 : 16,
+              right: isDesktop ? width * 0.06 : 16,
+              height: height * 0.28,
+              child: DragTarget<String>(
+                key: const Key('table-shelf-drop'),
+                onWillAcceptWithDetails: (details) =>
+                    _tableGameIds.contains(details.data),
+                onAcceptWithDetails: (details) => _returnGameToShelf(
+                  details.data,
+                  toast: 'Rangé dans la ludothèque',
+                ),
+                builder: (context, candidates, _) {
+                  final hot = candidates.isNotEmpty;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_isBoxOpen) {
+                        _closeBoxWithSuction();
+                        return;
+                      }
+                      if (_selectedGameId != null ||
+                          _highlightedCubbyIndex != null) {
+                        setState(() {
+                          _selectedGameId = null;
+                          _highlightedCubbyIndex = null;
+                          _diceWinnerHaloId = null;
+                        });
+                        return;
+                      }
+                      _sound.playClick();
+                      setState(() => _camera = BoardgameRoomCamera.shelf);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: hot
+                              ? _amber.withValues(alpha: 0.9)
+                              : Colors.transparent,
+                          width: 1.6,
+                        ),
+                      ),
+                      child: isMobile
+                          ? Opacity(
+                              opacity: 0.22,
+                              child: IgnorePointer(
+                                child: ColoredBox(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          _woodColors(_woodTheme)
+                                              .frameDark
+                                              .withValues(alpha: 0.55),
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ImageFiltered(
+                              imageFilter: ui.ImageFilter.blur(
+                                sigmaX: 3.5,
+                                sigmaY: 3.5,
+                              ),
+                              child: Opacity(
+                                opacity: 0.26,
+                                child: _buildUShapedWoodenShelf(isDesktop),
+                              ),
+                            ),
                     ),
                   );
                 },
@@ -3087,35 +3111,34 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           final rightFlex =
               _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
           final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
-          final unit =
-              (box.maxWidth - gaps) / (leftFlex + 9 + rightFlex);
-          final leftPanelW = unit * leftFlex;
-          final leftVisualW = leftFlex > 0
-              ? math.max(
-                  leftPanelW,
-                  _PerspectiveHitWing.visualWidth(
-                    Size(leftPanelW, box.maxHeight),
-                    Alignment.centerRight,
-                    -0.30,
-                  ),
-                )
-              : 0.0;
-          final centerLeft = leftVisualW + (leftFlex > 0 ? gapW : 0);
-          final rightPanelW = unit * rightFlex;
-          final rightVisualW = rightFlex > 0
-              ? math.max(
-                  rightPanelW,
-                  _PerspectiveHitWing.visualWidth(
-                    Size(rightPanelW, box.maxHeight),
-                    Alignment.centerLeft,
-                    0.30,
-                  ),
-                )
-              : 0.0;
-          final centerW = math.max(
-            48.0,
-            box.maxWidth - gaps - leftVisualW - rightVisualW,
-          );
+          var insetL = 0.0;
+          var insetR = 0.0;
+          var leftW = 0.0;
+          var centerW = 0.0;
+          for (var pass = 0; pass < 2; pass++) {
+            final unit = (box.maxWidth - gaps - insetL - insetR) /
+                (leftFlex + 9 + rightFlex);
+            leftW = unit * leftFlex;
+            final rightW = unit * rightFlex;
+            centerW = unit * 9;
+            if (leftFlex > 0) {
+              final visual = _PerspectiveHitWing.visualRect(
+                Size(leftW, box.maxHeight),
+                Alignment.centerRight,
+                -0.30,
+              );
+              insetL = math.max(0.0, -visual.left);
+            }
+            if (rightFlex > 0) {
+              final visual = _PerspectiveHitWing.visualRect(
+                Size(rightW, box.maxHeight),
+                Alignment.centerLeft,
+                0.30,
+              );
+              insetR = math.max(0.0, visual.right - rightW);
+            }
+          }
+          final centerLeft = insetL + leftW + (leftFlex > 0 ? gapW : 0);
           final plantLeft =
               (centerLeft + centerW - plantW - 4).clamp(0.0, box.maxWidth - plantW);
           return Stack(
@@ -3976,23 +3999,27 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       required Alignment hinge,
       required double rotY,
       required bool hingeOnRight,
-      required double panelWidth,
+      required Size panelSize,
+      required Key panelKey,
     }) {
       // La rotation 3D décale le dessin hors de la boîte de layout : sans
       // cette enveloppe, le bord visible de l’aile ne reçoit plus le pointeur.
       return _PerspectiveHitWing(
         hinge: hinge,
         rotY: rotY,
-        panelWidth: panelWidth,
+        panelSize: panelSize,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _kallaxShelfPanel(
-              indices: indices,
-              cols: cols,
-              wood: wood,
-              isZoomed: isZoomed,
-              gap: gap,
+            KeyedSubtree(
+              key: panelKey,
+              child: _kallaxShelfPanel(
+                indices: indices,
+                cols: cols,
+                wood: wood,
+                isZoomed: isZoomed,
+                gap: gap,
+              ),
             ),
             // Ombre de charnière (bord intérieur → centre).
             Positioned(
@@ -4032,72 +4059,118 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         final rightFlex =
             _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
         final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
-        final unit = (constraints.maxWidth - gaps) / (leftFlex + 9 + rightFlex);
-        final leftPanelW = unit * leftFlex;
-        final rightPanelW = unit * rightFlex;
-        final leftVisualW = leftFlex > 0
-            ? math.max(
-                leftPanelW,
-                _PerspectiveHitWing.visualWidth(
-                  Size(leftPanelW, constraints.maxHeight),
-                  Alignment.centerRight,
-                  -0.30,
-                ),
-              )
-            : 0.0;
-        final rightVisualW = rightFlex > 0
-            ? math.max(
-                rightPanelW,
-                _PerspectiveHitWing.visualWidth(
-                  Size(rightPanelW, constraints.maxHeight),
-                  Alignment.centerLeft,
-                  0.30,
-                ),
-              )
-            : 0.0;
-        final centerW = math.max(
-          48.0,
-          constraints.maxWidth - gaps - leftVisualW - rightVisualW,
-        );
+        // La perspective agrandit le bord extérieur : on réserve cette marge
+        // pour que les ailes restent alignées avec le centre et saisissables.
+        var insetL = 0.0;
+        var insetR = 0.0;
+        var insetT = 0.0;
+        var insetB = 0.0;
+        late double leftW;
+        late double rightW;
+        late double centerW;
+        late double height;
+        for (var pass = 0; pass < 2; pass++) {
+          final unit =
+              (constraints.maxWidth - gaps - insetL - insetR) /
+              (leftFlex + 9 + rightFlex);
+          leftW = unit * leftFlex;
+          rightW = unit * rightFlex;
+          centerW = unit * 9;
+          height = constraints.maxHeight - insetT - insetB;
+          if (leftFlex > 0) {
+            final visual = _PerspectiveHitWing.visualRect(
+              Size(leftW, height),
+              Alignment.centerRight,
+              -0.30,
+            );
+            insetL = math.max(0.0, -visual.left);
+            insetT = math.max(insetT, -visual.top);
+            insetB = math.max(insetB, visual.bottom - height);
+          }
+          if (rightFlex > 0) {
+            final visual = _PerspectiveHitWing.visualRect(
+              Size(rightW, height),
+              Alignment.centerLeft,
+              0.30,
+            );
+            insetR = math.max(0.0, visual.right - rightW);
+            insetT = math.max(insetT, -visual.top);
+            insetB = math.max(insetB, visual.bottom - height);
+          }
+        }
+        final leftSlot = insetL;
+        final centerSlot = insetL + leftW + (leftFlex > 0 ? gapW : 0);
+        final rightSlot = centerSlot + centerW + (rightFlex > 0 ? gapW : 0);
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        Widget placedWing({
+          required double slotLeft,
+          required double panelW,
+          required List<int> indices,
+          required int cols,
+          required Alignment hinge,
+          required double rotY,
+          required bool hingeOnRight,
+          required Key panelKey,
+        }) {
+          final panelSize = Size(panelW, height);
+          final visual = _PerspectiveHitWing.visualRect(panelSize, hinge, rotY);
+          return Positioned(
+            left: slotLeft + visual.left,
+            top: insetT + visual.top,
+            width: visual.width,
+            height: visual.height,
+            child: wing(
+              indices: indices,
+              cols: cols,
+              hinge: hinge,
+              rotY: rotY,
+              hingeOnRight: hingeOnRight,
+              panelSize: panelSize,
+              panelKey: panelKey,
+            ),
+          );
+        }
+
+        return Stack(
+          clipBehavior: Clip.none,
           children: [
             if (leftFlex > 0)
-              SizedBox(
-                width: leftVisualW,
-                child: wing(
-                  indices: _kallax.leftIndices,
-                  cols: _kallax.leftWingCols,
-                  hinge: Alignment.centerRight,
-                  rotY: -0.30,
-                  hingeOnRight: true,
-                  panelWidth: leftPanelW,
-                ),
+              placedWing(
+                slotLeft: leftSlot,
+                panelW: leftW,
+                indices: _kallax.leftIndices,
+                cols: _kallax.leftWingCols,
+                hinge: Alignment.centerRight,
+                rotY: -0.30,
+                hingeOnRight: true,
+                panelKey: const Key('shelf-panel-left'),
               ),
-            if (leftFlex > 0) const SizedBox(width: gapW),
-            SizedBox(
+            Positioned(
+              left: centerSlot,
+              top: insetT,
               width: centerW,
-              child: _kallaxShelfPanel(
-                indices: _kallax.centerIndices,
-                cols: _kallax.centerCols,
-                wood: wood,
-                isZoomed: isZoomed,
-                gap: gap,
+              height: height,
+              child: KeyedSubtree(
+                key: const Key('shelf-panel-center'),
+                child: _kallaxShelfPanel(
+                  indices: _kallax.centerIndices,
+                  cols: _kallax.centerCols,
+                  wood: wood,
+                  isZoomed: isZoomed,
+                  gap: gap,
+                ),
               ),
             ),
-            if (rightFlex > 0) const SizedBox(width: gapW),
             if (rightFlex > 0)
-              SizedBox(
-                width: rightVisualW,
-                child: wing(
-                  indices: _kallax.rightIndices,
-                  cols: _kallax.rightWingCols,
-                  hinge: Alignment.centerLeft,
-                  rotY: 0.30,
-                  hingeOnRight: false,
-                  panelWidth: rightPanelW,
-                ),
+              placedWing(
+                slotLeft: rightSlot,
+                panelW: rightW,
+                indices: _kallax.rightIndices,
+                cols: _kallax.rightWingCols,
+                hinge: Alignment.centerLeft,
+                rotY: 0.30,
+                hingeOnRight: false,
+                panelKey: const Key('shelf-panel-right'),
               ),
           ],
         );
@@ -4683,6 +4756,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                       }
                     },
                     child: Draggable<String>(
+                      key: Key('table-game-${item.id}'),
                       data: item.id,
                       feedback: Material(
                         color: Colors.transparent,
@@ -4810,23 +4884,41 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     final gap = isDesktop ? 18.0 : (isMobile ? 10.0 : 12.0);
 
     Widget box(BoardgameTableItem item) {
-      return GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          _sound.playCardRustle();
-          _openGameActionsSheet(
-            item,
-            source: _GameSheetSource.table,
-          );
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: _buildTableBox3D(
-            item,
-            width: baseW,
-            isHovered: _selectedGameId == item.id,
-            lightShadow: isMobile,
-            cacheWidth: isMobile ? 280 : 340,
+      final face = _buildTableBox3D(
+        item,
+        width: baseW,
+        isHovered: _selectedGameId == item.id,
+        lightShadow: isMobile,
+        cacheWidth: isMobile ? 280 : 340,
+      );
+      return _shelfItemDraggable(
+        gameId: item.id,
+        feedback: Material(
+          color: Colors.transparent,
+          child: SizedBox(
+            width: baseW * 0.9,
+            height: baseW * 0.95,
+            child: _buildTableBox3D(
+              item,
+              width: baseW * 0.9,
+              isHovered: true,
+            ),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.25, child: face),
+        child: GestureDetector(
+          key: Key('table-game-${item.id}'),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            _sound.playCardRustle();
+            _openGameActionsSheet(
+              item,
+              source: _GameSheetSource.table,
+            );
+          },
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: face,
           ),
         ),
       );
@@ -5934,13 +6026,13 @@ class _PerspectiveHitWing extends SingleChildRenderObjectWidget {
   const _PerspectiveHitWing({
     required this.hinge,
     required this.rotY,
-    required this.panelWidth,
+    required this.panelSize,
     required super.child,
   });
 
   final Alignment hinge;
   final double rotY;
-  final double panelWidth;
+  final Size panelSize;
 
   static Matrix4 transformFor(Size size, Alignment hinge, double rotY) {
     final matrix = Matrix4.identity()
@@ -5974,17 +6066,12 @@ class _PerspectiveHitWing extends SingleChildRenderObjectWidget {
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
-  static double visualWidth(Size panel, Alignment hinge, double rotY) {
-    if (panel.width <= 0 || panel.height <= 0) return panel.width;
-    return visualRect(panel, hinge, rotY).width;
-  }
-
   @override
   RenderObject createRenderObject(BuildContext context) {
     return _RenderPerspectiveHitWing(
       hinge: hinge,
       rotY: rotY,
-      panelWidth: panelWidth,
+      panelSize: panelSize,
     );
   }
 
@@ -5996,7 +6083,7 @@ class _PerspectiveHitWing extends SingleChildRenderObjectWidget {
     renderObject
       ..hinge = hinge
       ..rotY = rotY
-      ..panelWidth = panelWidth;
+      ..panelSize = panelSize;
   }
 }
 
@@ -6005,10 +6092,10 @@ class _RenderPerspectiveHitWing extends RenderBox
   _RenderPerspectiveHitWing({
     required Alignment hinge,
     required double rotY,
-    required double panelWidth,
+    required Size panelSize,
   })  : _hinge = hinge,
         _rotY = rotY,
-        _panelWidth = panelWidth;
+        _panelSize = panelSize;
 
   Alignment _hinge;
   Alignment get hinge => _hinge;
@@ -6026,11 +6113,11 @@ class _RenderPerspectiveHitWing extends RenderBox
     markNeedsLayout();
   }
 
-  double _panelWidth;
-  double get panelWidth => _panelWidth;
-  set panelWidth(double value) {
-    if (_panelWidth == value) return;
-    _panelWidth = value;
+  Size _panelSize;
+  Size get panelSize => _panelSize;
+  set panelSize(Size value) {
+    if (_panelSize == value) return;
+    _panelSize = value;
     markNeedsLayout();
   }
 
@@ -6041,32 +6128,16 @@ class _RenderPerspectiveHitWing extends RenderBox
     return _PerspectiveHitWing.transformFor(childSize, hinge, rotY);
   }
 
-  Offset get _childOffset {
-    // Charnière collée au meuble central : le surplus visuel part vers l’extérieur.
-    final visual = _visual;
-    if (hinge.x >= 0) {
-      return Offset(size.width - (child?.size.width ?? 0), -visual.top);
-    }
-    return Offset(-visual.left, -visual.top);
-  }
+  Offset get _childOffset => Offset(-_visual.left, -_visual.top);
 
   @override
   void performLayout() {
-    final panelW = math.min(panelWidth, constraints.maxWidth);
     child!.layout(
-      BoxConstraints.tightFor(
-        width: panelW,
-        height: constraints.maxHeight,
-      ),
+      BoxConstraints.tight(panelSize),
       parentUsesSize: true,
     );
     _visual = _PerspectiveHitWing.visualRect(child!.size, hinge, rotY);
-    size = constraints.constrain(
-      Size(
-        math.max(constraints.maxWidth, _visual.width),
-        constraints.maxHeight,
-      ),
-    );
+    size = constraints.constrain(Size(_visual.width, _visual.height));
   }
 
   @override
