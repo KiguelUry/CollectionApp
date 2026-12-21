@@ -141,6 +141,9 @@ String notificationTitle(AppNotification n) {
           : '$who vous invite dans le groupe « $group »';
     case AppNotificationType.itemRecommendation:
       final title = n.payload['title']?.toString().trim() ?? 'un objet';
+      if (n.isFriendMessage) {
+        return '$who t\'a écrit à propos de « $title »';
+      }
       return '$who vous recommande « $title »';
     case AppNotificationType.playShared:
       final game = n.payload['game_title']?.toString().trim() ?? 'un jeu';

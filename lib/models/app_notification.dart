@@ -89,7 +89,10 @@ class AppNotification {
   bool get isUnread => status == AppNotificationStatus.unread;
 
   /// Notification purement informative (pas de bouton accepter / refuser).
+  bool get isFriendMessage => payload['kind']?.toString() == 'friend_message';
+
   bool get isInformational =>
+      isFriendMessage ||
       type == AppNotificationType.friendAccepted ||
       type == AppNotificationType.activityReaction ||
       type == AppNotificationType.loanDecision ||

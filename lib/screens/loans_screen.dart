@@ -8,6 +8,7 @@ import '../utils/notification_grouping.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
 import 'item_detail_screen.dart';
+import 'loan_request_screen.dart';
 
 /// Prêts en cours + demandes d'emprunt en attente.
 class LoansScreen extends StatefulWidget {
@@ -213,25 +214,16 @@ class _LoansScreenState extends State<LoansScreen>
   }
 
   Widget _buildLoansTab() {
-    if (_loans.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            SizedBox(height: MediaQuery.sizeOf(context).height * 0.2),
-            _buildEmptyLoans(),
-          ],
-        ),
-      );
-    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
-        itemCount: _loans.length,
+        itemCount: _loans.isEmpty ? 2 : _loans.length + 1,
         itemBuilder: (context, index) {
-          final item = _loans[index];
+          if (index == 0) return _buildBorrowEntry();
+          if (_loans.isEmpty) return _buildEmptyLoans();
+          final item = _loans[index - 1];
           final loanAccent = _loanAccent(item);
           final recover = _needsRecover(item);
           return Card(
@@ -435,6 +427,41 @@ class _LoansScreenState extends State<LoansScreen>
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildBorrowEntry() {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: scheme.primaryContainer.withValues(alpha: 0.45),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Demander un prêt',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Pars d\'un ami et parcours sa collection, ou cherche un objet '
+              'pour voir quels amis l\'ont déjà.',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LoanRequestScreen()),
+              ),
+              icon: const Icon(Icons.handshake_outlined),
+              label: const Text('Chercher un objet à emprunter'),
+            ),
+          ],
+        ),
       ),
     );
   }

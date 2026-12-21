@@ -28,14 +28,17 @@ class _FriendItemActionsState extends State<FriendItemActions> {
   late FriendOverlapKind _overlap = widget.overlap ?? FriendOverlapKind.none;
 
   Future<void> _borrow() async {
-    final messageCtrl = TextEditingController();
+    final messageCtrl = TextEditingController(
+      text:
+          'Salut, j\'aimerais emprunter « ${widget.item.title} ». Tu serais d\'accord ?',
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Emprunter « ${widget.item.title} »'),
         content: TextField(
           controller: messageCtrl,
-          maxLength: 140,
+          maxLength: 280,
           decoration: InputDecoration(
             hintText: 'Un mot pour ${widget.friendUsername} (optionnel)',
           ),

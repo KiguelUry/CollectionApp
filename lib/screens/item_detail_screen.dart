@@ -64,6 +64,7 @@ import '../widgets/temporary_loan_toggle.dart';
 import '../widgets/cost_per_play_badge.dart';
 import '../widgets/recommend_to_friend_button.dart';
 import '../utils/wishlist_market_metadata.dart';
+import '../widgets/wishlist/wishlist_friends_bento.dart';
 import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
@@ -1504,6 +1505,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ],
                     if (!ro && isWishlist) ...[
                       _buildWishlistPurchaseBlock(ro),
+                      const SizedBox(height: 16),
+                      WishlistFriendsBento(item: _item),
                       const SizedBox(height: 16),
                     ],
                     if (!isBoardgame)

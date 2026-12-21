@@ -3314,6 +3314,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }
 
   Future<void> _openRelocateSheet(BoardgameTableItem item) async {
+    final onTable = _tableGameIds.contains(item.id);
+    const tableChoice = 3;
     final choice = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: const Color(0xFF1A1A1F),
@@ -3356,6 +3358,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                   ),
                 ),
               ),
+              if (!onTable) row(tableChoice, 'Table'),
               row(0, 'Gauche'),
               row(1, 'Centre'),
               row(2, 'Droite'),
@@ -3366,6 +3369,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       },
     );
     if (choice == null || !mounted) return;
+    if (choice == tableChoice) {
+      _dropGameOnTable(item.id);
+      return;
+    }
     setState(() {
       _relocateGameId = item.id;
       _relocatePickCubby = true;
@@ -3774,12 +3781,13 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 56,
-                    height: 72,
+                    width: 64,
+                    height: 64,
                     child: item.imageUrl != null && item.imageUrl!.isNotEmpty
                         ? BggNetworkImage(
                             url: item.imageUrl!,
-                            fit: BoxFit.cover,
+                            fit: BoxFit.contain,
+                            boxedCover: true,
                           )
                         : Container(
                             color: const Color(0xFF27272A),
@@ -3895,6 +3903,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                 onPressed: () {
                   Navigator.pop(sheetCtx);
                   widget.onOpenGame(item);
+                },
+              ),
+              const SizedBox(height: 8),
+              actionBtn(
+                label: 'Déplacer vers…',
+                icon: Icons.open_with_rounded,
+                onPressed: () {
+                  Navigator.pop(sheetCtx);
+                  unawaited(_openRelocateSheet(item));
                 },
               ),
               const SizedBox(height: 8),
