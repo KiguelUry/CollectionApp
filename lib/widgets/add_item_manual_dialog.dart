@@ -176,7 +176,7 @@ class _AddItemManualDialogState extends State<AddItemManualDialog> {
       'image_url': _imageUrlController.text.trim().isEmpty
           ? null
           : _imageUrlController.text.trim(),
-      if (subcategory != null) 'subcategory': subcategory,
+      'subcategory': ?subcategory,
       if (metadata != null && metadata.isNotEmpty) 'metadata': metadata,
     });
   }

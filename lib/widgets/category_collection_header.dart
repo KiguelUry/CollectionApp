@@ -134,6 +134,10 @@ class CategoryCollectionHeader extends StatelessWidget {
               ),
               TabBar(
                 controller: tabController,
+                isScrollable: MediaQuery.sizeOf(context).width >= 900,
+                tabAlignment: MediaQuery.sizeOf(context).width >= 900
+                    ? TabAlignment.center
+                    : TabAlignment.fill,
                 indicatorColor: onAccent,
                 labelColor: onAccent,
                 unselectedLabelColor: onAccent.withValues(alpha: 0.65),

@@ -215,7 +215,7 @@ class GroupCommunityService {
       'group_id': groupId,
       'author_id': _userId,
       'message': message.trim(),
-      if (itemId != null) 'item_id': itemId,
+      'item_id': ?itemId,
       'catalog_payload': catalogPayload ?? {},
     });
   }

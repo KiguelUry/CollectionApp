@@ -93,7 +93,7 @@ class MarketplaceService {
       'sender_id': me,
       'owner_id': listing.ownerId,
       'message': message.trim(),
-      if (proposedItemId != null) 'proposed_item_id': proposedItemId,
+      'proposed_item_id': ?proposedItemId,
     });
   }
 

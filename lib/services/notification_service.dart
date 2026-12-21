@@ -256,7 +256,7 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
       'accept_group_items_batch_offer',
       params: {
         'p_notification_id': n.id,
-        if (selectedItemIds != null) 'p_selected_item_ids': selectedItemIds,
+        'p_selected_item_ids': ?selectedItemIds,
       },
     );
     _replaceLocal([n.id], AppNotificationStatus.accepted);

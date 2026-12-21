@@ -14,7 +14,7 @@ Future<void> persistOwnedQuantity({
   final qty = quantity.clamp(0, 9999);
   final payload = <String, dynamic>{
     'quantity': qty,
-    if (metadata != null) 'metadata': metadata,
+    'metadata': ?metadata,
   };
   await Supabase.instance.client
       .from('collection_items')

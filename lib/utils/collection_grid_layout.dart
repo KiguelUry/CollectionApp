@@ -27,7 +27,18 @@ abstract final class CollectionGridLayout {
   static int crossAxisCount(BuildContext context, {int mobile = 3}) =>
       columns(context, mobile: mobile);
 
-  static int hubColumns(BuildContext context) => columns(context, mobile: 2);
+  static int hubColumns(BuildContext context) =>
+      hubColumnsForWidth(MediaQuery.sizeOf(context).width);
+
+  /// Colonnes du hub d’accueil selon la largeur réelle, web ou desktop natif.
+  static int hubColumnsForWidth(double width) {
+    const mobile = 2;
+    if (width < 600) return mobile;
+    if (width < 900) return mobile + 3;
+    if (width < 1200) return mobile + 4;
+    if (width < 1600) return mobile + 5;
+    return mobile + 6;
+  }
 
   static int tcgCardColumns(BuildContext context) =>
       columns(context, mobile: 3);

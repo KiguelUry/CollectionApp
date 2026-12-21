@@ -160,31 +160,33 @@ class _LoanItemDialogState extends State<LoanItemDialog> {
                   else
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 240),
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          for (final f in _friends)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: FriendAvatarButton(
-                                profileId: f['profile_id'] as String,
-                                username: f['username'] as String? ?? 'Ami',
-                                avatarUrl: f['avatar_url'] as String?,
-                                accentColor: f['accent_color'] as String?,
+                      child: RadioGroup<String>(
+                        groupValue: _selectedProfileId,
+                        onChanged: (v) =>
+                            setState(() => _selectedProfileId = v),
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: [
+                            for (final f in _friends)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: FriendAvatarButton(
+                                  profileId: f['profile_id'] as String,
+                                  username: f['username'] as String? ?? 'Ami',
+                                  avatarUrl: f['avatar_url'] as String?,
+                                  accentColor: f['accent_color'] as String?,
+                                ),
+                                title: Text(f['username'] as String? ?? 'Ami'),
+                                trailing: Radio<String>(
+                                  value: f['profile_id'] as String,
+                                ),
+                                onTap: () => setState(
+                                  () => _selectedProfileId =
+                                      f['profile_id'] as String,
+                                ),
                               ),
-                              title: Text(f['username'] as String? ?? 'Ami'),
-                              trailing: Radio<String>(
-                                value: f['profile_id'] as String,
-                                groupValue: _selectedProfileId,
-                                onChanged: (v) =>
-                                    setState(() => _selectedProfileId = v),
-                              ),
-                              onTap: () => setState(
-                                () => _selectedProfileId =
-                                    f['profile_id'] as String,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                 ],

@@ -49,7 +49,7 @@ class DiscogsService {
       final url = Uri.https('api.discogs.com', '/database/search', {
         'q': q,
         'type': 'release',
-        if (fmt != null) 'format': fmt,
+        'format': ?fmt,
         'per_page': '${limit.clamp(1, 50)}',
       });
       final response = await http.get(url, headers: _headers);
@@ -89,7 +89,7 @@ class DiscogsService {
           page ?? (DateTime.now().millisecondsSinceEpoch % 10) + 1;
       final url = Uri.https('api.discogs.com', '/database/search', {
         'type': 'release',
-        if (fmt != null) 'format': fmt,
+        'format': ?fmt,
         if (style != null && style.isNotEmpty) 'style': style,
         'sort': resolvedSort,
         'sort_order': sortOrder,
@@ -143,7 +143,7 @@ class DiscogsService {
       final url = Uri.https('api.discogs.com', '/database/search', {
         'catno': q,
         'type': 'release',
-        if (fmt != null) 'format': fmt,
+        'format': ?fmt,
         'per_page': '8',
       });
       final response = await http.get(url, headers: _headers);
@@ -171,7 +171,7 @@ class DiscogsService {
       final url = Uri.https('api.discogs.com', '/database/search', {
         'barcode': cleaned,
         'type': 'release',
-        if (fmt != null) 'format': fmt,
+        'format': ?fmt,
         'per_page': '8',
       });
       final response = await http.get(url, headers: _headers);
@@ -379,7 +379,7 @@ class DiscogsService {
       if (catnos.isNotEmpty) 'catalog_number': catnos,
       if (country.isNotEmpty) 'country': country,
       if (formatLabel.isNotEmpty) 'pressing_format': formatLabel,
-      if (rpm != null) 'rpm': rpm,
+      'rpm': ?rpm,
       if (barcode.isNotEmpty) 'barcode': barcode,
       if (want.isNotEmpty) 'discogs_want': want,
       if (have.isNotEmpty) 'discogs_have': have,
@@ -742,7 +742,7 @@ class DiscogsService {
           'catalog_number': raw['catno']?.toString() ?? '',
           'pressing_format': formats,
           'format': fmt.dbValue,
-          if (rpm != null) 'rpm': rpm,
+          'rpm': ?rpm,
           'image_url': raw['thumb']?.toString() ?? '',
           'discogs_release_id': rid,
           'discogs_master_id': id,
@@ -809,7 +809,7 @@ class DiscogsService {
 
     // 1) même format si fourni, 2) tous formats.
     final queries = <MediaFormat?>[
-      if (format != null) format,
+      ?format,
       null,
     ];
     for (final fmt in queries) {

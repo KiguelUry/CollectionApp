@@ -856,6 +856,7 @@ class BookItemAddCoordinator {
         // Ajout série entière (sans tome précis) → plage possédée + ouverture dossier.
         if (!parsed.hasVolume && context.mounted) {
           final series = await _seriesService.fetchSeriesById(resolved.seriesId);
+          if (!context.mounted) return;
           final total = series?.expectedVolumeCount ?? estimated ?? 1;
           final range = await showBookOwnedRangeDialog(
             context,
@@ -975,8 +976,8 @@ class BookItemAddCoordinator {
             ((existing['quantity'] as int?) ?? 1) + options.quantity;
         await client.from('collection_items').update({
           'quantity': newQty,
-          if (seriesId != null) 'series_id': seriesId,
-          if (volumeId != null) 'volume_id': volumeId,
+          'series_id': ?seriesId,
+          'volume_id': ?volumeId,
         }).eq('id', existing['id']);
         message = 'Quantité mise à jour ($newQty)';
       } else {

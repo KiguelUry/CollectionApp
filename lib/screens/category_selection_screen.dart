@@ -32,6 +32,7 @@ import '../widgets/onboarding/onboarding_flow.dart';
 import '../services/profile_cache_service.dart';
 import '../widgets/notifications/notification_bell.dart';
 import '../navigation/app_route_observer.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/profile_avatar.dart';
 import 'category_manage_screen.dart';
 import 'wildlife/wildlife_collection_screen.dart';
@@ -545,7 +546,9 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
         ],
       ),
       drawer: const MainDrawer(),
-      body: NotificationListener<ScrollNotification>(
+      body: CenteredContentContainer(
+        maxWidth: 1280,
+        child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.metrics.axis != Axis.vertical) return false;
           final fold = notification.metrics.pixels > 28;
@@ -633,21 +636,31 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
             Expanded(
               child: _loadingCounts
                   ? const Center(child: CircularProgressIndicator())
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(16),
-                      addAutomaticKeepAlives: false,
-                      gridDelegate: CollectionGridLayout.gridDelegate(
-                        context,
-                        mobileColumns: 2,
-                        childAspectRatio: 0.88,
-                        spacing: 14,
-                      ),
-                      itemCount: _gridItemCount,
-                      itemBuilder: (context, index) => _buildGridItem(index),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = CollectionGridLayout.hubColumnsForWidth(
+                          constraints.maxWidth,
+                        );
+                        return GridView.builder(
+                          padding: const EdgeInsets.all(16),
+                          addAutomaticKeepAlives: false,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                            childAspectRatio: 0.88,
+                          ),
+                          itemCount: _gridItemCount,
+                          itemBuilder: (context, index) =>
+                              _buildGridItem(index),
+                        );
+                      },
                     ),
             ),
           ],
         ),
+      ),
       ),
       ),
     );

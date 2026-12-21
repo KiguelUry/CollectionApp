@@ -98,6 +98,7 @@ Future<void> quickAddBoardgameFromCatalog(
     if (playingTime != null && playingTime <= 0) playingTime = null;
   }
 
+  if (!context.mounted) return;
   await showDialog(
     context: context,
     builder: (dialogContext) => AddItemOptionsDialog(

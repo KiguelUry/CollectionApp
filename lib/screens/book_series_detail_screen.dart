@@ -1195,10 +1195,14 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
             ],
           ),
           if (_synopsisVisible)
-            LayoutBuilder(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: LayoutBuilder(
               builder: (context, constraints) {
                 final maxChars = BookVfEdition.synopsisMaxCharsForWidth(
-                  MediaQuery.sizeOf(context).width,
+                  constraints.maxWidth,
                 );
                 final pages = BookVfEdition.synopsisPages(
                   text,
@@ -1284,6 +1288,8 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   ),
                 );
               },
+                ),
+              ),
             ),
         ],
       ),
@@ -1495,11 +1501,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     value: value,
-                    groupValue: pref,
                     title: Text(label, style: const TextStyle(fontSize: 13)),
-                    onChanged: (v) {
-                      if (v != null) savePref(v);
-                    },
                   );
                 }
 
@@ -1581,21 +1583,31 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                         'Afficher sur la puce ★',
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      prefRadio(
-                        SeriesRatingDisplayPref.auto,
-                        'Auto (globale → moyenne → communauté)',
-                      ),
-                      prefRadio(
-                        SeriesRatingDisplayPref.global,
-                        'Note globale',
-                      ),
-                      prefRadio(
-                        SeriesRatingDisplayPref.average,
-                        'Moyenne des tomes',
-                      ),
-                      prefRadio(
-                        SeriesRatingDisplayPref.community,
-                        'Note communauté',
+                      RadioGroup<SeriesRatingDisplayPref>(
+                        groupValue: pref,
+                        onChanged: (v) {
+                          if (v != null) savePref(v);
+                        },
+                        child: Column(
+                          children: [
+                            prefRadio(
+                              SeriesRatingDisplayPref.auto,
+                              'Auto (globale → moyenne → communauté)',
+                            ),
+                            prefRadio(
+                              SeriesRatingDisplayPref.global,
+                              'Note globale',
+                            ),
+                            prefRadio(
+                              SeriesRatingDisplayPref.average,
+                              'Moyenne des tomes',
+                            ),
+                            prefRadio(
+                              SeriesRatingDisplayPref.community,
+                              'Note communauté',
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

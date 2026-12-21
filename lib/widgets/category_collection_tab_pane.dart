@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 
 import '../models/card_subcategory.dart';
@@ -132,10 +133,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   String? _highlightItemId;
   Timer? _highlightTimer;
 
-  /// Cache filtre / options dérivées (évite le recalcul à chaque rebuild scroll).
-  List<CollectionItem>? _cachedFiltered;
-  List<CollectionItem>? _filterItemsRef;
-  CollectionListFilters? _filterFiltersRef;
+  /// Cache du regroupement (évite le recalcul à chaque rebuild scroll).
   List<GroupedCollectionItem>? _cachedGrouped;
   List<CollectionItem>? _groupedSourceRef;
 
@@ -170,8 +168,6 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   }
 
   void _invalidateFilterCache() {
-    _cachedFiltered = null;
-    _filterItemsRef = null;
     _cachedGrouped = null;
     _groupedSourceRef = null;
     _visibleCount = _pageSize;
@@ -205,9 +201,6 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
           .where((i) => i.metadata?['format']?.toString() == fmt.dbValue)
           .toList();
     }
-    _cachedFiltered = filtered;
-    _filterItemsRef = widget.items;
-    _filterFiltersRef = _filters;
     _cachedGrouped = null;
     _groupedSourceRef = null;
     return filtered;
@@ -775,7 +768,7 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
               physics: const AlwaysScrollableScrollPhysics(
                 parent: ClampingScrollPhysics(),
               ),
-              cacheExtent: 400,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(400),
               slivers: [
                 SliverAppBar(
                   floating: false,

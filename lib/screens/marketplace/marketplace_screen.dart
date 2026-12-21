@@ -87,7 +87,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     : ListView.separated(
                         padding: const EdgeInsets.all(12),
                         itemCount: _listings.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final entry = _listings[index];
                           return _ListingCard(

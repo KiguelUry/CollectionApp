@@ -29,6 +29,7 @@ import '../utils/pantheon_ranking.dart';
 import '../widgets/boardgame_shelf_showcase.dart';
 import '../widgets/collection_cover_image.dart';
 import '../widgets/collection_item_tile.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/profile/own_profile_panel.dart';
 import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/profile_avatar.dart';
@@ -998,23 +999,26 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
 
   Widget _buildProfile() {
     if (_mine) {
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          48 + MediaQuery.paddingOf(context).bottom,
+      return CenteredContentContainer(
+        maxWidth: 1200,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            48 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            const OwnProfilePanel(),
+            const SizedBox(height: 12),
+            _profileStats(),
+            const SizedBox(height: 16),
+            _pantheonBlock(),
+            const SizedBox(height: 16),
+            _shelfBlock(),
+          ],
         ),
-        children: [
-          const OwnProfilePanel(),
-          const SizedBox(height: 12),
-          _profileStats(),
-          const SizedBox(height: 16),
-          _pantheonBlock(),
-          const SizedBox(height: 16),
-          _shelfBlock(),
-        ],
       );
     }
     return Center(

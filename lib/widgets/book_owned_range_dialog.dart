@@ -96,26 +96,30 @@ class _BookOwnedRangeDialogState extends State<_BookOwnedRangeDialog> {
               style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
             ),
             const SizedBox(height: 8),
-            RadioListTile<BookOwnedRangeChoice>(
-              value: BookOwnedRangeChoice.none,
+            RadioGroup<BookOwnedRangeChoice>(
               groupValue: _choice,
-              title: const Text('Aucun'),
-              dense: true,
-              onChanged: (v) => setState(() => _choice = v!),
-            ),
-            RadioListTile<BookOwnedRangeChoice>(
-              value: BookOwnedRangeChoice.all,
-              groupValue: _choice,
-              title: Text('Tous (1 → ${widget.totalVolumes})'),
-              dense: true,
-              onChanged: (v) => setState(() => _choice = v!),
-            ),
-            RadioListTile<BookOwnedRangeChoice>(
-              value: BookOwnedRangeChoice.range,
-              groupValue: _choice,
-              title: const Text('Du tome X au tome Y'),
-              dense: true,
-              onChanged: (v) => setState(() => _choice = v!),
+              onChanged: (v) {
+                if (v != null) setState(() => _choice = v);
+              },
+              child: Column(
+                children: [
+                  RadioListTile<BookOwnedRangeChoice>(
+                    value: BookOwnedRangeChoice.none,
+                    title: const Text('Aucun'),
+                    dense: true,
+                  ),
+                  RadioListTile<BookOwnedRangeChoice>(
+                    value: BookOwnedRangeChoice.all,
+                    title: Text('Tous (1 → ${widget.totalVolumes})'),
+                    dense: true,
+                  ),
+                  RadioListTile<BookOwnedRangeChoice>(
+                    value: BookOwnedRangeChoice.range,
+                    title: const Text('Du tome X au tome Y'),
+                    dense: true,
+                  ),
+                ],
+              ),
             ),
             if (_choice == BookOwnedRangeChoice.range) ...[
               const SizedBox(height: 8),

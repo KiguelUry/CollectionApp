@@ -417,19 +417,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Affichage de la note'),
                 subtitle: Text(_settings.tileRatingDisplayMode.label),
               ),
-              for (final mode in TileRatingDisplayMode.values)
-                RadioListTile<TileRatingDisplayMode>(
-                  dense: true,
-                  title: Text(mode.label),
-                  value: mode,
-                  groupValue: _settings.tileRatingDisplayMode,
-                  activeColor: mode == TileRatingDisplayMode.alwaysCommunity
-                      ? RatingColors.community
-                      : RatingColors.personal,
-                  onChanged: (v) {
-                    if (v != null) _settings.setTileRatingDisplayMode(v);
-                  },
+              RadioGroup<TileRatingDisplayMode>(
+                groupValue: _settings.tileRatingDisplayMode,
+                onChanged: (v) {
+                  if (v != null) _settings.setTileRatingDisplayMode(v);
+                },
+                child: Column(
+                  children: [
+                    for (final mode in TileRatingDisplayMode.values)
+                      RadioListTile<TileRatingDisplayMode>(
+                        dense: true,
+                        title: Text(mode.label),
+                        value: mode,
+                        activeColor:
+                            mode == TileRatingDisplayMode.alwaysCommunity
+                                ? RatingColors.community
+                                : RatingColors.personal,
+                      ),
+                  ],
                 ),
+              ),
               SwitchListTile(
                 title: const Text('Notifications'),
                 value: _settings.notificationsEnabled,

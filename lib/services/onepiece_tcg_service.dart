@@ -203,7 +203,7 @@ class OnepieceTcgService {
         'block_name': block,
         'series_name': block,
         'card_number': cardSetId,
-        if (rarity != null) 'rarity': rarity,
+        'rarity': ?rarity,
         if (OnepieceCardUtils.isParallel(card)) 'is_parallel': 'true',
         'source': 'optcg',
       },

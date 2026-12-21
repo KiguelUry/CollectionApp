@@ -95,7 +95,7 @@ class MetadataPurgeService {
         debugPrint(
           '[SUPABASE AUDIT] Purge metadata terminée : '
           '$totalCleaned items nettoyés '
-          '(~${savedKb} Ko de JSON retirés côté client).',
+          '(~$savedKb Ko de JSON retirés côté client).',
         );
       }
     } catch (e) {

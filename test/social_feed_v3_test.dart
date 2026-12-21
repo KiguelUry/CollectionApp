@@ -53,7 +53,7 @@ void main() {
         gamesPlayed: plays,
         isForSale: forSale,
         metadata: {
-          if (weight != null) 'bgg_weight': weight,
+          'bgg_weight': ?weight,
           'bgg_best_players': [2],
         },
       );

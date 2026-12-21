@@ -12,10 +12,10 @@ void bindWebImagePaste(void Function(Uint8List bytes) onImage) {
     final length = items.length ?? 0;
     for (var i = 0; i < length; i++) {
       final item = items[i];
-      final type = item?.type ?? '';
+      final type = item.type ?? '';
       if (!type.startsWith('image/')) continue;
       event.preventDefault();
-      final file = item?.getAsFile();
+      final file = item.getAsFile();
       if (file == null) return;
       final reader = html.FileReader();
       final done = reader.onLoad.first;

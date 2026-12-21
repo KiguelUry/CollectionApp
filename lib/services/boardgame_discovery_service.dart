@@ -1,7 +1,5 @@
 import 'dart:math';
 
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../data/boardgame_curated_catalog.dart';
 import '../models/bgg_catalog_game.dart';
 import '../models/collection_category.dart';
@@ -106,7 +104,6 @@ bool isDiscoverableQuality(BggCatalogGame g) {
 
 class BoardgameDiscoveryService {
   final _friendFeed = FriendBoardgameFeedService();
-  final _client = Supabase.instance.client;
 
   List<BggCatalogGame> _dedupe(List<BggCatalogGame> list) {
     final seen = <String>{};

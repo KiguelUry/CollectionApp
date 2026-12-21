@@ -194,7 +194,8 @@ class _MarketplaceInquirySheetState extends State<_MarketplaceInquirySheet> {
               )
             else
               DropdownButtonFormField<String?>(
-                value: _proposedItem?.id,
+                key: ValueKey(_proposedItem?.id),
+                initialValue: _proposedItem?.id,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   isDense: true,

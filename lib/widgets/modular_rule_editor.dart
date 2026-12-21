@@ -146,9 +146,8 @@ class _ModularRuleEditorState extends State<ModularRuleEditor> {
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           itemCount: _sections.length,
-          onReorder: (oldIndex, newIndex) {
+          onReorderItem: (oldIndex, newIndex) {
             setState(() {
-              if (newIndex > oldIndex) newIndex--;
               final item = _sections.removeAt(oldIndex);
               _sections.insert(newIndex, item);
               _emit();

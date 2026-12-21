@@ -4,6 +4,7 @@ import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../utils/media_quick_add.dart';
 import '../widgets/category_hub_header.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/collection_import_sheets.dart';
 import '../widgets/media_hub_body.dart';
 import '../widgets/media_quick_search_sheet.dart';
@@ -97,7 +98,9 @@ class MediaCollectionScreen extends StatelessWidget {
             accentColor: _accent,
           ),
           Expanded(
-            child: MediaHubBody(
+            child: CenteredContentContainer(
+              maxWidth: 1200,
+              child: MediaHubBody(
               accent: _accent,
               onCollection: () =>
                   _openHome(context, screenTitle: 'Tous les albums'),
@@ -131,6 +134,7 @@ class MediaCollectionScreen extends StatelessWidget {
               ),
               onOpenSpotlight: (hit) => _openCatalogHit(context, hit),
               onOpenArtist: (artist) => _openArtist(context, artist),
+              ),
             ),
           ),
         ],

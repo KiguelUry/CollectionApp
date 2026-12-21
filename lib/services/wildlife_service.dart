@@ -232,10 +232,10 @@ class WildlifeService {
           'user_id': id,
           'observed_at': observedAt.toIso8601String(),
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-          if (photoUrl != null) 'photo_url': photoUrl,
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
-          if (placeLabel != null) 'place_label': placeLabel,
+          'photo_url': ?photoUrl,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+          'place_label': ?placeLabel,
         })
         .select()
         .single();

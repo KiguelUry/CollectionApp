@@ -273,7 +273,7 @@ class _MediaFieldSheetState extends State<_MediaFieldSheet> {
             FilledButton(
               onPressed: () async {
                 await widget.onSave(_controller.text.trim());
-                if (mounted) Navigator.pop(context);
+                if (context.mounted) Navigator.pop(context);
               },
               child: const Text('Enregistrer'),
             ),

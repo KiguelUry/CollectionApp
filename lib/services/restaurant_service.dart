@@ -89,13 +89,13 @@ class RestaurantService {
           'item_id': itemId,
           'user_id': id,
           'visited_at': visitedAt.toIso8601String(),
-          if (rating != null) 'rating': rating,
+          'rating': ?rating,
           if (review != null && review.trim().isNotEmpty) 'review': review.trim(),
           'dishes': dishes,
-          if (withFriendId != null) 'with_friend_id': withFriendId,
-          if (withFriendName != null) 'with_friend_name': withFriendName,
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
+          'with_friend_id': ?withFriendId,
+          'with_friend_name': ?withFriendName,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
         })
         .select()
         .single();

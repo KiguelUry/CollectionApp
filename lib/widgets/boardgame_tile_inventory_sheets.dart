@@ -535,20 +535,31 @@ class _BoardgameTileQuantitySheetState
                     ),
                   ),
                 ),
-              ...ItemListingIntent.values.map((intent) {
-                return RadioListTile<ItemListingIntent>(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: intent,
-                  groupValue: _intent,
-                  onChanged: widget.readOnly || !_canTransact || _saving
-                      ? null
-                      : (v) {
-                          if (v != null) _persistIntent(v);
-                        },
-                  title: Text(listingIntentLabel(intent)),
-                );
-              }),
+              RadioGroup<ItemListingIntent>(
+                groupValue: _intent,
+                onChanged: (v) {
+                  if (v == null ||
+                      widget.readOnly ||
+                      !_canTransact ||
+                      _saving) {
+                    return;
+                  }
+                  _persistIntent(v);
+                },
+                child: Column(
+                  children: [
+                    for (final intent in ItemListingIntent.values)
+                      RadioListTile<ItemListingIntent>(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        enabled:
+                            !(widget.readOnly || !_canTransact || _saving),
+                        value: intent,
+                        title: Text(listingIntentLabel(intent)),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 12),
               Text(
                 'Historique des transactions',

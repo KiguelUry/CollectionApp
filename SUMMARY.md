@@ -64,7 +64,7 @@ Enum `CollectionCategory` — 12 valeurs, chacune mappée sur `collection_items.
 
 | Catégorie | Label UI | Menu principal | Hub dédié | API catalogue |
 |-----------|----------|----------------|-----------|---------------|
-| `boardgame` | Jeux de société | ✅ | `BoardgamesCollectionScreen` | BGG |
+| `boardgame` | Jeux de société | ✅ | `BoardgameCollectionScreen` | BGG |
 | `book` | Livres | ✅ | `BooksCollectionScreen` | Open Library + Google Books |
 | `card` | Cartes | ✅ | `CardsCollectionScreen` | TCGdex, Scryfall, YGOProDeck, OPTCG, Lorcast |
 | `media` | Vinyles / CD | ✅ | `MediaCollectionScreen` | Discogs + MusicBrainz |
@@ -114,7 +114,7 @@ Enum `CollectionCategory` — 12 valeurs, chacune mappée sur `collection_items.
 ### 3.1 Jeux de société (`boardgame`)
 
 #### Hub et découverte
-- **`BoardgamesCollectionScreen`** : tuiles Popularité, Pour toi, Amis, 24 genres BGG, recherche
+- **`BoardgameCollectionScreen`** : tuiles Popularité, Pour toi, Amis, 24 genres BGG, recherche
 - **`BggCatalogGridScreen`** : grille catalogue avec sources `popular`, `forYou`, `friends`, `genre`, `search`
 - **`BoardgameDiscoveryService`** : agrège BGG hot/search + catalogue curé (`boardgame_curated_catalog.dart`) + feed amis
 - Pull-to-refresh, bouton shuffle (seed), pagination, masquage des jeux déjà possédés/wishlist
@@ -160,11 +160,9 @@ Fichiers : `boardgame_expansion_flow.dart`, `boardgame_expansions_section.dart`,
 
 #### Hub et navigation
 - **`BooksCollectionScreen`** : hub par type + onglet wishlist (`BookWishlistTab`)
-- **`BookSubcategorySeriesScreen`** : liste séries ou regroupement par auteur
+- **`BookCollectionScreen`** : liste séries ou regroupement par auteur
 - **`BookSeriesDetailScreen`** : checklist volumes (possédé / manquant / wishlist / lu)
-- **`BookSeriesOverviewScreen`** : arbre séries / sous-séries
 - **`BookAuthorDetailScreen`** : tous les livres d’un auteur
-- **`NovelRatingMatrixScreen`** : grille notation type IMDB (saisons/chapitres)
 
 #### Ajout et séries
 - **`BookItemAddCoordinator`** : flux partagé ISBN scan, recherche, lien série, dialogue volume, wishlist
@@ -592,14 +590,13 @@ Politiques principales (post `schema_rls_fix_live.sql`) :
 - `loans_screen.dart`, `shake_pick_screen.dart`
 
 #### Boardgames
-- `boardgame/boardgames_collection_screen.dart`
+- `boardgame/boardgame_collection_screen.dart`
 - `boardgame/bgg_catalog_grid_screen.dart`
 
 #### Books
-- `books_collection_screen.dart`, `book_subcategory_series_screen.dart`
-- `book_series_detail_screen.dart`, `book_series_overview_screen.dart`
+- `books_collection_screen.dart`, `book/book_collection_screen.dart`
+- `book_series_detail_screen.dart`
 - `book_author_detail_screen.dart`, `book_wishlist_tab.dart`
-- `novel_rating_matrix_screen.dart`
 
 #### Cards / TCG
 - `cards_collection_screen.dart`
@@ -740,7 +737,7 @@ Secret Supabase : `BGG_APPLICATION_TOKEN`
 | Domaine | Fichiers principaux |
 |---------|---------------------|
 | Collection core | `home_screen.dart`, `collection_item.dart`, `collection_list_filters.dart`, `collection_refresh.dart` |
-| Boardgames | `bgg_service.dart`, `boardgame_expansion_service.dart`, `boardgames_collection_screen.dart`, `bgg_catalog_grid_screen.dart` |
+| Boardgames | `bgg_service.dart`, `boardgame_expansion_service.dart`, `boardgame_collection_screen.dart`, `bgg_catalog_grid_screen.dart` |
 | Livres | `book_series_service.dart`, `book_item_add_coordinator.dart`, `books_collection_screen.dart` |
 | Cartes | `card_catalog_service.dart`, `tcg_set_cards_screen.dart`, `user_card_collection_service.dart` |
 | Social | `friend_service.dart`, `group_service.dart`, `activity_service.dart`, `friends_screen.dart` |

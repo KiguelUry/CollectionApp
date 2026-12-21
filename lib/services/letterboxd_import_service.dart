@@ -202,9 +202,9 @@ abstract final class LetterboxdImportService {
         final title = hit?['title'] ?? row.title;
         final image = hit?['image_url'] ?? hit?['image'];
         final meta = <String, dynamic>{
-          if (hit != null) ...hit,
-          if (row.year != null) 'year': row.year,
-          if (row.letterboxdUri != null) 'letterboxd_uri': row.letterboxdUri,
+          ...?hit,
+          'year': ?row.year,
+          'letterboxd_uri': ?row.letterboxdUri,
           'import_source': 'letterboxd',
           'watch_status': row.wishlist
               ? MovieWatchStatus.toWatch.dbValue
