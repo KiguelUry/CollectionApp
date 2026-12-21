@@ -19,7 +19,7 @@ class ShowcaseSettings {
 
 /// Lien public vers web/showcase.html (amis sans l'app).
 class ShowcaseService {
-  final _client = Supabase.instance.client;
+  SupabaseClient get _client => Supabase.instance.client;
 
   String? get _userId => _client.auth.currentUser?.id;
 

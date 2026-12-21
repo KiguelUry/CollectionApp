@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 ///
 /// À réserver aux hubs, profils et blocs de lecture. Les grilles
 /// Collection / Wishlist restent en pleine largeur.
+///
+/// Le widget scrollable doit envelopper ce conteneur (pas l’inverse),
+/// pour que la molette PC fonctionne aussi dans les marges latérales.
 class CenteredContentContainer extends StatelessWidget {
   const CenteredContentContainer({
     super.key,

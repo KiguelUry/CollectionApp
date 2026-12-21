@@ -31,13 +31,11 @@ abstract final class CollectionGridLayout {
       hubColumnsForWidth(MediaQuery.sizeOf(context).width);
 
   /// Colonnes du hub d’accueil selon la largeur réelle, web ou desktop natif.
+  /// Mobile : 2. Tablette : 3. Desktop dans le conteneur 1280 : 4 max.
   static int hubColumnsForWidth(double width) {
-    const mobile = 2;
-    if (width < 600) return mobile;
-    if (width < 900) return mobile + 3;
-    if (width < 1200) return mobile + 4;
-    if (width < 1600) return mobile + 5;
-    return mobile + 6;
+    if (width < 600) return 2;
+    if (width < 960) return 3;
+    return 4;
   }
 
   static int tcgCardColumns(BuildContext context) =>

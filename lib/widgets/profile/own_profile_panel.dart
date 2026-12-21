@@ -16,7 +16,10 @@ import '../profile_avatar.dart';
 class OwnProfilePanel extends StatefulWidget {
   static UserProfile? memory;
 
-  const OwnProfilePanel({super.key});
+  /// Dans une modale / bottom sheet : pas de contrainte 1040 ni mise en page large.
+  final bool embedded;
+
+  const OwnProfilePanel({super.key, this.embedded = false});
 
   @override
   State<OwnProfilePanel> createState() => _OwnProfilePanelState();
@@ -249,12 +252,9 @@ class _OwnProfilePanelState extends State<OwnProfilePanel> {
       );
     }
     final accent = ProfileAvatar.colorFromHex(_accent);
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1040),
-        child: LayoutBuilder(
+    final form = LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 860;
+            final wide = !widget.embedded && constraints.maxWidth >= 860;
             final identity = <Widget>[
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,7 +497,12 @@ class _OwnProfilePanelState extends State<OwnProfilePanel> {
               ],
             );
           },
-        ),
+        );
+    if (widget.embedded) return form;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1040),
+        child: form,
       ),
     );
   }

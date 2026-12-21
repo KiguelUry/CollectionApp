@@ -56,7 +56,14 @@ class _Facet {
 
 /// Tous les objets possédés, toutes catégories confondues.
 class AllCollectionScreen extends StatefulWidget {
-  const AllCollectionScreen({super.key});
+  final String? initialQuery;
+  final bool autofocusSearch;
+
+  const AllCollectionScreen({
+    super.key,
+    this.initialQuery,
+    this.autofocusSearch = false,
+  });
 
   @override
   State<AllCollectionScreen> createState() => _AllCollectionScreenState();
@@ -67,6 +74,7 @@ class _AllCollectionScreenState extends State<AllCollectionScreen> {
 
   final _tagService = TagService();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   final _reloadDebounce = DebouncedRunner();
   late final String _userId;
 
@@ -88,6 +96,16 @@ class _AllCollectionScreenState extends State<AllCollectionScreen> {
   void initState() {
     super.initState();
     _userId = Supabase.instance.client.auth.currentUser!.id;
+    final initial = widget.initialQuery?.trim() ?? '';
+    if (initial.isNotEmpty) {
+      _searchController.text = initial;
+      _query = initial;
+    }
+    if (widget.autofocusSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    }
     final cached = CollectionLocalCache.peek(_userId, _cacheScope);
     if (cached != null) {
       _rows = cached;
@@ -106,6 +124,7 @@ class _AllCollectionScreenState extends State<AllCollectionScreen> {
     CollectionRefresh.instance.removeListener(_scheduleReload);
     _reloadDebounce.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -410,6 +429,8 @@ class _AllCollectionScreenState extends State<AllCollectionScreen> {
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
               child: TextField(
                 controller: _searchController,
+                focusNode: _searchFocus,
+                autofocus: widget.autofocusSearch,
                 onChanged: (v) => setState(() => _query = v),
                 decoration: InputDecoration(
                   isDense: true,

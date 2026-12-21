@@ -12,6 +12,7 @@ import '../utils/app_haptics.dart';
 import '../utils/media_catalog_clean.dart';
 import '../utils/media_listen.dart';
 import 'bgg_network_image.dart';
+import 'centered_content_container.dart';
 
 /// Hub musique : orbit extravagant + blocs qui remplissent (pas de rails PC).
 class MediaHubBody extends StatefulWidget {
@@ -27,6 +28,7 @@ class MediaHubBody extends StatefulWidget {
   final void Function(CollectionItem item) onOpenOwned;
   final void Function(Map<String, String> hit) onOpenSpotlight;
   final void Function(String artist)? onOpenArtist;
+  final double? maxContentWidth;
 
   const MediaHubBody({
     super.key,
@@ -42,6 +44,7 @@ class MediaHubBody extends StatefulWidget {
     required this.onOpenOwned,
     required this.onOpenSpotlight,
     this.onOpenArtist,
+    this.maxContentWidth,
   });
 
   @override
@@ -275,6 +278,11 @@ class _MediaHubBodyState extends State<MediaHubBody>
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 36),
         children: [
+          CenteredContentContainer(
+            maxWidth: widget.maxContentWidth ?? 1200,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           Center(
             child: useOrbit
                 ? _VinylOrbitCluster(
@@ -369,6 +377,9 @@ class _MediaHubBodyState extends State<MediaHubBody>
               onListenQueue: widget.onListenQueue,
             ),
           ],
+              ],
+            ),
+          ),
         ],
       ),
     );

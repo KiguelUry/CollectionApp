@@ -9,14 +9,12 @@ import '../services/oauth_link_notice.dart';
 import '../widgets/main_drawer.dart';
 import '../models/user_collection_type.dart';
 import '../models/user_profile.dart';
-import '../utils/collection_grid_layout.dart';
 import 'all_collection_screen.dart';
 import 'boardgame/boardgame_collection_screen.dart';
 import 'books_collection_screen.dart';
 import 'home_screen.dart';
 import 'media_collection_screen.dart';
 import 'stats_screen.dart';
-import '../theme/app_theme.dart';
 import '../utils/app_haptics.dart';
 import '../utils/category_hub_order.dart';
 import '../models/collection_item.dart';
@@ -25,6 +23,8 @@ import '../utils/active_categories.dart';
 import '../utils/hub_owned_count.dart';
 import '../utils/hub_category_visibility.dart';
 import '../utils/hub_greeting.dart';
+import '../utils/hub_home_sections.dart';
+import '../utils/item_search.dart';
 import '../services/inventory_service.dart';
 import '../services/offline_mode.dart';
 import '../widgets/offline_banner.dart';
@@ -33,8 +33,10 @@ import '../services/profile_cache_service.dart';
 import '../widgets/notifications/notification_bell.dart';
 import '../navigation/app_route_observer.dart';
 import '../widgets/centered_content_container.dart';
+import '../widgets/hub/hub_collections_panel.dart';
 import '../widgets/profile_avatar.dart';
 import 'category_manage_screen.dart';
+import 'item_detail_screen.dart';
 import 'wildlife/wildlife_collection_screen.dart';
 import 'restaurant/restaurant_collection_screen.dart';
 
@@ -48,7 +50,10 @@ class CategorySelectionScreen extends StatefulWidget {
 
 class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     with RouteAware {
+  static const _hubBg = Color(0xFF121214);
+
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _search = TextEditingController();
   Map<CollectionCategory, int> _counts = {};
   Map<CollectionCategory, int> _groupCounts = {};
   Map<CollectionCategory, int> _wishlistCounts = {};
@@ -59,7 +64,9 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
   bool _loadingCounts = true;
   List<HubTileEntry> _orderedTiles = [];
   int _ownedShown = 0;
-  bool _collectionFolded = false;
+  List<CollectionItem> _searchPool = [];
+  String _searchQuery = '';
+
   /// `PopScope(canPop: false)` ne doit bloquer le Back **que** si cet écran
   /// est au sommet — sinon sur web GSM le back système quitte l'app depuis
   /// Accueil / Ma collection au lieu de pop la route du dessus.
@@ -86,6 +93,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       _customCounts = snap.customCounts;
       _orderedTiles = snap.orderedTiles;
       _ownedShown = snap.ownedShown;
+      _searchPool = snap.searchPool;
       _loadingCounts = false;
     }
     _load(silent: snap != null);
@@ -128,6 +136,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     appRouteObserver.unsubscribe(this);
     _subscribedRoute = null;
     ProfileCacheService.instance.removeListener(_onProfileCacheChanged);
+    _search.dispose();
     super.dispose();
   }
 
@@ -200,6 +209,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     var boardgameExpansionCount = 0;
     var orderedTiles = <HubTileEntry>[];
     var ownedTotal = 0;
+    var searchPool = <CollectionItem>[];
     String? loadError;
 
     try {
@@ -242,6 +252,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       boardgameExpansionCount = countUniqueOwnedExpansions(boardgameRows);
 
       final visible = visibleOwnedLikeGrid(ownedItems);
+      searchPool = visible;
       final byCategory = <CollectionCategory, List<CollectionItem>>{};
       for (final item in visible) {
         if (item.category == CollectionCategory.custom) {
@@ -259,10 +270,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
 
       orderedTiles = await loadVisibleHubTiles();
       final active = await ActiveCategories.load();
-      ownedTotal = hubOwnedItems(
-        visible,
-        active: active,
-      ).length;
+      ownedTotal = hubOwnedItems(visible, active: active).length;
     } catch (e) {
       loadError = e.toString();
       OfflineMode.instance.markIfNetworkError(e);
@@ -290,6 +298,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
         _boardgameExpansionCount = boardgameExpansionCount;
         _customCounts = customCounts;
         _orderedTiles = orderedTiles;
+        _searchPool = searchPool;
         if (loadError == null) _ownedShown = ownedTotal;
         _loadingCounts = false;
         _greeting = HubGreetingSession.ensure(
@@ -307,6 +316,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
           customCounts: _customCounts,
           orderedTiles: _orderedTiles,
           ownedShown: _ownedShown,
+          searchPool: _searchPool,
         );
       }
       _maybeShowOnboarding(
@@ -321,8 +331,8 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
             content: Text(
               loadError.contains('infinite recursion')
                   ? 'Erreur base de données (groupes). '
-                      'Exécute supabase/schema_rls_group_members_fix.sql '
-                      'dans Supabase.'
+                        'Exécute supabase/schema_rls_group_members_fix.sql '
+                        'dans Supabase.'
                   : 'Chargement partiel : $loadError',
             ),
             duration: const Duration(seconds: 8),
@@ -340,7 +350,8 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
   }) {
     if (_onboardingChecked || !mounted || failed) return;
     _onboardingChecked = true;
-    final total = counts.values.fold<int>(0, (a, b) => a + b) +
+    final total =
+        counts.values.fold<int>(0, (a, b) => a + b) +
         groupCounts.values.fold<int>(0, (a, b) => a + b) +
         customCounts.values.fold<int>(0, (a, b) => a + b);
     if (total != 0) return;
@@ -355,50 +366,48 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       context,
       MaterialPageRoute(
         builder: (context) => switch (category) {
-          CollectionCategory.boardgame =>
-            const BoardgameCollectionScreen(),
+          CollectionCategory.boardgame => const BoardgameCollectionScreen(),
           CollectionCategory.book => const BooksCollectionScreen(),
           // Entrée directe collection/wishlist (comme JdS) — hubs via « Découvrir ».
           CollectionCategory.card => const HomeScreen(
-              category: CollectionCategory.card,
-              screenTitle: 'Mes cartes',
-              accentOverride: Color(0xFFE65100),
-            ),
+            category: CollectionCategory.card,
+            screenTitle: 'Mes cartes',
+            accentOverride: Color(0xFFE65100),
+          ),
           CollectionCategory.media => const MediaCollectionScreen(),
           CollectionCategory.lego => const HomeScreen(
-              category: CollectionCategory.lego,
-              screenTitle: 'Lego & maquettes',
-            ),
+            category: CollectionCategory.lego,
+            screenTitle: 'Lego & maquettes',
+          ),
           CollectionCategory.watch => const HomeScreen(
-              category: CollectionCategory.watch,
-              screenTitle: 'Montres',
-            ),
+            category: CollectionCategory.watch,
+            screenTitle: 'Montres',
+          ),
           CollectionCategory.videogame => const HomeScreen(
-              category: CollectionCategory.videogame,
-              screenTitle: 'Mes jeux vidéo',
-              accentOverride: Color(0xFF2E7D32),
-            ),
+            category: CollectionCategory.videogame,
+            screenTitle: 'Mes jeux vidéo',
+            accentOverride: Color(0xFF2E7D32),
+          ),
           CollectionCategory.movie => const HomeScreen(
-              category: CollectionCategory.movie,
-              screenTitle: 'Films',
-            ),
+            category: CollectionCategory.movie,
+            screenTitle: 'Films',
+          ),
           CollectionCategory.wildlife => const WildlifeCollectionScreen(),
           CollectionCategory.restaurant => const RestaurantCollectionScreen(),
           CollectionCategory.tech => const HomeScreen(
-              category: CollectionCategory.tech,
-              screenTitle: 'High-Tech',
-              accentOverride: Color(0xFF3949AB),
-            ),
+            category: CollectionCategory.tech,
+            screenTitle: 'High-Tech',
+            accentOverride: Color(0xFF3949AB),
+          ),
           CollectionCategory.miniature ||
           CollectionCategory.sneaker ||
           CollectionCategory.perfume ||
           CollectionCategory.spirit ||
-          CollectionCategory.figure =>
-            HomeScreen(
-              category: category,
-              screenTitle: category.label,
-              accentOverride: category.color,
-            ),
+          CollectionCategory.figure => HomeScreen(
+            category: category,
+            screenTitle: category.label,
+            accentOverride: category.color,
+          ),
           _ => HomeScreen(category: category),
         },
       ),
@@ -429,67 +438,38 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     if (mounted) _load();
   }
 
-  int get _gridItemCount => _orderedTiles.length + 1;
-
-  void _onReorderTiles(int from, int to) {
+  void _onReorderPopulated(int from, int to) {
+    final sections = splitHubHomeTiles(
+      tiles: _orderedTiles,
+      ownedCounts: _counts,
+      wishlistCounts: _wishlistCounts,
+    );
+    final populated = List<HubTileEntry>.from(sections.populated);
     if (from == to || from < 0 || to < 0) return;
-    if (from >= _orderedTiles.length || to >= _orderedTiles.length) return;
-    setState(() {
-      final next = List<HubTileEntry>.from(_orderedTiles);
-      final item = next.removeAt(from);
-      next.insert(to, item);
-      _orderedTiles = next;
-    });
+    if (from >= populated.length || to >= populated.length) return;
+    final item = populated.removeAt(from);
+    populated.insert(to, item);
+    final emptyKeys = {for (final e in sections.empty) e.storageKey};
+    final next = <HubTileEntry>[];
+    var p = 0;
+    for (final original in _orderedTiles) {
+      if (emptyKeys.contains(original.storageKey)) {
+        next.add(original);
+      } else {
+        next.add(populated[p++]);
+      }
+    }
+    setState(() => _orderedTiles = next);
     CategoryHubOrder.saveTileOrder(_orderedTiles);
     AppHaptics.selection();
   }
 
-  Widget _wrapDraggableTile(int index, Widget child) {
-    final scheme = Theme.of(context).colorScheme;
-    return LongPressDraggable<int>(
-      data: index,
-      delay: const Duration(milliseconds: 220),
-      feedback: Material(
-        elevation: 8,
-        borderRadius: BorderRadius.circular(20),
-        color: scheme.surface,
-        child: SizedBox(width: 148, height: 172, child: child),
-      ),
-      childWhenDragging: Opacity(opacity: 0.35, child: child),
-      child: DragTarget<int>(
-        onWillAcceptWithDetails: (d) => d.data != index,
-        onAcceptWithDetails: (d) => _onReorderTiles(d.data, index),
-        builder: (context, candidate, rejected) {
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            decoration: candidate.isNotEmpty
-                ? BoxDecoration(
-                    border: Border.all(color: scheme.primary, width: 2),
-                    borderRadius: BorderRadius.circular(20),
-                  )
-                : null,
-            child: child,
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildGridItem(int index) {
-    if (index < _orderedTiles.length) {
-      final entry = _orderedTiles[index];
-      final child = entry.category != null
-          ? _buildCategoryCard(entry.category!)
-          : _buildCustomTypeCard(entry.customType!);
-      return _AnimatedCategoryCard(
-        index: index,
-        child: _wrapDraggableTile(index, child),
-      );
+  void _openHubTile(HubTileEntry entry) {
+    if (entry.category != null) {
+      _openCategory(entry.category!);
+    } else if (entry.customType != null) {
+      _openCustomType(entry.customType!);
     }
-    return _AnimatedCategoryCard(
-      index: index,
-      child: _buildManageCollectionsCard(),
-    );
   }
 
   void _openStats() {
@@ -497,6 +477,15 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       context,
       MaterialPageRoute(builder: (ctx) => const StatsScreen()),
     ).then((_) => _load());
+  }
+
+  List<CollectionItem> get _liveSearchHits {
+    final q = _searchQuery.trim();
+    if (q.isEmpty) return const [];
+    return _searchPool
+        .where((item) => itemMatchesSearch(item, q))
+        .take(8)
+        .toList();
   }
 
   @override
@@ -507,18 +496,10 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/login');
       });
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final subtitleColor = scheme.onSurfaceVariant;
     final accent = _profileAccent;
-    final greetingStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-        );
 
     return PopScope(
       // Bloque le Back seulement quand Collections est vraiment au sommet.
@@ -530,138 +511,70 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
         unawaited(_onRootSystemBack());
       },
       child: Scaffold(
-      key: _scaffoldKey,
-      onDrawerChanged: (_) {
-        if (mounted) setState(() {});
-      },
-      appBar: AppBar(
-        title: const Text('Collections'),
-        actions: [
-          const NotificationBell(),
-          IconButton(
-            icon: const Icon(Icons.bar_chart_outlined),
-            tooltip: 'Statistiques — tableau de bord de ta collection',
-            onPressed: _openStats,
-          ),
-        ],
-      ),
-      drawer: const MainDrawer(),
-      body: CenteredContentContainer(
-        maxWidth: 1280,
-        child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.axis != Axis.vertical) return false;
-          final fold = notification.metrics.pixels > 28;
-          if (fold != _collectionFolded) {
-            setState(() => _collectionFolded = fold);
-          }
-          return false;
+        key: _scaffoldKey,
+        backgroundColor: _hubBg,
+        onDrawerChanged: (_) {
+          if (mounted) setState(() {});
         },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const OfflineBanner(),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: _openOwnProfile,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
-                  decoration: AppTheme.heroGradient(
-                    accent,
-                    brightness: Theme.of(context).brightness,
-                  ),
-                  child: Row(
+        appBar: AppBar(
+          backgroundColor: _hubBg,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: const Text('Collections'),
+          actions: [
+            const NotificationBell(),
+            IconButton(
+              icon: const Icon(Icons.bar_chart_outlined),
+              tooltip: 'Statistiques — tableau de bord de ta collection',
+              onPressed: _openStats,
+            ),
+          ],
+        ),
+        drawer: const MainDrawer(),
+        body: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            const SliverToBoxAdapter(child: OfflineBanner()),
+            SliverToBoxAdapter(
+              child: CenteredContentContainer(
+                maxWidth: 1280,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (isDark)
-                              ShaderMask(
-                                shaderCallback: (bounds) => LinearGradient(
-                                  colors: [
-                                    accent,
-                                    Colors.white.withValues(alpha: 0.88),
-                                  ],
-                                ).createShader(bounds),
-                                child: Text(
-                                  _greetingText,
-                                  style: greetingStyle?.copyWith(
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              )
-                            else
-                              Text(
-                                _greetingText,
-                                style: greetingStyle?.copyWith(
-                                  color: Color.lerp(
-                                    accent,
-                                    const Color(0xFF1A1C1F),
-                                    0.72,
-                                  ),
-                                ),
-                              ),
-                            Text(
-                              'Quelle collection ouvrir ?',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: subtitleColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_collectionFolded)
-                        IconButton(
-                          tooltip: 'Toute ma collection',
-                          onPressed: _openAllCollection,
-                          icon: Icon(Icons.all_inbox_rounded, color: accent),
+                      _buildGreeting(accent),
+                      const SizedBox(height: 10),
+                      _buildSearchAndCollection(accent),
+                      if (_searchQuery.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _buildLiveResults(),
+                      ],
+                      const SizedBox(height: 18),
+                      if (_loadingCounts)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 48),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else
+                        HubCollectionsPanel(
+                          tiles: _orderedTiles,
+                          ownedCounts: _counts,
+                          wishlistCounts: _wishlistCounts,
+                          duplicateCounts: _duplicateCounts,
+                          customCounts: _customCounts,
+                          boardgameExpansionCount: _boardgameExpansionCount,
+                          onOpen: _openHubTile,
+                          onManage: _openManageCollections,
+                          onReorderPopulated: _onReorderPopulated,
                         ),
                     ],
                   ),
                 ),
               ),
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              alignment: Alignment.topCenter,
-              child: _collectionFolded
-                  ? const SizedBox(width: double.infinity)
-                  : _buildAllCollectionBanner(accent),
-            ),
-            Expanded(
-              child: _loadingCounts
-                  ? const Center(child: CircularProgressIndicator())
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        final cols = CollectionGridLayout.hubColumnsForWidth(
-                          constraints.maxWidth,
-                        );
-                        return GridView.builder(
-                          padding: const EdgeInsets.all(16),
-                          addAutomaticKeepAlives: false,
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            crossAxisSpacing: 14,
-                            mainAxisSpacing: 14,
-                            childAspectRatio: 0.88,
-                          ),
-                          itemCount: _gridItemCount,
-                          itemBuilder: (context, index) =>
-                              _buildGridItem(index),
-                        );
-                      },
-                    ),
-            ),
           ],
         ),
-      ),
-      ),
       ),
     );
   }
@@ -693,302 +606,246 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     }
   }
 
-  void _openAllCollection() {
+  void _openAllCollection({String? query, bool focusSearch = false}) {
     AppHaptics.selection();
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const AllCollectionScreen()),
+      MaterialPageRoute(
+        builder: (_) => AllCollectionScreen(
+          initialQuery: query,
+          autofocusSearch: focusSearch,
+        ),
+      ),
     ).then((_) => _load());
   }
 
-  Widget _buildAllCollectionBanner(Color accent) {
-    final scheme = Theme.of(context).colorScheme;
-    final total = _ownedShown;
-    final icons = <(IconData, Color)>[
-      for (final e in _orderedTiles.take(5))
-        if (e.category != null) (e.category!.icon, e.category!.color),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Material(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: _openAllCollection,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+  Widget _buildGreeting(Color accent) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _openOwnProfile,
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(const Color(0xFF1C1C22), accent, 0.28)!,
+                const Color(0xFF16161B),
+              ],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: Row(
+            children: [
+              ProfileAvatar(
+                avatarUrl: ProfileCacheService.instance.profile?.avatarUrl,
+                accentColorHex:
+                    ProfileCacheService.instance.profile?.accentColor,
+                fallbackInitial: _username,
+                radius: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                const TextSpan(
-                                  text: 'Toute ma collection',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: _loadingCounts
-                                      ? ''
-                                      : '  $total objet${total > 1 ? 's' : ''}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                    if (icons.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          for (final (icon, color) in icons)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: CircleAvatar(
-                                radius: 13,
-                                backgroundColor: color.withValues(alpha: 0.18),
-                                child: Icon(icon, size: 14, color: color),
-                              ),
-                            ),
-                        ],
+                    Text(
+                      _greetingText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
-  }
-
-  Widget _buildCategoryCard(CollectionCategory category) {
-    final count = _counts[category] ?? 0;
-    final groupCount = _groupCounts[category] ?? 0;
-    final wishCount = _wishlistCounts[category] ?? 0;
-    final total = count + groupCount;
-    final countLabel = category.countSummary(total);
-    final wishLabel = wishCount > 0 ? '♥ $wishCount en wishlist' : null;
-    final dup = _duplicateCounts[category] ?? 0;
-    final expansionCount = category == CollectionCategory.boardgame
-        ? _boardgameExpansionCount
-        : 0;
-    final expansionLabel = expansionCount > 0
-        ? expansionCount == 1
-            ? '1 extension'
-            : '$expansionCount extensions'
-        : null;
-
-    return InkWell(
-      onTap: () => _openCategory(category),
-      borderRadius: BorderRadius.circular(20),
-      child: Card(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    category.color.withValues(alpha: 0.2),
-                    category.color.withValues(alpha: 0.06),
-                  ],
-                ),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(category.icon, size: 36, color: category.color),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              category.label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                category.description,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                dup > 0 ? '$countLabel · Double(s) : $dup' : countLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: category.color),
-              ),
-            ),
-            if (wishLabel != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                wishLabel,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.amber.shade800,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-            if (expansionLabel != null) ...[
-              const SizedBox(height: 2),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.extension_outlined,
-                    size: 12,
-                    color: Colors.green.shade600,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    expansionLabel,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.green.shade700,
-                      fontWeight: FontWeight.w500,
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCustomTypeCard(UserCollectionType type) {
-    final count = _customCounts[type.id] ?? 0;
-    final countLabel =
-        count == 0 ? 'Vide' : (count == 1 ? '1 objet' : '$count objets');
-
-    return InkWell(
-      onTap: () => _openCustomType(type),
-      borderRadius: BorderRadius.circular(20),
-      child: Card(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    type.color.withValues(alpha: 0.2),
-                    type.color.withValues(alpha: 0.06),
+                    Text(
+                      'Quelle collection ouvrir ?',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.white.withValues(alpha: 0.58),
+                      ),
+                    ),
                   ],
                 ),
-                shape: BoxShape.circle,
               ),
-              child: Icon(type.icon, size: 36, color: type.color),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              type.name,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              countLabel,
-              style: TextStyle(fontSize: 12, color: type.color),
-            ),
-          ],
+              Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white.withValues(alpha: 0.45),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildManageCollectionsCard() {
-    return InkWell(
-      onTap: _openManageCollections,
-      borderRadius: BorderRadius.circular(20),
-      child: Card(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.tune, size: 40, color: Colors.grey.shade700),
-            const SizedBox(height: 12),
-            Text(
-              'Gestion des collections',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.grey.shade800,
+  Widget _buildSearchAndCollection(Color accent) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 720;
+        final search = TextField(
+          controller: _search,
+          onChanged: (v) => setState(() => _searchQuery = v),
+          onSubmitted: (v) =>
+              _openAllCollection(query: v.trim(), focusSearch: true),
+          style: const TextStyle(color: Colors.white),
+          cursorColor: accent,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Rechercher dans toute la collection',
+            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
+            prefixIcon: Icon(Icons.search, color: accent),
+            filled: true,
+            fillColor: const Color(0xFF1C1C22),
+            suffixIcon: _searchQuery.trim().isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white54),
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: Colors.white.withValues(alpha: 0.08),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                'Masquer, ajouter ou supprimer',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: Colors.white.withValues(alpha: 0.08),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AnimatedCategoryCard extends StatelessWidget {
-  final int index;
-  final Widget child;
-
-  const _AnimatedCategoryCard({
-    required this.index,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final delay = Duration(milliseconds: 35 * index.clamp(0, 12));
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 380 + delay.inMilliseconds),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, _) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 14 * (1 - value)),
-            child: child,
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: accent.withValues(alpha: 0.7)),
+            ),
           ),
         );
+        final pill = _buildAllCollectionPill(accent);
+        if (wide) {
+          return Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: 10),
+              pill,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            search,
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: pill),
+          ],
+        );
       },
+    );
+  }
+
+  Widget _buildAllCollectionPill(Color accent) {
+    final total = _ownedShown;
+    return Material(
+      color: accent.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => _openAllCollection(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.all_inbox_rounded, size: 16, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                _loadingCounts
+                    ? 'Toute ma collection'
+                    : 'Toute ma collection · $total objet${total > 1 ? 's' : ''}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: Colors.white.withValues(alpha: 0.55),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveResults() {
+    final hits = _liveSearchHits;
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161B),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        children: [
+          if (hits.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Aucun objet trouvé',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55)),
+                ),
+              ),
+            )
+          else
+            for (final item in hits)
+              ListTile(
+                dense: true,
+                leading: Icon(item.category.icon, color: item.category.color),
+                title: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                subtitle: Text(
+                  item.category.label,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ItemDetailScreen(item: item),
+                    ),
+                  ).then((_) => _load());
+                },
+              ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => _openAllCollection(
+                query: _searchQuery.trim(),
+                focusSearch: true,
+              ),
+              child: const Text('Voir tous les résultats'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1002,6 +859,7 @@ class _HubSnapshot {
   final Map<String, int> customCounts;
   final List<HubTileEntry> orderedTiles;
   final int ownedShown;
+  final List<CollectionItem> searchPool;
 
   const _HubSnapshot({
     required this.counts,
@@ -1012,6 +870,7 @@ class _HubSnapshot {
     required this.customCounts,
     required this.orderedTiles,
     required this.ownedShown,
+    required this.searchPool,
   });
 
   static _HubSnapshot? current;

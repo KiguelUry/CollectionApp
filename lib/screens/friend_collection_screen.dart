@@ -23,6 +23,7 @@ import '../services/pantheon_memory.dart';
 import '../utils/copy_friend_item.dart';
 import '../utils/friend_item_overlap.dart';
 import '../utils/active_categories.dart';
+import '../utils/hub_home_sections.dart';
 import '../utils/hub_owned_count.dart';
 import '../utils/item_search.dart';
 import '../utils/pantheon_ranking.dart';
@@ -31,6 +32,7 @@ import '../widgets/collection_cover_image.dart';
 import '../widgets/collection_item_tile.dart';
 import '../widgets/centered_content_container.dart';
 import '../widgets/profile/own_profile_panel.dart';
+import '../widgets/profile/own_profile_showcase_card.dart';
 import '../widgets/profile/pantheon_bento.dart';
 import '../widgets/profile_avatar.dart';
 import 'boardgame/boardgame_collection_screen.dart';
@@ -889,7 +891,10 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
       ('Objets possédés', '$owned', Icons.inventory_2_outlined),
       (
         'Collections actives',
-        '${_activeCategories.length}',
+        '${countNonEmptyCollections(
+          items: [..._identityItems(), ..._wishlistItems],
+          active: _activeCategories,
+        )}',
         Icons.category_outlined,
       ),
       ('Wishlist', '$_wishlistVisibleCount', Icons.favorite_border),
@@ -997,42 +1002,58 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
     );
   }
 
+  Widget _profileScroll({
+    required double maxWidth,
+    required EdgeInsets padding,
+    required List<Widget> children,
+  }) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        CenteredContentContainer(
+          maxWidth: maxWidth,
+          child: Padding(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildProfile() {
     if (_mine) {
-      return CenteredContentContainer(
+      return _profileScroll(
         maxWidth: 1200,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            12,
-            16,
-            48 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            const OwnProfilePanel(),
-            const SizedBox(height: 12),
-            _profileStats(),
-            const SizedBox(height: 16),
-            _pantheonBlock(),
-            const SizedBox(height: 16),
-            _shelfBlock(),
-          ],
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          48 + MediaQuery.paddingOf(context).bottom,
         ),
+        children: [
+          const OwnProfileShowcaseCard(),
+          const SizedBox(height: 12),
+          _profileStats(),
+          const SizedBox(height: 16),
+          _pantheonBlock(),
+          const SizedBox(height: 16),
+          _shelfBlock(),
+        ],
       );
     }
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1040),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            48 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
+    return _profileScroll(
+      maxWidth: 1040,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        48 + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [
             _FriendHeader(
               username: widget.username,
               avatarUrl: widget.avatarUrl,
@@ -1141,9 +1162,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
               _playsTogetherBlock()
             else
               _playsTogetherHint(),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
