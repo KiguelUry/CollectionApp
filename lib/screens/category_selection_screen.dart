@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -500,12 +501,18 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     }
 
     final accent = _profileAccent;
+    final drawerOpen = _scaffoldKey.currentState?.isDrawerOpen ?? false;
+    final searchOpen =
+        _searchQuery.trim().isNotEmpty || _search.text.trim().isNotEmpty;
+    // Racine native : dialogue Quitter. Web/PWA : laisser le navigateur
+    // quitter depuis l’accueil — un PopScope(canPop: false) ré-arme
+    // l’historique et Chrome Android saute le 2ᵉ Retour.
+    // Sous-écran : canPop true, le Navigator dépile comme la flèche AppBar.
+    final interceptRootBack = _isRouteCurrent &&
+        (drawerOpen || searchOpen || !kIsWeb);
 
     return PopScope(
-      // Bloque le Back seulement quand Collections est vraiment au sommet.
-      // Couvert par Accueil/Ma collection → canPop true pour ne pas piéger le
-      // back système web (sinon 2e back quitte l'app au lieu de pop).
-      canPop: !_isRouteCurrent,
+      canPop: !interceptRootBack,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !_isRouteCurrent) return;
         unawaited(_onRootSystemBack());
@@ -584,6 +591,12 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
       _scaffoldKey.currentState!.closeDrawer();
       return;
     }
+    if (_searchQuery.trim().isNotEmpty || _search.text.trim().isNotEmpty) {
+      _search.clear();
+      setState(() => _searchQuery = '');
+      return;
+    }
+    if (kIsWeb) return;
     final quit = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -697,7 +710,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
           cursorColor: accent,
           decoration: InputDecoration(
             isDense: true,
-            hintText: 'Rechercher dans toute la collection',
+            hintText: 'Rechercher un objet…',
             hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
             prefixIcon: Icon(Icons.search, color: accent),
             filled: true,

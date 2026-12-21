@@ -8,6 +8,8 @@ import '../models/collection_item.dart';
 import '../services/book_series_service.dart';
 import '../services/collection_refresh.dart';
 import '../utils/book_series_normalizer.dart';
+import '../utils/book_collection_visibility.dart';
+import '../widgets/book_friends_who_have.dart';
 import '../widgets/book_series_tile.dart';
 import '../widgets/collection_cover_image.dart';
 import '../widgets/wishlist_suggestions_banner.dart';
@@ -25,6 +27,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
   final _service = BookSeriesService();
   bool _loading = true;
   List<_WishSeries> _series = [];
+  List<_WishSeries> _discover = [];
   List<_FreeElectron> _electrons = [];
 
   @override
@@ -45,10 +48,12 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final bundle = await _service.fetchCollectionBundle();
       final seriesOut = <_WishSeries>[];
+      final discover = <_WishSeries>[];
       final electrons = <_FreeElectron>[];
       for (final series in bundle.series) {
         final volumes = bundle.volumesBySeries[series.id] ?? const [];
@@ -63,11 +68,17 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
         final ownedCount = items
             .where((i) => !i.isWishlist && !i.isSold)
             .length;
-        if (wishItems.isEmpty && !series.wishlistEntireSeries) continue;
+        if (wishItems.isEmpty &&
+            !series.wishlistEntireSeries &&
+            !bookSeriesIsDiscoverOnly(ownedCount: ownedCount)) {
+          continue;
+        }
 
         if (series.wishlistEntireSeries ||
             (ownedCount == 0 && wishItems.isNotEmpty)) {
           seriesOut.add(_WishSeries(series: series, stats: stats));
+        } else if (bookSeriesIsDiscoverOnly(ownedCount: ownedCount)) {
+          discover.add(_WishSeries(series: series, stats: stats));
         }
 
         if (ownedCount > 0) {
@@ -89,6 +100,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
       if (!mounted) return;
       setState(() {
         _series = seriesOut;
+        _discover = discover;
         _electrons = electrons;
         _loading = false;
       });
@@ -108,6 +120,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
       slot: slot,
       owned: true,
     );
+    if (!mounted) return;
     await _load();
   }
 
@@ -116,7 +129,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    final empty = _series.isEmpty && _electrons.isEmpty;
+    final empty = _series.isEmpty && _discover.isEmpty && _electrons.isEmpty;
     return RefreshIndicator(
       onRefresh: _load,
       color: BookAccent.primary,
@@ -169,6 +182,51 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                 );
               },
             ),
+            for (final e in _series)
+              BookFriendsWhoHave(seriesName: e.series.name),
+          ],
+          if (_discover.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const Text(
+              'Suivies · à découvrir',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Séries à 0 tome possédé — aussi accessibles via le filtre Collection.',
+              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _discover.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 0.62,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              itemBuilder: (ctx, i) {
+                final e = _discover[i];
+                return BookSeriesTile(
+                  series: e.series,
+                  stats: e.stats,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            BookSeriesDetailScreen(seriesId: e.series.id),
+                      ),
+                    );
+                    if (mounted) _load();
+                  },
+                );
+              },
+            ),
+            for (final e in _discover)
+              BookFriendsWhoHave(seriesName: e.series.name),
           ],
           if (_electrons.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -182,7 +240,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
             ),
             const SizedBox(height: 8),
-            for (final e in _electrons)
+            for (final e in _electrons) ...[
               Card(
                 child: ListTile(
                   leading: SizedBox(
@@ -221,6 +279,15 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                   },
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: BookFriendsWhoHave(
+                  seriesName: e.series.name,
+                  volumeItem: e.item,
+                  volumeNumber: e.volume.volumeNumber.round(),
+                ),
+              ),
+            ],
           ],
         ],
       ),

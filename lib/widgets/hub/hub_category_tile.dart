@@ -135,8 +135,9 @@ class _HubCategoryTileState extends State<HubCategoryTile> {
                       widget.extraLabel!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: compact ? 10 : 10.5,
                         color: Colors.green.shade300,
                         fontWeight: FontWeight.w500,
                       ),

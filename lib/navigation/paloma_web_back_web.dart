@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -13,6 +14,11 @@ import 'package:web/web.dart' as web;
 /// Correctif : chaque navigation ouverte par un tap pousse une entrée
 /// d’historique *pendant* l’activation utilisateur (donc non skippable).
 /// Les Retours suivants consomment ces entrées, une par écran.
+///
+/// Le `popstate` est intercepté avant le moteur Flutter (sinon celui-ci
+/// ré-arme une entrée skippable). Le dépilement passe par un message
+/// `popRoute` *entrant* sur `flutter/navigation`.
+/// `invokeMethod('popRoute')` part vers le moteur, qui ne le renvoie pas.
 class PalomaWebBack {
   PalomaWebBack._();
 
@@ -68,10 +74,27 @@ class PalomaWebBack {
       _rootArmed = false;
     }
     _handlingBrowserPop = true;
-    // Canal public : même chemin que le Retour système (maybePop / PopScope).
-    SystemChannels.navigation.invokeMethod<void>('popRoute').whenComplete(() {
+    // Message entrant = même handler que le Retour système (maybePop / PopScope).
+    unawaited(_dispatchPopRoute());
+  }
+
+  static Future<void> _dispatchPopRoute() async {
+    try {
+      final data = SystemChannels.navigation.codec.encodeMethodCall(
+        const MethodCall('popRoute'),
+      );
+      final done = Completer<void>();
+      ServicesBinding.instance.channelBuffers.push(
+        SystemChannels.navigation.name,
+        data,
+        (_) {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      await done.future;
+    } finally {
       _handlingBrowserPop = false;
-    });
+    }
   }
 
   static void onRoutePushed() {
@@ -99,8 +122,7 @@ class _PalomaWebBackObserver extends NavigatorObserver {
     PalomaWebBack.onRoutePoppedByBrowserOrUi();
   }
 
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    PalomaWebBack.onRoutePoppedByBrowserOrUi();
-  }
+  // didRemove / didReplace : splash → /categories et pushAndRemoveUntil
+  // ne sont pas un Retour utilisateur. Un history.back() ici désynchronise
+  // la pile et le 2ᵉ Back ferme la PWA.
 }

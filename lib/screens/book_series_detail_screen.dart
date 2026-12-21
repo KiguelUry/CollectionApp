@@ -9,18 +9,20 @@ import '../models/book_series.dart';
 import '../models/book_subcategory.dart';
 import '../models/book_volume.dart';
 import '../models/collection_category.dart';
-import '../models/collection_group.dart';
 import '../models/collection_item.dart';
 import '../services/book_series_service.dart';
 import '../services/books_collection_cache.dart';
-import '../services/group_service.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_series_value.dart';
 import '../utils/book_vf_edition.dart';
 import '../utils/wishlist_market_metadata.dart' show formatEuroChip;
 import '../widgets/app_app_bar.dart';
-import '../widgets/boardgame_tile_sheets.dart';
+import '../services/loan_service_book_writer.dart';
+import '../utils/book_series_loan.dart';
+import '../widgets/book_friends_who_have.dart';
+import '../widgets/book_location_sheet.dart';
 import '../widgets/collection_cover_image.dart';
+import '../widgets/loan_item_dialog.dart';
 import '../widgets/precision_star_rating_bar.dart';
 
 enum _VolumeFilter { all, owned, missing, toRead, wishlist }
@@ -623,10 +625,14 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
               onPressed: () => Navigator.pop(ctx, 'own'),
               child: const Text('✓ Marquer Possédés'),
             ),
+            FilledButton.tonal(
+              onPressed: () => Navigator.pop(ctx, 'lend'),
+              child: const Text('Prêter la sélection'),
+            ),
           ],
         ),
       );
-      if (action == null) return;
+      if (action == null || !mounted) return;
       final from = int.tryParse(fromCtrl.text.trim()) ?? 1;
       final to = int.tryParse(toCtrl.text.trim()) ?? from;
       if (action == 'own') {
@@ -653,6 +659,9 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
           fromVolume: 1,
           toVolume: total > 0 ? total : 1,
         );
+      } else if (action == 'lend') {
+        await _lendVolumeRange(from: from, to: to);
+        return;
       }
       await _reloadAfterMutation();
     } finally {
@@ -682,9 +691,9 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         ),
       ),
     );
-    if (chosen == null || chosen == series.subcategory) return;
+    if (chosen == null || chosen == series.subcategory || !mounted) return;
     await _service.updateSeries(series.copyWith(subcategory: chosen));
-    await _load(silent: true);
+    if (mounted) await _load(silent: true);
   }
 
   Future<void> _cleanupVolumes() async {
@@ -713,7 +722,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         ],
       ),
     );
-    if (choice == null) return;
+    if (choice == null || !mounted) return;
     if (choice == 'dedupe') {
       final r = await _service.cleanupSeriesVolumes(series.id);
       if (mounted) {
@@ -733,7 +742,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         );
       }
     }
-    await _load(silent: true);
+    if (mounted) await _load(silent: true);
   }
 
   Future<void> _setSeriesCoverFrom(BookVolumeSlot slot) async {
@@ -958,6 +967,13 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
           slivers: [
             SliverToBoxAdapter(child: _buildHero(series, stats, accent)),
             SliverToBoxAdapter(child: _buildSynopsis(series)),
+            if (_shouldShowSeriesFriends(series, stats))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: BookFriendsWhoHave(seriesName: series.name),
+                ),
+              ),
             if (!_isOneShotView(series, physical)) ...[
               SliverToBoxAdapter(child: _buildFilterMenu(accent)),
               SliverToBoxAdapter(child: _buildHybridFrise(physical, accent)),
@@ -1151,12 +1167,39 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                         : const Color(0xFF26A69A),
                   ),
                 ),
+                const SizedBox(height: 8),
+                if (stats.ownedCount < 1)
+                  Text(
+                    'Ajoute au moins un tome possédé pour définir un lieu',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.grey.shade500,
+                    ),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: _openSeriesLocation,
+                    icon: const Icon(Icons.place_outlined, size: 16),
+                    label: const Text('Lieu / bibliothèque'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  bool _shouldShowSeriesFriends(BookSeries series, BookSeriesStats stats) {
+    if (series.wishlistEntireSeries) return true;
+    if (stats.ownedCount < 1 || stats.ownedCount < stats.totalSlots) {
+      return true;
+    }
+    return _slots.any(_slotWish);
   }
 
   bool _isOneShotView(BookSeries series, List<BookVolumeSlot> physical) {
@@ -2169,6 +2212,33 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                                 ),
                               ),
                             ),
+                          if (loaned && owned)
+                            Positioned(
+                              left: 4,
+                              right: 4,
+                              bottom: 4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xE6B45309),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'Prêté à ${slot.item?.loaneeDisplayName ?? '…'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (editionBadge != null)
                             Positioned(
                               top: jpBadge != null ? 40 : 6,
@@ -2371,28 +2441,108 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     );
   }
 
+  List<CollectionItem> get _ownedVolumeItems => [
+        for (final slot in _slots)
+          if (_slotOwned(slot) &&
+              slot.item != null &&
+              !slot.item!.id.startsWith('local-'))
+            slot.item!,
+      ];
+
+  Future<void> _openSeriesLocation() async {
+    final owned = _ownedVolumeItems;
+    if (owned.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ajoute au moins un tome possédé pour définir un lieu',
+          ),
+        ),
+      );
+      return;
+    }
+    await showBookLocationSheet(
+      context,
+      ownedVolumes: owned,
+      seriesName: _series?.name,
+    );
+    if (mounted) await _reloadAfterMutation();
+  }
+
   Future<void> _openVolumeWhereabouts(BookVolumeSlot slot) async {
     final item = slot.item;
     if (item == null || item.id.startsWith('local-') || item.isWishlist) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Marque le tome comme possédé pour gérer le rangement.'),
+          content: Text(
+            'Ajoute au moins un tome possédé pour définir un lieu',
+          ),
         ),
       );
       return;
     }
-    List<CollectionGroup> groups = const [];
-    try {
-      groups = await GroupService().fetchMyGroups();
-    } catch (_) {}
-    if (!mounted) return;
-    await showBoardgameTileLocationSheet(
+    await showBookLocationSheet(
       context,
-      item: item,
-      groups: groups,
+      ownedVolumes: [item],
+      seriesName: slot.volume.displayTitle,
     );
-    if (mounted) await _load(silent: true);
+    if (mounted) await _reloadAfterMutation();
+  }
+
+  Future<void> _lendSlots(List<BookVolumeSlot> slots) async {
+    final lendable = lendableOwnedSlots(slots);
+    if (lendable.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aucun tome possédé à prêter.')),
+      );
+      return;
+    }
+    final title = lendable.length == 1
+        ? lendable.first.volume.displayTitle
+        : '${lendable.length} tomes';
+    final target = await showLoanItemDialog(context: context, itemTitle: title);
+    if (target == null || !mounted) return;
+    try {
+      final n = await lendBookSlots(
+        slots: lendable,
+        target: target,
+        writer: LoanServiceBookWriter(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(n == 1 ? 'Tome prêté' : '$n tomes prêtés')),
+      );
+      await _reloadAfterMutation();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Prêt impossible : $e')),
+      );
+    }
+  }
+
+  Future<void> _lendVolumeRange({required int from, required int to}) {
+    return _lendSlots(
+      slotsInVolumeRange(_slots, fromVolume: from, toVolume: to),
+    );
+  }
+
+  Future<void> _returnSlot(BookVolumeSlot slot) async {
+    final item = slot.item;
+    if (item == null || !item.isOnLoan) return;
+    try {
+      await LoanServiceBookWriter().returnItem(item.id);
+      if (!mounted) return;
+      await _reloadAfterMutation();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Retour impossible : $e')),
+      );
+    }
   }
 
   Widget _buildVolumeDrawer(
@@ -2629,19 +2779,50 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   ),
                   if (owned) ...[
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => _openVolumeWhereabouts(slot),
-                      icon: Icon(
-                        loaned ? Icons.handshake_outlined : Icons.place_outlined,
-                        size: 16,
+                    if (loaned)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          'Prêté à ${slot.item?.loaneeDisplayName ?? '…'}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFF59E0B),
+                          ),
+                        ),
                       ),
-                      label: Text(
-                        loaned
-                            ? '🤝 Prêté · Rangement'
-                            : '📍 Rangement / Prêt',
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openVolumeWhereabouts(slot),
+                          icon: const Icon(Icons.place_outlined, size: 16),
+                          label: const Text('Lieu / bibliothèque'),
+                        ),
+                        if (loaned)
+                          FilledButton.tonal(
+                            onPressed: () => _returnSlot(slot),
+                            child: const Text('Marquer rendu'),
+                          )
+                        else
+                          FilledButton.tonal(
+                            onPressed: () => _lendSlots([slot]),
+                            child: const Text('Prêter'),
+                          ),
+                      ],
                     ),
-                  ],
+                    if (_slotWish(slot) || !_slotOwned(slot))
+                      BookFriendsWhoHave(
+                        seriesName: _series?.name ?? '',
+                        volumeItem: slot.item,
+                        volumeNumber: slot.volume.volumeNumber.round(),
+                      ),
+                  ] else if (wish || !_slotOwned(slot))
+                    BookFriendsWhoHave(
+                      seriesName: _series?.name ?? '',
+                      volumeItem: slot.item,
+                      volumeNumber: slot.volume.volumeNumber.round(),
+                    ),
                   TextButton.icon(
                     onPressed: () => _setSeriesCoverFrom(slot),
                     icon: const Icon(Icons.image, size: 16),
@@ -2686,12 +2867,12 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
       ),
     );
     controller.dispose();
-    if (result == null || result < 1) return;
+    if (result == null || result < 1 || !mounted) return;
     await _service.ensureVolumeSlots(series.id, result);
     await _service.updateSeries(
       series.copyWith(expectedVolumeCount: result),
     );
-    await _load(silent: true);
+    if (mounted) await _load(silent: true);
   }
 
   Future<void> _confirmDelete(BookSeries series) async {

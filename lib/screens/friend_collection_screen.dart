@@ -64,6 +64,8 @@ class FriendCollectionScreen extends StatefulWidget {
   final bool initialWishlist;
   /// Filtre rapide initial (ex. « Il a · toi pas »).
   final FriendQuickFilter initialQuickFilter;
+  /// Ouvre la collection déjà filtrée sur une catégorie (ex. Livres).
+  final CollectionCategory? initialCategory;
 
   const FriendCollectionScreen({
     super.key,
@@ -74,6 +76,7 @@ class FriendCollectionScreen extends StatefulWidget {
     this.collectionView = false,
     this.initialWishlist = false,
     this.initialQuickFilter = FriendQuickFilter.all,
+    this.initialCategory,
     required this.shareCollections,
   });
 
@@ -114,6 +117,7 @@ class _FriendCollectionScreenState extends State<FriendCollectionScreen>
   void initState() {
     super.initState();
     _mine = Supabase.instance.client.auth.currentUser?.id == widget.profileId;
+    _selectedCategory = widget.initialCategory;
     final cached = _ProfileSessionCache.of(widget.profileId);
     if (cached != null) {
       _collectionItems = cached.collection;

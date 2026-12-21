@@ -96,6 +96,19 @@ void main() {
     });
   });
 
+  test('libellés extra compacts tiennent sur tuile 360px', () {
+    expect(
+      hubCategoryExtraParts(duplicates: 2, expansions: 21, compact: true)
+          .join(' · '),
+      '2 doubles · 21 ext.',
+    );
+    expect(
+      hubCategoryExtraParts(duplicates: 2, expansions: 21, compact: false)
+          .join(' · '),
+      'Double(s) : 2 · 21 extensions',
+    );
+  });
+
   test('hubColumnsForWidth : 2 mobile, 3 tablette, 4 desktop', () {
     expect(CollectionGridLayout.hubColumnsForWidth(360), 2);
     expect(CollectionGridLayout.hubColumnsForWidth(800), 3);
@@ -129,6 +142,8 @@ void main() {
                 CollectionCategory.movie: 0,
                 CollectionCategory.lego: 0,
               },
+              duplicateCounts: const {CollectionCategory.boardgame: 2},
+              boardgameExpansionCount: 21,
               onOpen: (_) {},
               onManage: () {},
             ),
@@ -146,6 +161,8 @@ void main() {
 
     expect(find.text('Mes collections'), findsOneWidget);
     expect(find.text('Jeux de société'), findsOneWidget);
+    expect(find.text('2 doubles · 21 ext.'), findsOneWidget);
+    expect(find.textContaining('Double(s)'), findsNothing);
     expect(find.text('Livres'), findsOneWidget);
     expect(find.text('Films (physique)'), findsNothing);
     expect(find.text('Lego & maquettes'), findsNothing);

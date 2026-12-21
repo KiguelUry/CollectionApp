@@ -44,6 +44,25 @@ HubHomeSections splitHubHomeTiles({
   return HubHomeSections(populated: populated, empty: empty);
 }
 
+/// Libellés secondaires d’une tuile hub (doubles / extensions).
+/// Sur largeur compacte : `2 doubles · 21 ext.` pour tenir sans ellipse.
+List<String> hubCategoryExtraParts({
+  required int duplicates,
+  required int expansions,
+  required bool compact,
+}) {
+  return [
+    if (duplicates > 0)
+      compact
+          ? (duplicates == 1 ? '1 double' : '$duplicates doubles')
+          : 'Double(s) : $duplicates',
+    if (expansions > 0)
+      compact
+          ? (expansions == 1 ? '1 ext.' : '$expansions ext.')
+          : (expansions == 1 ? '1 extension' : '$expansions extensions'),
+  ];
+}
+
 /// Collections réellement peuplées (catégories actives + collections perso).
 int countNonEmptyCollections({
   required Iterable<CollectionItem> items,

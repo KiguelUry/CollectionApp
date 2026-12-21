@@ -3,11 +3,13 @@ import 'package:cached_network_image_platform_interface/cached_network_image_pla
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../services/cover_proxy_queue.dart';
 import '../services/image_edge_color_cache.dart';
 import '../services/image_resume_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/cover_image_url.dart';
 import 'fail_safe_network_image.dart';
+import 'queued_cover_image.dart';
 
 export 'fail_safe_network_image.dart'
     show kFailedImageUrls, markImageUrlFailed, clearFailedImageUrls;
@@ -79,7 +81,18 @@ class CollectionCoverImage extends StatelessWidget {
         (compact ? kThumbnailSize : (largeSource ? 600 : 400));
 
     Widget image;
-    if (kIsWeb) {
+    if (CoverProxyQueue.needsQueue(thumb)) {
+      image = QueuedCoverImage(
+        key: ValueKey('queued-$gen-$thumb'),
+        url: thumb,
+        width: w,
+        height: h,
+        fit: imageFit,
+        filterQuality: compact ? FilterQuality.low : FilterQuality.medium,
+        cacheWidth: memW,
+        placeholder: (_) => _fallback(),
+      );
+    } else if (kIsWeb) {
       image = FailSafeNetworkImage(
         key: ValueKey('cover-$gen-$thumb'),
         url: thumb,

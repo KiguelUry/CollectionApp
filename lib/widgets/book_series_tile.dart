@@ -13,6 +13,7 @@ class BookSeriesTile extends StatelessWidget {
   final BookSeries series;
   final BookSeriesStats stats;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final Color accent;
   final VoidCallback? onDelete;
   final bool isFavorite;
@@ -27,6 +28,7 @@ class BookSeriesTile extends StatelessWidget {
     required this.series,
     required this.stats,
     required this.onTap,
+    this.onLongPress,
     this.accent = BookAccent.primary,
     this.onDelete,
     this.isFavorite = false,
@@ -52,6 +54,7 @@ class BookSeriesTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress ?? onDelete,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
@@ -114,27 +117,6 @@ class BookSeriesTile extends StatelessWidget {
                                 color: isFavorite
                                     ? Colors.redAccent
                                     : Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (onDelete != null)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Material(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(8),
-                          child: InkWell(
-                            onTap: onDelete,
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Padding(
-                              padding: EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.close,
-                                size: 15,
-                                color: Colors.white,
                               ),
                             ),
                           ),

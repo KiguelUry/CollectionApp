@@ -4,6 +4,7 @@ import '../../models/collection_category.dart';
 import '../../utils/category_hub_order.dart';
 import '../../utils/collection_grid_layout.dart';
 import '../../utils/hub_home_sections.dart';
+
 import 'hub_category_tile.dart';
 
 /// Grille d’accueil : « Mes collections » + tiroir « Explorer d’autres collections ».
@@ -171,10 +172,14 @@ class _HubCollectionsPanelState extends State<HubCollectionsPanel> {
         crossAxisCount: cols,
         crossAxisSpacing: compact ? 10 : 14,
         mainAxisSpacing: compact ? 10 : 14,
-        childAspectRatio: compact ? 1.18 : 0.98,
+        childAspectRatio: compact ? 1.18 : 0.88,
       ),
       itemBuilder: (context, index) {
-        final tile = _tileFor(entries[index], compact: compact);
+        final tile = _tileFor(
+          entries[index],
+          compact: compact,
+          shortExtra: compact || cols <= 2,
+        );
         if (!reorderable) return tile;
         return _wrapDraggable(index, tile);
       },
@@ -211,7 +216,11 @@ class _HubCollectionsPanelState extends State<HubCollectionsPanel> {
     );
   }
 
-  Widget _tileFor(HubTileEntry entry, {required bool compact}) {
+  Widget _tileFor(
+    HubTileEntry entry, {
+    required bool compact,
+    bool shortExtra = false,
+  }) {
     if (entry.customType != null) {
       final type = entry.customType!;
       final count = widget.customCounts[type.id] ?? 0;
@@ -237,11 +246,11 @@ class _HubCollectionsPanelState extends State<HubCollectionsPanel> {
     final expansionCount = category == CollectionCategory.boardgame
         ? widget.boardgameExpansionCount
         : 0;
-    final extra = <String>[
-      if (dup > 0) 'Double(s) : $dup',
-      if (expansionCount > 0)
-        expansionCount == 1 ? '1 extension' : '$expansionCount extensions',
-    ];
+    final extra = hubCategoryExtraParts(
+      duplicates: dup,
+      expansions: expansionCount,
+      compact: shortExtra,
+    );
 
     return HubCategoryTile(
       label: category.label,

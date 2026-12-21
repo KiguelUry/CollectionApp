@@ -8,7 +8,6 @@ import '../../models/book_series.dart';
 import '../../models/book_subcategory.dart';
 import '../../models/book_volume.dart';
 import '../../models/collection_category.dart';
-import '../../models/collection_group.dart';
 import '../../models/collection_item.dart';
 import '../../models/collection_list_filters.dart';
 import '../../services/book_series_service.dart';
@@ -16,13 +15,14 @@ import '../../services/books_collection_cache.dart';
 import '../../services/books_migration_service.dart';
 import '../../services/collection_refresh.dart';
 import '../../services/group_service.dart';
+import '../../utils/book_collection_visibility.dart';
 import '../../utils/book_series_focus.dart';
 import '../../utils/book_series_normalizer.dart';
 import '../../utils/collection_grid_layout.dart';
 import '../../utils/tile_rating_display.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/author_avatar.dart';
-import '../../widgets/boardgame_tile_sheets.dart';
+import '../../widgets/book_location_sheet.dart';
 import '../../widgets/book_series_tile.dart';
 import '../../widgets/collection_cover_image.dart';
 import '../../widgets/collection_filter_bar.dart' show GroupFilterOption;
@@ -65,13 +65,13 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
   final _search = TextEditingController();
   bool _loading = true;
   BookSubcategory? _filterSub;
+  bool _discoverOnly = false;
   _BookCollectionViewMode _viewMode = _BookCollectionViewMode.bySeries;
   _BookLayoutMode _layout = _BookLayoutMode.grid;
   _BookSeriesSort _sort = _BookSeriesSort.alpha;
   CollectionListFilters _focusFilters = CollectionListFilters();
   Map<String, String> _groupNamesById = {};
   List<_SeriesEntry> _entries = [];
-  List<CollectionGroup> _groups = [];
 
   @override
   void initState() {
@@ -140,7 +140,6 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
       final groups = await GroupService().fetchMyGroups();
       if (mounted) {
         setState(() {
-          _groups = groups;
           _groupNamesById = {for (final g in groups) g.id: g.name};
         });
       }
@@ -443,15 +442,17 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Ajoute d\'abord un tome pour définir un lieu.'),
+          content: Text(
+            'Ajoute au moins un tome possédé pour définir un lieu',
+          ),
         ),
       );
       return;
     }
-    await showBoardgameTileLocationSheet(
+    await showBookLocationSheet(
       context,
-      item: owned.first,
-      groups: _groups,
+      ownedVolumes: owned,
+      seriesName: entry.series.name,
     );
     if (mounted) _load(silent: true);
   }
@@ -616,7 +617,18 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
             e.series.wishlistEntireSeries;
         if (!hasWish) return false;
       }
-      if (_filterSub != null && e.series.subcategory != _filterSub) {
+      if (!widget.wishlistOnly &&
+          !bookSeriesMatchesCollectionFilter(
+            ownedCount: _displayStats(e).ownedCount,
+            subcategory: e.series.subcategory,
+            discoverOnly: _discoverOnly,
+            subcategoryFilter: _filterSub,
+          )) {
+        return false;
+      }
+      if (widget.wishlistOnly &&
+          _filterSub != null &&
+          e.series.subcategory != _filterSub) {
         return false;
       }
       if (!BookSeriesFocus.seriesMatchesFocus(e.items, _focusFilters)) {
@@ -658,6 +670,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
         continue;
       }
       for (final item in entry.items) {
+        if (item.isWishlist || item.isSold) continue;
         if (!BookSeriesFocus.itemMatchesFocus(item, _focusFilters)) continue;
         if (seen.add(item.id)) books.add(item);
       }
@@ -901,8 +914,22 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
                   children: [
+                    if (!widget.wishlistOnly) ...[
+                      _booksFilterChip(
+                        label: _discoverOnly
+                            ? 'Possédées'
+                            : 'À découvrir (${countDiscoverSeries(_entries.map((e) => _displayStats(e).ownedCount))})',
+                        selected: _discoverOnly,
+                        onTap: () => setState(() {
+                          _discoverOnly = !_discoverOnly;
+                          _filterSub = null;
+                        }),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     _booksFilterChip(
-                      label: 'Tous',
+                      label:
+                          'Tous (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: widget.wishlistOnly ? false : _discoverOnly)[null] ?? 0})',
                       selected: _filterSub == null,
                       onTap: () => setState(() => _filterSub = null),
                     ),
@@ -911,7 +938,8 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: _booksFilterChip(
-                          label: sub.label,
+                          label:
+                              '${sub.label} (${bookSubcategoryCounts(entries: _entries.map((e) => (ownedCount: _displayStats(e).ownedCount, subcategory: e.series.subcategory)), discoverOnly: widget.wishlistOnly ? false : _discoverOnly)[sub] ?? 0})',
                           emoji: sub.filterEmoji,
                           selected: _filterSub == sub,
                           onTap: () => setState(() => _filterSub = sub),
@@ -1005,6 +1033,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
               series: entry.series,
               stats: stats,
               onTap: () => openSeries(entry),
+              onLongPress: () => _confirmDeleteSeries(entry.series),
             );
           },
         ),
@@ -1028,6 +1057,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
                 series: entry.series,
                 stats: _displayStats(entry),
                 onTap: () => openSeries(entry),
+                onLongPress: () => _confirmDeleteSeries(entry.series),
               );
             },
             childCount: visible.length,
@@ -1052,7 +1082,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
               series: entry.series,
               stats: _displayStats(entry),
               accent: BookAccent.primary,
-              onDelete: () => _confirmDeleteSeries(entry.series),
+              onLongPress: () => _confirmDeleteSeries(entry.series),
               onTap: () => openSeries(entry),
               onOwnedTap: () => _onOwnedChip(entry),
               onReadTap: () => _onReadChip(entry),
@@ -1275,11 +1305,13 @@ class _BookSeriesCompactRow extends StatelessWidget {
   final BookSeries series;
   final BookSeriesStats stats;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _BookSeriesCompactRow({
     required this.series,
     required this.stats,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -1293,6 +1325,7 @@ class _BookSeriesCompactRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
           height: 76,
@@ -1422,11 +1455,13 @@ class _BookSeriesCompactGridTile extends StatelessWidget {
   final BookSeries series;
   final BookSeriesStats stats;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _BookSeriesCompactGridTile({
     required this.series,
     required this.stats,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -1438,6 +1473,7 @@ class _BookSeriesCompactGridTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
