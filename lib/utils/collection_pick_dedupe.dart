@@ -1,5 +1,13 @@
 import '../models/collection_item.dart';
 import 'bgg_collection_parse.dart';
+import 'collection_item_filters.dart';
+
+/// Jeux encore possédés, sans fiche retirée (quantité 0) ni doublon.
+List<CollectionItem> boardgameLudothequeItems(Iterable<CollectionItem> items) {
+  return dedupeCollectionItemsForPick(
+    items.where((item) => !item.isSold && isActiveCollectionItem(item)),
+  );
+}
 
 /// Liste « choix de jeu » sans doublons (id, bgg_id, titre normalisé).
 List<CollectionItem> dedupeCollectionItemsForPick(

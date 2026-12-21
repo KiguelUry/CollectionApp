@@ -176,10 +176,63 @@ class InventoryService {
         raw.add(map);
       } catch (_) {}
     }
+    await _appendGroupLinkedRows(
+      groupIds: groupIds,
+      raw: raw,
+      seen: seen,
+      category: category,
+    );
     await FavoriteService.instance.hydrateRows(raw);
     _catRaw[category] = raw;
     _catAt[category] = DateTime.now();
     return raw;
+  }
+
+  /// Objets liés à un groupe via `collection_item_groups` même si
+  /// `collection_items.group_id` pointe ailleurs.
+  Future<void> _appendGroupLinkedRows({
+    required List<String> groupIds,
+    required List<Map<String, dynamic>> raw,
+    required Set<String> seen,
+    String? category,
+  }) async {
+    if (groupIds.isEmpty) return;
+    try {
+      final linked = await _client
+          .from('collection_item_groups')
+          .select('item_id')
+          .inFilter('group_id', groupIds);
+      final missing = <String>[
+        for (final row in linked as List)
+          if ((row['item_id']?.toString() ?? '').isNotEmpty &&
+              !seen.contains(row['item_id'].toString()))
+            row['item_id'].toString(),
+      ];
+      if (missing.isEmpty) return;
+      const chunkSize = 80;
+      for (var i = 0; i < missing.length; i += chunkSize) {
+        final chunk = missing.sublist(
+          i,
+          i + chunkSize > missing.length ? missing.length : i + chunkSize,
+        );
+        var query = _client
+            .from('collection_items')
+            .select(hubSelect)
+            .inFilter('id', chunk);
+        if (category != null && category.isNotEmpty) {
+          query = query.eq('category', category);
+        }
+        final extra = await query as List;
+        for (final row in extra) {
+          final map = Map<String, dynamic>.from(row as Map);
+          final id = map['id']?.toString() ?? '';
+          if (id.isEmpty || !seen.add(id)) continue;
+          raw.add(map);
+        }
+      }
+    } catch (_) {
+      // Le filtre group_id principal reste la source si la liaison échoue.
+    }
   }
 
   /// Charge l’inventaire par pages `.range` (évite un seul GET géant).
@@ -234,16 +287,22 @@ class InventoryService {
 
       final seen = <String>{};
       final raw = <Map<String, dynamic>>[];
-      final parsed = <CollectionItem>[];
       for (final row in rows) {
         try {
           final map = Map<String, dynamic>.from(row);
           final id = map['id']?.toString() ?? '';
           if (id.isNotEmpty && !seen.add(id)) continue;
           raw.add(map);
-          parsed.add(CollectionItem.fromJson(map));
         } catch (_) {}
       }
+      await _appendGroupLinkedRows(
+        groupIds: groupIds,
+        raw: raw,
+        seen: seen,
+      );
+      final parsed = <CollectionItem>[
+        for (final map in raw) CollectionItem.fromJson(map),
+      ];
       final items = await FavoriteService.instance.hydrate(parsed);
       await FavoriteService.instance.hydrateRows(raw);
       _rawCache = raw;

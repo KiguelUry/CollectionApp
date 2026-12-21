@@ -33,4 +33,45 @@ void main() {
     expect(out, hasLength(2));
     expect(out.map((i) => i.id), ['a', 'c']);
   });
+
+  test('ludothèque : retire quantité 0 et garde le jeu de groupe', () {
+    final items = [
+      CollectionItem(
+        id: 'ghost',
+        title: 'The Vale of Eternity',
+        category: CollectionCategory.boardgame,
+        isWishlist: false,
+        quantity: 0,
+        metadata: {'bgg_id': '385529'},
+      ),
+      CollectionItem(
+        id: 'owned',
+        title: 'The Vale of Eternity',
+        category: CollectionCategory.boardgame,
+        isWishlist: false,
+        quantity: 1,
+        groupId: 'group-1',
+        metadata: {'bgg_id': '385529'},
+      ),
+      CollectionItem(
+        id: 'trio',
+        title: 'Trio',
+        category: CollectionCategory.boardgame,
+        isWishlist: false,
+        quantity: 0,
+        groupId: 'group-1',
+      ),
+      CollectionItem(
+        id: 'eternal',
+        title: 'Eternal Decks',
+        category: CollectionCategory.boardgame,
+        isWishlist: false,
+        quantity: 1,
+        groupId: 'group-1',
+        addedBy: 'mom',
+      ),
+    ];
+    final out = boardgameLudothequeItems(items);
+    expect(out.map((i) => i.id), ['owned', 'eternal']);
+  });
 }

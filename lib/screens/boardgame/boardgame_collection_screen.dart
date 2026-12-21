@@ -5,8 +5,10 @@ import 'package:intl/intl.dart';
 
 import '../../models/collection_category.dart';
 import '../../models/collection_item.dart';
+import '../../services/collection_refresh.dart';
 import '../../services/global_play_history_service.dart';
 import '../../services/inventory_service.dart';
+import '../../utils/collection_pick_dedupe.dart';
 import '../../widgets/boardgame_room_hero.dart';
 import '../../widgets/category_hub_header.dart';
 import '../finger_team_pick_screen.dart';
@@ -55,17 +57,30 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
   @override
   void initState() {
     super.initState();
+    CollectionRefresh.instance.addListener(_reloadFromRefresh);
     _load();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    CollectionRefresh.instance.removeListener(_reloadFromRefresh);
+    super.dispose();
+  }
+
+  void _reloadFromRefresh() {
+    _load(force: true);
+  }
+
+  Future<void> _load({bool force = false}) async {
     setState(() => _loading = true);
     try {
       final rows = await InventoryService().fetchRows(
+        force: force,
         category: CollectionCategory.boardgame.dbValue,
       );
       final all = rows.map(CollectionItem.fromJson).toList();
-      final owned = all.where((i) => !i.isWishlist && !i.isSold).toList();
+      // Même périmètre que la collection : possédé, quantité > 0, perso ou groupe.
+      final owned = boardgameLudothequeItems(all);
       final wish = all.where((i) => i.isWishlist && !i.isSold).toList();
       List<GlobalPlayHistoryEntry> recent = [];
       try {
@@ -96,6 +111,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
             id: i.id,
             title: i.title,
             imageUrl: i.imageUrl,
+            bggId: int.tryParse(i.metadata?['bgg_id']?.toString() ?? ''),
             minPlayers: i.minPlayers,
             maxPlayers: i.maxPlayers,
             playingTime: i.playingTime,
@@ -146,7 +162,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : RefreshIndicator(
-                    onRefresh: _load,
+                    onRefresh: () => _load(force: true),
                     child: ListView(
                       padding: EdgeInsets.zero,
                       children: [

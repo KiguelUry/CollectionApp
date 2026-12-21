@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1827,7 +1828,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           };
           final unplaced = widget.items
               .where((e) => !placed.contains(e.id))
-              .toList();
+              .toList()
+            ..sort(
+              (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+            );
           final filtered = unplaced.where((e) {
             if (q.isEmpty) return true;
             return e.title.toLowerCase().contains(q);
@@ -2030,19 +2034,42 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     _sound.playBoxPlace();
   }
 
-  Set<String> _occupiedGameIds({String? allowId}) {
+  Set<String> _cubbyGameIds({String? allowId}) {
     final occupied = <String>{
       for (final c in _cubbies)
         if (c.itemIds.isNotEmpty) c.itemIds.first,
-      ..._tableGameIds,
     };
     if (allowId != null) occupied.remove(allowId);
     return occupied;
   }
 
+  /// Un jeu déjà dans une case. La table ne bloque pas le rangement :
+  /// le poser dans une case le retire de la table.
+  Set<String> _occupiedGameIds({String? allowId}) {
+    final occupied = _cubbyGameIds(allowId: allowId)..addAll(_tableGameIds);
+    if (allowId != null) occupied.remove(allowId);
+    return occupied;
+  }
+
+  bool _samePick(BoardgameTableItem a, BoardgameTableItem b) {
+    if (a.id == b.id) return true;
+    if (a.bggId != null && a.bggId == b.bggId) return true;
+    return a.title.trim().toLowerCase() == b.title.trim().toLowerCase();
+  }
+
+  bool _cubbyHoldsSameGame(BoardgameTableItem item, {String? allowId}) {
+    for (final id in _cubbyGameIds(allowId: allowId)) {
+      final placed = _byId[id];
+      if (placed != null && _samePick(placed, item)) return true;
+      if (placed == null && id == item.id) return true;
+    }
+    return false;
+  }
+
   void _openTablePicker() {
     _openGamePickerDialog(
       title: 'Ajouter un jeu sur la table',
+      hideTableGames: true,
       onPicked: (id) {
         _dropGameOnTable(id);
       },
@@ -2087,6 +2114,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     required String title,
     required ValueChanged<String> onPicked,
     String? allowId,
+    bool hideTableGames = false,
   }) {
     _sound.ensureStarted();
     _sound.playClick();
@@ -2096,12 +2124,26 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
           final q = query.trim().toLowerCase();
-          final occupied = _occupiedGameIds(allowId: allowId);
+          // Case : jeux pas encore rangés, y compris ceux posés sur la table.
+          // Table : on masque aussi ce qui est déjà sur la table.
+          final occupied = hideTableGames
+              ? _occupiedGameIds(allowId: allowId)
+              : _cubbyGameIds(allowId: allowId);
+          final seen = <String>{};
           final candidates = widget.items.where((e) {
             if (occupied.contains(e.id)) return false;
+            if (!hideTableGames && _cubbyHoldsSameGame(e, allowId: allowId)) {
+              return false;
+            }
+            final titleKey = 't:${e.title.trim().toLowerCase()}';
+            if (e.bggId != null && !seen.add('bgg:${e.bggId}')) return false;
+            if (!seen.add(titleKey)) return false;
             if (q.isEmpty) return true;
             return e.title.toLowerCase().contains(q);
-          }).toList();
+          }).toList()
+            ..sort(
+              (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+            );
           return Dialog(
             backgroundColor: const Color(0xFF18181D),
             shape: RoundedRectangleBorder(
@@ -2172,7 +2214,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                     ),
                                   ),
                                   subtitle: Text(
-                                    '${item.playersLabel} · ${item.durationLabel}',
+                                    _tableGameIds.contains(item.id)
+                                        ? '${item.playersLabel} · ${item.durationLabel} · Sur la table'
+                                        : '${item.playersLabel} · ${item.durationLabel}',
                                     style: const TextStyle(
                                       color: Color(0xFFA1A1AA),
                                       fontSize: 11.5,
@@ -2804,11 +2848,17 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         ),
                       ),
                     ),
-                  // Sablier seul sur le feutre (plante = corniche Kallax, jamais la table).
+                  // Sablier à gauche, café à droite. PC : plante entre les deux.
                   Positioned.fill(
                     child: LayoutBuilder(
                       builder: (context, c) {
                         final feltLeft = c.maxWidth * 0.13;
+                        final plantBandLeft = feltLeft + (isMobile ? 70 : 110);
+                        final plantBandRight = isMobile ? 56.0 : 108.0;
+                        final plantBandW = math.max(
+                          80.0,
+                          c.maxWidth - plantBandLeft - plantBandRight,
+                        );
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -2821,6 +2871,25 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                                   soundEnabled: _soundEnabled,
                                   enableBreak: true,
                                   onDing: () => _sound.playChip(),
+                                ),
+                              ),
+                            if (_decor.hangingPlant && !isMobile)
+                              Positioned(
+                                left: plantBandLeft,
+                                top: 2,
+                                width: plantBandW,
+                                height: 74,
+                                child: BoardgameLedgePlant(
+                                  ledgeWidth: plantBandW,
+                                  height: 74,
+                                  plantWidth: 56,
+                                  usePositioned: false,
+                                  prefsKey: BoardgameLedgePlant.prefsKeyTable,
+                                  soundEnabled: _soundEnabled,
+                                  onChomp: () {
+                                    _sound.playClick(softCrackle: true);
+                                    _showToast('🌱 Miam !');
+                                  },
                                 ),
                               ),
                           ],
@@ -3005,7 +3074,78 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
   }) {
     final showPlant = _decor.hangingPlant && (!isMobile || _shelfDoorsOpen);
     if (!showPlant) return child;
-    final ledge = isMobile ? 50.0 : 62.0;
+    // Mobile : corniche au-dessus de l’aile affichée.
+    // PC : pot posé sur le coin haut de l’armoire du milieu.
+    if (!isMobile) {
+      return LayoutBuilder(
+        builder: (context, box) {
+          const plantW = 58.0;
+          const plantH = 72.0;
+          const gapW = 8.0;
+          final leftFlex =
+              _kallax.leftWingCols > 0 ? 2 * _kallax.leftWingCols : 0;
+          final rightFlex =
+              _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
+          final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
+          final unit =
+              (box.maxWidth - gaps) / (leftFlex + 9 + rightFlex);
+          final leftPanelW = unit * leftFlex;
+          final leftVisualW = leftFlex > 0
+              ? math.max(
+                  leftPanelW,
+                  _PerspectiveHitWing.visualWidth(
+                    Size(leftPanelW, box.maxHeight),
+                    Alignment.centerRight,
+                    -0.30,
+                  ),
+                )
+              : 0.0;
+          final centerLeft = leftVisualW + (leftFlex > 0 ? gapW : 0);
+          final rightPanelW = unit * rightFlex;
+          final rightVisualW = rightFlex > 0
+              ? math.max(
+                  rightPanelW,
+                  _PerspectiveHitWing.visualWidth(
+                    Size(rightPanelW, box.maxHeight),
+                    Alignment.centerLeft,
+                    0.30,
+                  ),
+                )
+              : 0.0;
+          final centerW = math.max(
+            48.0,
+            box.maxWidth - gaps - leftVisualW - rightVisualW,
+          );
+          final plantLeft =
+              (centerLeft + centerW - plantW - 4).clamp(0.0, box.maxWidth - plantW);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              child,
+              Positioned(
+                top: -18,
+                left: plantLeft,
+                width: plantW,
+                height: plantH,
+                child: BoardgameLedgePlant(
+                  ledgeWidth: plantW,
+                  height: plantH,
+                  plantWidth: plantW,
+                  usePositioned: false,
+                  prefsKey: BoardgameLedgePlant.prefsKeyDefault,
+                  soundEnabled: _soundEnabled,
+                  onChomp: () {
+                    _sound.playClick(softCrackle: true);
+                    _showToast('🌱 Miam !');
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+    final ledge = 50.0;
     return LayoutBuilder(
       builder: (context, box) {
         return Stack(
@@ -3023,7 +3163,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               child: BoardgameLedgePlant(
                 ledgeWidth: math.max(80, box.maxWidth - 16),
                 height: ledge + 10,
-                plantWidth: isMobile ? 46 : 58,
+                plantWidth: 46,
                 usePositioned: false,
                 prefsKey: BoardgameLedgePlant.prefsKeyDefault,
                 soundEnabled: _soundEnabled,
@@ -3836,12 +3976,14 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       required Alignment hinge,
       required double rotY,
       required bool hingeOnRight,
+      required double panelWidth,
     }) {
-      return Transform(
-        alignment: hinge,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.0018)
-          ..rotateY(rotY),
+      // La rotation 3D décale le dessin hors de la boîte de layout : sans
+      // cette enveloppe, le bord visible de l’aile ne reçoit plus le pointeur.
+      return _PerspectiveHitWing(
+        hinge: hinge,
+        rotY: rotY,
+        panelWidth: panelWidth,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -3883,45 +4025,83 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       );
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_kallax.leftWingCols > 0)
-          Expanded(
-            flex: 2 * _kallax.leftWingCols,
-            child: wing(
-              indices: _kallax.leftIndices,
-              cols: _kallax.leftWingCols,
-              hinge: Alignment.centerRight,
-              // Aile gauche : vient vers l'utilisateur (pas « à l'envers »).
-              rotY: -0.30,
-              hingeOnRight: true,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gapW = 8.0;
+        final leftFlex = _kallax.leftWingCols > 0 ? 2 * _kallax.leftWingCols : 0;
+        final rightFlex =
+            _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
+        final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
+        final unit = (constraints.maxWidth - gaps) / (leftFlex + 9 + rightFlex);
+        final leftPanelW = unit * leftFlex;
+        final rightPanelW = unit * rightFlex;
+        final leftVisualW = leftFlex > 0
+            ? math.max(
+                leftPanelW,
+                _PerspectiveHitWing.visualWidth(
+                  Size(leftPanelW, constraints.maxHeight),
+                  Alignment.centerRight,
+                  -0.30,
+                ),
+              )
+            : 0.0;
+        final rightVisualW = rightFlex > 0
+            ? math.max(
+                rightPanelW,
+                _PerspectiveHitWing.visualWidth(
+                  Size(rightPanelW, constraints.maxHeight),
+                  Alignment.centerLeft,
+                  0.30,
+                ),
+              )
+            : 0.0;
+        final centerW = math.max(
+          48.0,
+          constraints.maxWidth - gaps - leftVisualW - rightVisualW,
+        );
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (leftFlex > 0)
+              SizedBox(
+                width: leftVisualW,
+                child: wing(
+                  indices: _kallax.leftIndices,
+                  cols: _kallax.leftWingCols,
+                  hinge: Alignment.centerRight,
+                  rotY: -0.30,
+                  hingeOnRight: true,
+                  panelWidth: leftPanelW,
+                ),
+              ),
+            if (leftFlex > 0) const SizedBox(width: gapW),
+            SizedBox(
+              width: centerW,
+              child: _kallaxShelfPanel(
+                indices: _kallax.centerIndices,
+                cols: _kallax.centerCols,
+                wood: wood,
+                isZoomed: isZoomed,
+                gap: gap,
+              ),
             ),
-          ),
-        if (_kallax.leftWingCols > 0) const SizedBox(width: 8),
-        Expanded(
-          flex: 9,
-          child: _kallaxShelfPanel(
-            indices: _kallax.centerIndices,
-            cols: _kallax.centerCols,
-            wood: wood,
-            isZoomed: isZoomed,
-            gap: gap,
-          ),
-        ),
-        if (_kallax.rightWingCols > 0) const SizedBox(width: 8),
-        if (_kallax.rightWingCols > 0)
-          Expanded(
-            flex: 2 * _kallax.rightWingCols,
-            child: wing(
-              indices: _kallax.rightIndices,
-              cols: _kallax.rightWingCols,
-              hinge: Alignment.centerLeft,
-              rotY: 0.30,
-              hingeOnRight: false,
-            ),
-          ),
-      ],
+            if (rightFlex > 0) const SizedBox(width: gapW),
+            if (rightFlex > 0)
+              SizedBox(
+                width: rightVisualW,
+                child: wing(
+                  indices: _kallax.rightIndices,
+                  cols: _kallax.rightWingCols,
+                  hinge: Alignment.centerLeft,
+                  rotY: 0.30,
+                  hingeOnRight: false,
+                  panelWidth: rightPanelW,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -5747,6 +5927,193 @@ class _RulebookPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Aile Kallax en perspective dont la zone cliquable couvre le dessin tourné.
+class _PerspectiveHitWing extends SingleChildRenderObjectWidget {
+  const _PerspectiveHitWing({
+    required this.hinge,
+    required this.rotY,
+    required this.panelWidth,
+    required super.child,
+  });
+
+  final Alignment hinge;
+  final double rotY;
+  final double panelWidth;
+
+  static Matrix4 transformFor(Size size, Alignment hinge, double rotY) {
+    final matrix = Matrix4.identity()
+      ..setEntry(3, 2, 0.0018)
+      ..rotateY(rotY);
+    final origin = hinge.alongSize(size);
+    return Matrix4.identity()
+      ..translateByDouble(origin.dx, origin.dy, 0, 1)
+      ..multiply(matrix)
+      ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
+  }
+
+  static Rect visualRect(Size size, Alignment hinge, double rotY) {
+    final matrix = transformFor(size, hinge, rotY);
+    final corners = <Offset>[
+      MatrixUtils.transformPoint(matrix, Offset.zero),
+      MatrixUtils.transformPoint(matrix, Offset(size.width, 0)),
+      MatrixUtils.transformPoint(matrix, Offset(0, size.height)),
+      MatrixUtils.transformPoint(matrix, Offset(size.width, size.height)),
+    ];
+    var left = corners.first.dx;
+    var right = corners.first.dx;
+    var top = corners.first.dy;
+    var bottom = corners.first.dy;
+    for (final corner in corners.skip(1)) {
+      left = math.min(left, corner.dx);
+      right = math.max(right, corner.dx);
+      top = math.min(top, corner.dy);
+      bottom = math.max(bottom, corner.dy);
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  static double visualWidth(Size panel, Alignment hinge, double rotY) {
+    if (panel.width <= 0 || panel.height <= 0) return panel.width;
+    return visualRect(panel, hinge, rotY).width;
+  }
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderPerspectiveHitWing(
+      hinge: hinge,
+      rotY: rotY,
+      panelWidth: panelWidth,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderPerspectiveHitWing renderObject,
+  ) {
+    renderObject
+      ..hinge = hinge
+      ..rotY = rotY
+      ..panelWidth = panelWidth;
+  }
+}
+
+class _RenderPerspectiveHitWing extends RenderBox
+    with RenderObjectWithChildMixin<RenderBox> {
+  _RenderPerspectiveHitWing({
+    required Alignment hinge,
+    required double rotY,
+    required double panelWidth,
+  })  : _hinge = hinge,
+        _rotY = rotY,
+        _panelWidth = panelWidth;
+
+  Alignment _hinge;
+  Alignment get hinge => _hinge;
+  set hinge(Alignment value) {
+    if (_hinge == value) return;
+    _hinge = value;
+    markNeedsLayout();
+  }
+
+  double _rotY;
+  double get rotY => _rotY;
+  set rotY(double value) {
+    if (_rotY == value) return;
+    _rotY = value;
+    markNeedsLayout();
+  }
+
+  double _panelWidth;
+  double get panelWidth => _panelWidth;
+  set panelWidth(double value) {
+    if (_panelWidth == value) return;
+    _panelWidth = value;
+    markNeedsLayout();
+  }
+
+  Rect _visual = Rect.zero;
+
+  Matrix4 get _matrix {
+    final childSize = child?.size ?? Size.zero;
+    return _PerspectiveHitWing.transformFor(childSize, hinge, rotY);
+  }
+
+  Offset get _childOffset {
+    // Charnière collée au meuble central : le surplus visuel part vers l’extérieur.
+    final visual = _visual;
+    if (hinge.x >= 0) {
+      return Offset(size.width - (child?.size.width ?? 0), -visual.top);
+    }
+    return Offset(-visual.left, -visual.top);
+  }
+
+  @override
+  void performLayout() {
+    final panelW = math.min(panelWidth, constraints.maxWidth);
+    child!.layout(
+      BoxConstraints.tightFor(
+        width: panelW,
+        height: constraints.maxHeight,
+      ),
+      parentUsesSize: true,
+    );
+    _visual = _PerspectiveHitWing.visualRect(child!.size, hinge, rotY);
+    size = constraints.constrain(
+      Size(
+        math.max(constraints.maxWidth, _visual.width),
+        constraints.maxHeight,
+      ),
+    );
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    if (hitTestChildren(result, position: position)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    final local = position - _childOffset;
+    return result.addWithPaintTransform(
+      transform: _matrix,
+      position: local,
+      hitTest: (result, position) => child.hitTest(result, position: position),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    context.pushTransform(
+      needsCompositing,
+      offset + _childOffset,
+      _matrix,
+      (context, offset) => context.paintChild(child, offset),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final shift = _childOffset;
+    transform.translateByDouble(shift.dx, shift.dy, 0, 1);
+    transform.multiply(_matrix);
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    return child?.getDistanceToActualBaseline(baseline);
+  }
 }
 
 

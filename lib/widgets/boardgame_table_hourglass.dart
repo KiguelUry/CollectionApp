@@ -33,6 +33,8 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
   late final AnimationController _sandCtrl;
   /// Flip bref 0→1 (rotation 0→π) puis reset — le sablier reste droit ensuite.
   late final AnimationController _flipCtrl;
+  /// Grains qui tombent dans le col pendant l’écoulement.
+  late final AnimationController _fallCtrl;
   Timer? _breakTimer;
   final _rng = math.Random();
 
@@ -48,6 +50,7 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
       duration: const Duration(seconds: _durationSecs),
     )..addStatusListener((s) {
         if (s == AnimationStatus.completed && mounted) {
+          _fallCtrl.stop();
           setState(() => _running = false);
           if (widget.soundEnabled) {
             HapticFeedback.mediumImpact();
@@ -60,6 +63,10 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
       vsync: this,
       duration: const Duration(milliseconds: 380),
     );
+    _fallCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
     _scheduleBreak();
   }
 
@@ -68,6 +75,7 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
     _breakTimer?.cancel();
     _sandCtrl.dispose();
     _flipCtrl.dispose();
+    _fallCtrl.dispose();
     super.dispose();
   }
 
@@ -102,11 +110,13 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
     await _flipCtrl.forward(from: 0);
     if (!mounted) return;
     _flipCtrl.value = 0;
+    _fallCtrl.repeat();
     _sandCtrl.forward(from: 0);
   }
 
   void _stopRun({required bool resetSand}) {
     _sandCtrl.stop();
+    _fallCtrl.stop();
     setState(() {
       _running = false;
       if (resetSand) _sandCtrl.value = 0;
@@ -136,7 +146,7 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
         width: widget.size + 16,
         height: widget.size + (_running ? 20 : 10) + (_broken ? 14 : 0),
         child: AnimatedBuilder(
-          animation: Listenable.merge([_sandCtrl, _flipCtrl]),
+          animation: Listenable.merge([_sandCtrl, _flipCtrl, _fallCtrl]),
           builder: (context, _) {
             // IMPORTANT : remaining calculé ICI (sinon badge figé à 60s).
             final t = _sandCtrl.value.clamp(0.0, 1.0);
@@ -150,9 +160,11 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
                 ? flipT * math.pi
                 : (_broken ? 0.45 + _spill * 0.2 : 0.0);
 
-            // Sable : toujours « physique droite » (haut→bas), jamais inversé.
-            final sandTop = _broken ? 0.0 : (1.0 - t);
-            final sandBottom = _broken ? 0.04 : t;
+            // Au repos, le sable est en bas : rien n’a encore été lancé.
+            // Après le retournement, il passe en haut puis s’écoule.
+            final draining = _running && !flipping && !_broken;
+            final sandTop = _broken ? 0.0 : (draining ? (1.0 - t) : 0.0);
+            final sandBottom = _broken ? 0.04 : (draining ? t : 1.0);
 
             return Stack(
               alignment: Alignment.topCenter,
@@ -175,11 +187,8 @@ class _BoardgameTableHourglassState extends State<BoardgameTableHourglass>
                     painter: HourglassPainter(
                       sandTop: sandTop,
                       sandBottom: sandBottom,
-                      running: _running &&
-                          !_broken &&
-                          !_flipCtrl.isAnimating &&
-                          t > 0.02 &&
-                          t < 0.98,
+                      running: draining && t < 0.98,
+                      fall: _fallCtrl.value,
                       broken: _broken,
                     ),
                   ),
@@ -250,12 +259,14 @@ class HourglassPainter extends CustomPainter {
     required this.sandTop,
     required this.sandBottom,
     required this.running,
+    this.fall = 0,
     this.broken = false,
   });
 
   final double sandTop;
   final double sandBottom;
   final bool running;
+  final double fall;
   final bool broken;
 
   @override
@@ -379,17 +390,24 @@ class HourglassPainter extends CustomPainter {
       );
     }
 
-    // Filet qui tombe vers le bas uniquement.
-    if (running && topFill > 0.05) {
-      canvas.drawLine(
-        Offset(cx, cy - 0.5),
-        Offset(cx, cy + 7),
-        Paint()
-          ..color = const Color(0xFFE8C468).withValues(alpha: 0.95)
-          ..strokeWidth = 1.6
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawCircle(Offset(cx, cy + 8.5), 1.4, sandPaint);
+    // Filet + grains qui descendent du col vers le tas.
+    if (running && topFill > 0.02) {
+      final stream = Paint()
+        ..color = const Color(0xFFE8C468).withValues(alpha: 0.9)
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(cx, cy - 1), Offset(cx, cy + h * 0.72), stream);
+      final pileTop = (cy + h) - botFill * h;
+      for (var i = 0; i < 4; i++) {
+        final phase = (fall + i / 4) % 1.0;
+        final y = cy + 1 + phase * math.max(6.0, pileTop - cy - 2);
+        final wobble = math.sin((phase + i) * math.pi * 2) * 0.7;
+        canvas.drawCircle(
+          Offset(cx + wobble, y),
+          1.35,
+          sandPaint,
+        );
+      }
     }
   }
 
@@ -398,5 +416,6 @@ class HourglassPainter extends CustomPainter {
       old.sandTop != sandTop ||
       old.sandBottom != sandBottom ||
       old.running != running ||
+      old.fall != fall ||
       old.broken != broken;
 }
