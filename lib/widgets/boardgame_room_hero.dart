@@ -3202,6 +3202,30 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
+  /// L’aile est peinte en perspective. [RenderBox.globalToLocal] déprojette
+  /// mal cette matrice : le point local sort de la boîte, et l’aperçu du
+  /// glisser saute à gauche du pointeur. L’inverse de la matrice de peinture
+  /// replace le pointeur dans la boîte.
+  static Offset _perspectiveSafeDragAnchor(
+    Draggable<Object> draggable,
+    BuildContext context,
+    Offset position,
+  ) {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) {
+      return Offset.zero;
+    }
+    final inverse = Matrix4.tryInvert(renderObject.getTransformTo(null));
+    if (inverse == null) {
+      return renderObject.size.center(Offset.zero);
+    }
+    final local = MatrixUtils.transformPoint(inverse, position);
+    if (!local.dx.isFinite || !local.dy.isFinite) {
+      return renderObject.size.center(Offset.zero);
+    }
+    return local;
+  }
+
   /// PC / souris : glisser tout de suite. Mobile : appui long, pour laisser
   /// le swipe du PageView changer d’aile.
   Widget _shelfItemDraggable({
@@ -3224,6 +3248,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     if (!_stageIsMobile) {
       return Draggable<String>(
         data: gameId,
+        dragAnchorStrategy: _perspectiveSafeDragAnchor,
         onDragStarted: started,
         onDragUpdate: onDragUpdate,
         onDragEnd: (_) => finished(),
@@ -3238,6 +3263,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
       data: gameId,
       delay: const Duration(milliseconds: 220),
       hapticFeedbackOnStart: true,
+      dragAnchorStrategy: _perspectiveSafeDragAnchor,
       onDragStarted: started,
       onDragUpdate: onDragUpdate,
       onDragEnd: (_) => finished(),

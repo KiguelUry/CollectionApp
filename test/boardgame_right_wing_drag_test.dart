@@ -19,6 +19,7 @@ void main() {
   testWidgets('PC : glisser une boîte depuis le bord visible de l’aile droite',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
+    await (await SharedPreferences.getInstance()).clear();
     tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
