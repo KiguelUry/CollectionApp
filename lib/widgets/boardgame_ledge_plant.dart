@@ -18,6 +18,9 @@ class BoardgameLedgePlant extends StatefulWidget {
     /// Si false : widget libre (à placer sur le bord de table). Sinon Positioned sur corniche.
     this.usePositioned = true,
     this.prefsKey = prefsKeyDefault,
+    this.slideMin = 0,
+    this.slideMax = 1,
+    this.contactShadow = false,
   });
 
   final double ledgeWidth;
@@ -27,6 +30,10 @@ class BoardgameLedgePlant extends StatefulWidget {
   final VoidCallback? onChomp;
   final bool usePositioned;
   final String prefsKey;
+  /// Bornes relatives du glissement (0 = gauche, 1 = droite de la corniche).
+  final double slideMin;
+  final double slideMax;
+  final bool contactShadow;
 
   static const prefsKeyDefault = 'bg_plant_ledge_x_v1';
   static const prefsKeyTable = 'bg_plant_table_x_v1';
@@ -72,7 +79,9 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
     try {
       final prefs = await SharedPreferences.getInstance();
       final v = prefs.getDouble(widget.prefsKey);
-      if (v != null && mounted) setState(() => _x = v.clamp(0.0, 1.0));
+      if (v != null && mounted) {
+        setState(() => _x = v.clamp(widget.slideMin, widget.slideMax));
+      }
     } catch (_) {}
   }
 
@@ -221,7 +230,8 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
       onLongPressMoveUpdate: (d) {
         final dx = d.offsetFromOrigin.dx;
         setState(() {
-          _x = ((left + dx) / math.max(_maxLeft, 1.0)).clamp(0.0, 1.0);
+          _x = ((left + dx) / math.max(_maxLeft, 1.0))
+              .clamp(widget.slideMin, widget.slideMax);
           _dragWiggle += 0.35;
           _jaw = 0.2 + 0.15 * math.sin(_dragWiggle);
         });
@@ -263,6 +273,25 @@ class _BoardgameLedgePlantState extends State<BoardgameLedgePlant>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
+            if (widget.contactShadow)
+              Positioned(
+                left: left + widget.plantWidth * 0.18,
+                bottom: 1,
+                width: widget.plantWidth * 0.64,
+                height: 7,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.42),
+                        blurRadius: 5,
+                        spreadRadius: 0.4,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Positioned(left: left, top: 0, child: plant),
           ],
         ),

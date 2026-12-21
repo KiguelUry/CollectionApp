@@ -1762,7 +1762,7 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         _camera == BoardgameRoomCamera.shelf &&
                         !_shelfDoorsOpen;
                     final stageHeight = isDesktop
-                        ? windowH.clamp(620.0, 760.0)
+                        ? windowH.clamp(620.0, 820.0)
                         : (isMobile
                             ? (shelfClosedCompact
                                 ? 142.0
@@ -2510,7 +2510,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               left: isDesktop ? width * 0.02 : 6,
               // Marge droite : gouttière cordelette bien dégagée.
               right: isDesktop ? 46 : (isMobile ? 48 : 42),
-              bottom: isMobile ? height * 0.20 : height * 0.16,
+              bottom: isMobile
+                  ? height * 0.20
+                  : (isDesktop ? math.max(68.0, height * 0.09) : height * 0.16),
               child: RepaintBoundary(
                 child: ListenableBuilder(
                   listenable: _fx,
@@ -2527,7 +2529,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
                         isMobile: isMobile,
                         child: isMobile
                             ? _buildMobileShelfPager()
-                            : _buildUShapedWoodenShelf(isDesktop),
+                            : _buildUShapedWoodenShelf(
+                                isDesktop,
+                                ledgePlant: true,
+                              ),
                       ),
                       if (isMobile)
                         AnimatedBuilder(
@@ -2551,7 +2556,9 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               left: isDesktop ? width * 0.02 : 6,
               right: isDesktop ? 46 : (isMobile ? 48 : 42),
               bottom: 4,
-              height: isMobile ? height * 0.18 : height * 0.16,
+              height: isMobile
+                  ? height * 0.18
+                  : (isDesktop ? math.max(68.0, height * 0.09) : height * 0.16),
               child: DragTarget<String>(
                 onAcceptWithDetails: (d) => _dropGameOnTable(d.data),
                 builder: (context, candidates, _) {
@@ -3100,74 +3107,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     if (!showPlant) return child;
     // Mobile : corniche au-dessus de l’aile affichée.
     // PC : pot posé sur le coin haut de l’armoire du milieu.
-    if (!isMobile) {
-      return LayoutBuilder(
-        builder: (context, box) {
-          const plantW = 58.0;
-          const plantH = 72.0;
-          const gapW = 8.0;
-          final leftFlex =
-              _kallax.leftWingCols > 0 ? 2 * _kallax.leftWingCols : 0;
-          final rightFlex =
-              _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
-          final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
-          var insetL = 0.0;
-          var insetR = 0.0;
-          var leftW = 0.0;
-          var centerW = 0.0;
-          for (var pass = 0; pass < 2; pass++) {
-            final unit = (box.maxWidth - gaps - insetL - insetR) /
-                (leftFlex + 9 + rightFlex);
-            leftW = unit * leftFlex;
-            final rightW = unit * rightFlex;
-            centerW = unit * 9;
-            if (leftFlex > 0) {
-              final visual = _PerspectiveHitWing.visualRect(
-                Size(leftW, box.maxHeight),
-                Alignment.centerRight,
-                -0.30,
-              );
-              insetL = math.max(0.0, -visual.left);
-            }
-            if (rightFlex > 0) {
-              final visual = _PerspectiveHitWing.visualRect(
-                Size(rightW, box.maxHeight),
-                Alignment.centerLeft,
-                0.30,
-              );
-              insetR = math.max(0.0, visual.right - rightW);
-            }
-          }
-          final centerLeft = insetL + leftW + (leftFlex > 0 ? gapW : 0);
-          final plantLeft =
-              (centerLeft + centerW - plantW - 4).clamp(0.0, box.maxWidth - plantW);
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              child,
-              Positioned(
-                top: -18,
-                left: plantLeft,
-                width: plantW,
-                height: plantH,
-                child: BoardgameLedgePlant(
-                  ledgeWidth: plantW,
-                  height: plantH,
-                  plantWidth: plantW,
-                  usePositioned: false,
-                  prefsKey: BoardgameLedgePlant.prefsKeyDefault,
-                  soundEnabled: _soundEnabled,
-                  onChomp: () {
-                    _sound.playClick(softCrackle: true);
-                    _showToast('🌱 Miam !');
-                  },
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    }
+    // PC : la plante est posée dans le repère du Kallax central.
+    if (!isMobile) return child;
     final ledge = 50.0;
     return LayoutBuilder(
       builder: (context, box) {
@@ -4031,7 +3972,10 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
     );
   }
 
-  Widget _buildUShapedWoodenShelf(bool isDesktop) {
+  Widget _buildUShapedWoodenShelf(
+    bool isDesktop, {
+    bool ledgePlant = false,
+  }) {
     final wood = _woodColors(_woodTheme);
     const isZoomed = true;
     const gap = 5.5;
@@ -4097,53 +4041,130 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gapW = 8.0;
-        final leftFlex = _kallax.leftWingCols > 0 ? 2 * _kallax.leftWingCols : 0;
-        final rightFlex =
-            _kallax.rightWingCols > 0 ? 2 * _kallax.rightWingCols : 0;
-        final gaps = (leftFlex > 0 ? gapW : 0) + (rightFlex > 0 ? gapW : 0);
-        // La perspective agrandit le bord extérieur : on réserve cette marge
-        // pour que les ailes restent alignées avec le centre et saisissables.
-        var insetL = 0.0;
-        var insetR = 0.0;
-        var insetT = 0.0;
-        var insetB = 0.0;
-        late double leftW;
-        late double rightW;
-        late double centerW;
-        late double height;
-        for (var pass = 0; pass < 2; pass++) {
-          final unit =
-              (constraints.maxWidth - gaps - insetL - insetR) /
-              (leftFlex + 9 + rightFlex);
-          leftW = unit * leftFlex;
-          rightW = unit * rightFlex;
-          centerW = unit * 9;
-          height = constraints.maxHeight - insetT - insetB;
-          if (leftFlex > 0) {
-            final visual = _PerspectiveHitWing.visualRect(
-              Size(leftW, height),
-              Alignment.centerRight,
-              -0.30,
-            );
-            insetL = math.max(0.0, -visual.left);
-            insetT = math.max(insetT, -visual.top);
-            insetB = math.max(insetB, visual.bottom - height);
-          }
-          if (rightFlex > 0) {
-            final visual = _PerspectiveHitWing.visualRect(
-              Size(rightW, height),
-              Alignment.centerLeft,
-              0.30,
-            );
-            insetR = math.max(0.0, visual.right - rightW);
-            insetT = math.max(insetT, -visual.top);
-            insetB = math.max(insetB, visual.bottom - height);
+        // Cases carrées, ailes proches du centre, ensemble ~87 % de la largeur.
+        const plank = 5.5;
+        const outerPad = 7.0;
+        final rows = _kallax.rows;
+        final gap = (constraints.maxWidth * 0.02).clamp(18.0, 32.0);
+        const fill = 0.87;
+        final leftCols = _kallax.leftWingCols;
+        final rightCols = _kallax.rightWingCols;
+        final centerCols = _kallax.centerCols;
+
+        double panelWidth(int cols, double cell) =>
+            outerPad * 2 + cols * cell + plank * (cols - 1);
+        double panelHeight(double cell) =>
+            outerPad * 2 + rows * cell + plank * (rows - 1);
+
+        Rect wingVisual(int cols, Alignment hinge, double rotY, double size) {
+          return _PerspectiveHitWing.visualRect(
+            Size(panelWidth(cols, size), panelHeight(size)),
+            hinge,
+            rotY,
+          );
+        }
+
+        final showPlant = ledgePlant && _decor.hangingPlant;
+        final maxAssemblyW = constraints.maxWidth * fill;
+
+        bool fits(double size) {
+          final leftVisual = leftCols > 0
+              ? wingVisual(leftCols, Alignment.centerRight, -0.30, size)
+              : Rect.zero;
+          final rightVisual = rightCols > 0
+              ? wingVisual(rightCols, Alignment.centerLeft, 0.30, size)
+              : Rect.zero;
+          final assemblyW = (leftCols > 0 ? leftVisual.width + gap : 0) +
+              panelWidth(centerCols, size) +
+              (rightCols > 0 ? gap + rightVisual.width : 0);
+          if (assemblyW > maxAssemblyW) return false;
+          final plantH = showPlant
+              ? ((size * 0.62).clamp(48.0, 70.0)) * 1.25
+              : 0.0;
+          final topNeed = math.max(
+            plantH,
+            math.max(
+              leftCols > 0 ? math.max(0.0, -leftVisual.top) : 0.0,
+              rightCols > 0 ? math.max(0.0, -rightVisual.top) : 0.0,
+            ),
+          );
+          final bottomNeed = math.max(
+            panelHeight(size),
+            math.max(
+              leftCols > 0 ? leftVisual.bottom : 0.0,
+              rightCols > 0 ? rightVisual.bottom : 0.0,
+            ),
+          );
+          return topNeed + bottomNeed <= constraints.maxHeight;
+        }
+
+        var lo = 16.0;
+        var hi = 240.0;
+        for (var i = 0; i < 18; i++) {
+          final mid = (lo + hi) / 2;
+          if (fits(mid)) {
+            lo = mid;
+          } else {
+            hi = mid;
           }
         }
-        final leftSlot = insetL;
-        final centerSlot = insetL + leftW + (leftFlex > 0 ? gapW : 0);
-        final rightSlot = centerSlot + centerW + (rightFlex > 0 ? gapW : 0);
+        var cell = lo;
+
+        var leftW = panelWidth(leftCols, cell);
+        var rightW = panelWidth(rightCols, cell);
+        var centerW = panelWidth(centerCols, cell);
+        var height = panelHeight(cell);
+        var leftVisual = leftCols > 0
+            ? wingVisual(leftCols, Alignment.centerRight, -0.30, cell)
+            : Rect.zero;
+        var rightVisual = rightCols > 0
+            ? wingVisual(rightCols, Alignment.centerLeft, 0.30, cell)
+            : Rect.zero;
+        var assemblyW = (leftCols > 0 ? leftVisual.width + gap : 0) +
+            centerW +
+            (rightCols > 0 ? gap + rightVisual.width : 0);
+        if (assemblyW > constraints.maxWidth && assemblyW > 0) {
+          cell *= constraints.maxWidth / assemblyW;
+          leftW = panelWidth(leftCols, cell);
+          rightW = panelWidth(rightCols, cell);
+          centerW = panelWidth(centerCols, cell);
+          height = panelHeight(cell);
+          leftVisual = leftCols > 0
+              ? wingVisual(leftCols, Alignment.centerRight, -0.30, cell)
+              : Rect.zero;
+          rightVisual = rightCols > 0
+              ? wingVisual(rightCols, Alignment.centerLeft, 0.30, cell)
+              : Rect.zero;
+          assemblyW = (leftCols > 0 ? leftVisual.width + gap : 0) +
+              centerW +
+              (rightCols > 0 ? gap + rightVisual.width : 0);
+        }
+        final plantW = (cell * 0.62).clamp(48.0, 70.0);
+        final plantH = plantW * 1.25;
+        final assemblyLeft =
+            ((constraints.maxWidth - assemblyW) / 2).clamp(0.0, constraints.maxWidth);
+        final topOverflow = math.max(
+          0.0,
+          math.max(-leftVisual.top, -rightVisual.top),
+        );
+        final headroom = math.max(topOverflow, showPlant ? plantH : 0.0);
+        final visualBottom = math.max(
+          height,
+          math.max(
+            leftCols > 0 ? leftVisual.bottom : 0.0,
+            rightCols > 0 ? rightVisual.bottom : 0.0,
+          ),
+        );
+        final maxTop = math.max(headroom, constraints.maxHeight - visualBottom);
+        final centeredTop = showPlant
+            ? (constraints.maxHeight - height + plantH) / 2
+            : (constraints.maxHeight - height) / 2;
+        final panelTop = centeredTop.clamp(headroom, maxTop);
+
+        final leftSlot = assemblyLeft;
+        final centerSlot =
+            assemblyLeft + (leftCols > 0 ? leftVisual.width + gap : 0);
+        final rightSlot = centerSlot + centerW + (rightCols > 0 ? gap : 0);
 
         Widget placedWing({
           required double slotLeft,
@@ -4158,8 +4179,8 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
           final panelSize = Size(panelW, height);
           final visual = _PerspectiveHitWing.visualRect(panelSize, hinge, rotY);
           return Positioned(
-            left: slotLeft + visual.left,
-            top: insetT + visual.top,
+            left: slotLeft,
+            top: panelTop + visual.top,
             width: visual.width,
             height: visual.height,
             child: wing(
@@ -4175,14 +4196,15 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
         }
 
         return Stack(
+          key: ledgePlant ? const Key('shelf-u-layout') : null,
           clipBehavior: Clip.none,
           children: [
-            if (leftFlex > 0)
+            if (leftCols > 0)
               placedWing(
                 slotLeft: leftSlot,
                 panelW: leftW,
                 indices: _kallax.leftIndices,
-                cols: _kallax.leftWingCols,
+                cols: leftCols,
                 hinge: Alignment.centerRight,
                 rotY: -0.30,
                 hingeOnRight: true,
@@ -4190,26 +4212,56 @@ class _BoardgameRoomHeroState extends State<BoardgameRoomHero>
               ),
             Positioned(
               left: centerSlot,
-              top: insetT,
+              top: panelTop,
               width: centerW,
               height: height,
-              child: KeyedSubtree(
-                key: const Key('shelf-panel-center'),
-                child: _kallaxShelfPanel(
-                  indices: _kallax.centerIndices,
-                  cols: _kallax.centerCols,
-                  wood: wood,
-                  isZoomed: isZoomed,
-                  gap: gap,
-                ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: KeyedSubtree(
+                      key: const Key('shelf-panel-center'),
+                      child: _kallaxShelfPanel(
+                        indices: _kallax.centerIndices,
+                        cols: centerCols,
+                        wood: wood,
+                        isZoomed: isZoomed,
+                        gap: plank,
+                      ),
+                    ),
+                  ),
+                  if (showPlant)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: -plantH + 1,
+                      height: plantH,
+                      child: BoardgameLedgePlant(
+                        key: const Key('shelf-ledge-plant'),
+                        ledgeWidth: centerW,
+                        height: plantH,
+                        plantWidth: plantW,
+                        usePositioned: false,
+                        slideMin: 0.06,
+                        slideMax: 0.94,
+                        contactShadow: true,
+                        prefsKey: BoardgameLedgePlant.prefsKeyDefault,
+                        soundEnabled: _soundEnabled,
+                        onChomp: () {
+                          _sound.playClick(softCrackle: true);
+                          _showToast('🌱 Miam !');
+                        },
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (rightFlex > 0)
+            if (rightCols > 0)
               placedWing(
                 slotLeft: rightSlot,
                 panelW: rightW,
                 indices: _kallax.rightIndices,
-                cols: _kallax.rightWingCols,
+                cols: rightCols,
                 hinge: Alignment.centerLeft,
                 rotY: 0.30,
                 hingeOnRight: false,
