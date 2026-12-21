@@ -1069,12 +1069,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 210,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.58,
-        ),
+        gridDelegate: CollectionGridLayout.bookSeriesDelegate,
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final entry = visible[index];
@@ -1319,7 +1314,7 @@ class _BookSeriesCompactRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final sub = series.isStandalone
         ? '${series.subcategory.label} · Œuvre unique'
-        : '${series.subcategory.label} · ${stats.totalSlots} tomes';
+        : '${series.subcategory.label} · ${bookSeriesVolumeCountLabel(stats.totalSlots)}';
     return Material(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
       borderRadius: BorderRadius.circular(12),

@@ -49,6 +49,15 @@ abstract final class CollectionGridLayout {
     return w.clamp(1280.0, 1680.0);
   }
 
+  /// Grille des séries livres (Collection et Wishlist) : même densité PC / mobile.
+  static const SliverGridDelegate bookSeriesDelegate =
+      SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 210,
+    mainAxisSpacing: 10,
+    crossAxisSpacing: 10,
+    childAspectRatio: 0.58,
+  );
+
   static const double gridCrossSpacing = 12;
 
   /// Espacement vertical entre tuiles (même colonne).

@@ -1,5 +1,9 @@
 import '../models/book_subcategory.dart';
 
+/// Libellé de carte : « 1 tome », « 4 tomes ».
+String bookSeriesVolumeCountLabel(int totalSlots) =>
+    totalSlots == 1 ? '1 tome' : '$totalSlots tomes';
+
 /// Une série (ou un livre isolé) reste dans « Collection » dès qu’au moins
 /// un tome est possédé. Les séries suivies à 0 tome passent par le filtre
 /// « À découvrir ».

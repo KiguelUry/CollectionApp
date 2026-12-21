@@ -110,6 +110,12 @@ void main() {
       );
     });
 
+    test('le libellé de carte accorde le singulier 1 tome', () {
+      expect(bookSeriesVolumeCountLabel(1), '1 tome');
+      expect(bookSeriesVolumeCountLabel(0), '0 tomes');
+      expect(bookSeriesVolumeCountLabel(4), '4 tomes');
+    });
+
     test('les puces de sous-catégorie suivent le mode et les compteurs', () {
       final entries = [
         (ownedCount: 3, subcategory: BookSubcategory.manga),

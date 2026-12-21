@@ -9,6 +9,7 @@ import '../services/book_series_service.dart';
 import '../services/collection_refresh.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_collection_visibility.dart';
+import '../utils/collection_grid_layout.dart';
 import '../widgets/book_friends_who_have.dart';
 import '../widgets/book_series_tile.dart';
 import '../widgets/collection_cover_image.dart';
@@ -158,12 +159,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _series.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
+              gridDelegate: CollectionGridLayout.bookSeriesDelegate,
               itemBuilder: (ctx, i) {
                 final e = _series[i];
                 return BookSeriesTile(
@@ -201,12 +197,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _discover.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
+              gridDelegate: CollectionGridLayout.bookSeriesDelegate,
               itemBuilder: (ctx, i) {
                 final e = _discover[i];
                 return BookSeriesTile(

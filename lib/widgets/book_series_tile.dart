@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/book_accent.dart';
 import '../constants/rating_colors.dart';
 import '../models/book_series.dart';
+import '../utils/book_collection_visibility.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/tile_rating_display.dart';
 import 'collection_cover_image.dart';
@@ -45,7 +46,7 @@ class BookSeriesTile extends StatelessWidget {
     final isOneShot = series.isStandalone;
     final subLabel = isOneShot
         ? '${series.subcategory.label} · Œuvre unique'
-        : '${series.subcategory.label} · ${stats.totalSlots} tomes';
+        : '${series.subcategory.label} · ${bookSeriesVolumeCountLabel(stats.totalSlots)}';
     final ownedColor = stats.isComplete ? Colors.green.shade700 : accent;
 
     return Material(
