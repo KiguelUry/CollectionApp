@@ -39,126 +39,113 @@ class CategoryTypeHub extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final accent = accentColor ?? scheme.primary;
 
-    return CustomScrollView(
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Container(
-            width: double.infinity,
-            decoration: AppTheme.heroGradient(
-              accent,
-              brightness: Theme.of(context).brightness,
-            ),
-            child: Stack(
-              children: [
-                if (heroWatermark != null)
-                  Positioned(
-                    right: -8,
-                    top: -12,
-                    child: Icon(
-                      heroWatermark,
-                      size: 120,
-                      color: accent.withValues(alpha: 0.12),
-                    ),
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    showTitleInHero ? 8 : 4,
-                    20,
-                    16,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (showTitleInHero) ...[
-                        Text(
-                          title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                              ),
-                        ),
-                        const SizedBox(height: 6),
-                      ],
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: showTitleInHero ? 14 : 13,
-                          height: 1.35,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (header != null) ...[
-                        SizedBox(height: showTitleInHero ? 16 : 12),
-                        header!,
-                      ],
-                    ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          width: double.infinity,
+          decoration: AppTheme.heroGradient(
+            accent,
+            brightness: Theme.of(context).brightness,
+          ),
+          child: Stack(
+            children: [
+              if (heroWatermark != null)
+                Positioned(
+                  right: -8,
+                  top: -12,
+                  child: Icon(
+                    heroWatermark,
+                    size: 120,
+                    color: accent.withValues(alpha: 0.12),
                   ),
                 ),
-              ],
-            ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  showTitleInHero ? 8 : 4,
+                  20,
+                  16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showTitleInHero) ...[
+                      Text(
+                        title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: showTitleInHero ? 14 : 13,
+                        height: 1.35,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (header != null) ...[
+                      SizedBox(height: showTitleInHero ? 16 : 12),
+                      header!,
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         if (featuredItem != null || secondaryFeaturedItem != null)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Column(
-                children: [
-                  if (featuredItem != null)
-                    _FeaturedTypeCard(item: featuredItem!, accent: accent),
-                  if (secondaryFeaturedItem != null) ...[
-                    if (featuredItem != null) const SizedBox(height: 8),
-                    _FeaturedTypeCard(
-                      item: secondaryFeaturedItem!,
-                      accent: secondaryFeaturedItem!.color,
-                    ),
-                  ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(
+              children: [
+                if (featuredItem != null)
+                  _FeaturedTypeCard(item: featuredItem!, accent: accent),
+                if (secondaryFeaturedItem != null) ...[
+                  if (featuredItem != null) const SizedBox(height: 8),
+                  _FeaturedTypeCard(
+                    item: secondaryFeaturedItem!,
+                    accent: secondaryFeaturedItem!.color,
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            8,
-          ),
-          sliver: SliverGrid(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
             gridDelegate: CollectionGridLayout.gridDelegate(
               context,
               mobileColumns: 2,
-              childAspectRatio: 0.88,
+              childAspectRatio: 0.78,
             ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => _TypeCard(
-                item: items[index],
-                index: index,
-              ),
-              childCount: items.length,
+            itemCount: items.length,
+            itemBuilder: (context, index) => _TypeCard(
+              item: items[index],
+              index: index,
             ),
           ),
         ),
         if (onClassicList != null)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-              child: OutlinedButton.icon(
-                onPressed: onClassicList,
-                icon: const Icon(Icons.view_list_rounded),
-                label: const Text('Voir toute la collection'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            child: OutlinedButton.icon(
+              onPressed: onClassicList,
+              icon: const Icon(Icons.view_list_rounded),
+              label: const Text('Voir toute la collection'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
@@ -329,55 +316,66 @@ class _TypeCardState extends State<_TypeCard> {
             onHighlightChanged: (v) => setState(() => _pressed = v),
             borderRadius: BorderRadius.circular(20),
             child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          widget.item.color.withValues(alpha: 0.22),
-                          widget.item.color.withValues(alpha: 0.08),
-                        ],
+              padding: const EdgeInsets.all(10),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              widget.item.color.withValues(alpha: 0.22),
+                              widget.item.color.withValues(alpha: 0.08),
+                            ],
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          widget.item.icon,
+                          size: 28,
+                          color: widget.item.color,
+                        ),
                       ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(widget.item.icon, size: 30, color: widget.item.color),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.item.label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.item.description,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.25,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: widget.item.color.withValues(alpha: 0.85),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    widget.item.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    widget.item.description,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.25,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 16,
-                    color: widget.item.color.withValues(alpha: 0.85),
-                  ),
-                ],
+                ),
               ),
             ),
             ),

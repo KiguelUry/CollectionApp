@@ -134,7 +134,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           content: const Text(
-            'Astuce : tu arrives déjà dans ta collection. « Découvrir » pour le hub et les séries par univers.',
+            'Astuce : Collection, Wishlist, recherche, complétion et import CSV sont accessibles d’ici.',
           ),
           duration: const Duration(seconds: 5),
         ),

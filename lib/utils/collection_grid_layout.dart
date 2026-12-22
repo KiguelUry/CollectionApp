@@ -34,6 +34,13 @@ abstract final class CollectionGridLayout {
     return cols;
   }
 
+  /// Cartes TCG : 2 colonnes sous 640 px pour le nom et les puces.
+  static int tcgMobileColumns(BuildContext context, int preferred) {
+    final cols = preferred.clamp(2, 3);
+    if (MediaQuery.sizeOf(context).width < 640) return 2;
+    return cols;
+  }
+
   static int hubColumns(BuildContext context) =>
       hubColumnsForWidth(MediaQuery.sizeOf(context).width);
 
@@ -76,6 +83,10 @@ abstract final class CollectionGridLayout {
   /// Pied media : titre + artiste + 2 rangées de puces fixes.
   static const double mediaMaxFooterHeight = 113;
 
+  /// Artwork TCG (63×88) + pied nom / set / puces.
+  static const double tcgCardArtAspect = 63 / 88;
+  static const double tcgCardMaxFooterHeight = 72;
+
   static double _boardgameCellWidth(
     BuildContext context, {
     required int mobileColumns,
@@ -112,11 +123,16 @@ abstract final class CollectionGridLayout {
       );
       return cellW / (cellW + mediaMaxFooterHeight);
     }
-    final base = switch (category) {
-      CollectionCategory.card => 0.5,
-      _ => 0.85,
-    };
-    return base;
+    if (category == CollectionCategory.card) {
+      final cellW = _boardgameCellWidth(
+        context,
+        mobileColumns: mobileColumns,
+        gridPadding: gridPadding,
+        crossSpacing: crossSpacing,
+      );
+      return cellW / (cellW / tcgCardArtAspect + tcgCardMaxFooterHeight);
+    }
+    return 0.85;
   }
 
   /// Délégué de grille adapté à la catégorie : pour les jeux / media, la hauteur
@@ -139,6 +155,15 @@ abstract final class CollectionGridLayout {
       return SquarePlusFooterGridDelegate(
         crossAxisCount: cols,
         footerHeight: mediaMaxFooterHeight,
+        crossAxisSpacing: gridCrossSpacing,
+        mainAxisSpacing: gridMainSpacing,
+      );
+    }
+    if (category == CollectionCategory.card) {
+      return TcgCardPlusFooterGridDelegate(
+        crossAxisCount: cols,
+        footerHeight: tcgCardMaxFooterHeight,
+        artAspect: tcgCardArtAspect,
         crossAxisSpacing: gridCrossSpacing,
         mainAxisSpacing: gridMainSpacing,
       );
@@ -216,6 +241,47 @@ class SquarePlusFooterGridDelegate extends SliverGridDelegate {
   bool shouldRelayout(SquarePlusFooterGridDelegate oldDelegate) =>
       oldDelegate.crossAxisCount != crossAxisCount ||
       oldDelegate.footerHeight != footerHeight ||
+      oldDelegate.crossAxisSpacing != crossAxisSpacing ||
+      oldDelegate.mainAxisSpacing != mainAxisSpacing;
+}
+
+/// Grille TCG : artwork au ratio 63:88 + pied fixe.
+class TcgCardPlusFooterGridDelegate extends SliverGridDelegate {
+  const TcgCardPlusFooterGridDelegate({
+    required this.crossAxisCount,
+    required this.footerHeight,
+    required this.artAspect,
+    this.crossAxisSpacing = 0,
+    this.mainAxisSpacing = 0,
+  });
+
+  final int crossAxisCount;
+  final double footerHeight;
+  final double artAspect;
+  final double crossAxisSpacing;
+  final double mainAxisSpacing;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final usable = constraints.crossAxisExtent -
+        crossAxisSpacing * (crossAxisCount - 1);
+    final cellWidth = usable / crossAxisCount;
+    final cellHeight = cellWidth / artAspect + footerHeight;
+    return SliverGridRegularTileLayout(
+      crossAxisCount: crossAxisCount,
+      mainAxisStride: cellHeight + mainAxisSpacing,
+      crossAxisStride: cellWidth + crossAxisSpacing,
+      childMainAxisExtent: cellHeight,
+      childCrossAxisExtent: cellWidth,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(TcgCardPlusFooterGridDelegate oldDelegate) =>
+      oldDelegate.crossAxisCount != crossAxisCount ||
+      oldDelegate.footerHeight != footerHeight ||
+      oldDelegate.artAspect != artAspect ||
       oldDelegate.crossAxisSpacing != crossAxisSpacing ||
       oldDelegate.mainAxisSpacing != mainAxisSpacing;
 }

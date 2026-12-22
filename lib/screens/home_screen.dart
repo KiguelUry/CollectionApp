@@ -86,20 +86,16 @@ import '../widgets/videogame_platform_picker.dart';
 import '../utils/videogame_metadata.dart';
 import 'book/book_collection_screen.dart';
 import 'book_wishlist_tab.dart';
-import 'cards_collection_screen.dart';
 import 'lego_build_queue_screen.dart';
-import 'lego_collection_screen.dart';
 import 'manual_category_hub_screen.dart';
 import 'miniature_army_lists_screen.dart';
 import 'miniature_paint_queue_screen.dart';
 import 'media_catalog_grid_screen.dart';
-import 'movie_collection_screen.dart';
 import 'movie_watch_queue_screen.dart';
 import 'sneaker_rotation_queue_screen.dart';
 import 'tech_collection_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
-import 'videogame_collection_screen.dart';
 import 'videogame_play_queue_screen.dart';
 import 'videogame_ranking_screen.dart';
 import 'watch_collection_screen.dart';
@@ -1785,14 +1781,6 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       CollectionCategory.card => [
         CategoryQuickAction(
-          label: 'Découvrir',
-          icon: Icons.auto_awesome,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const CardsCollectionScreen()),
-          ),
-        ),
-        CategoryQuickAction(
           label: 'Chercher une carte',
           icon: Icons.search_rounded,
           onTap: _showCardAddChooser,
@@ -1846,14 +1834,6 @@ class _HomeScreenState extends State<HomeScreen>
       ],
       CollectionCategory.movie => [
         CategoryQuickAction(
-          label: 'Découvrir',
-          icon: Icons.auto_awesome,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const MovieCollectionScreen()),
-          ),
-        ),
-        CategoryQuickAction(
           label: 'Chercher',
           icon: Icons.search_rounded,
           onTap: _showMovieAddChooser,
@@ -1873,16 +1853,6 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ],
       CollectionCategory.videogame => [
-        CategoryQuickAction(
-          label: 'Découvrir',
-          icon: Icons.auto_awesome,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const VideogameCollectionScreen(),
-            ),
-          ),
-        ),
         CategoryQuickAction(
           label: 'Chercher',
           icon: Icons.search_rounded,
@@ -1917,14 +1887,6 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ],
       CollectionCategory.lego => [
-        CategoryQuickAction(
-          label: 'Découvrir',
-          icon: Icons.auto_awesome,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const LegoCollectionScreen()),
-          ),
-        ),
         CategoryQuickAction(
           label: 'Chercher un set',
           icon: Icons.search_rounded,

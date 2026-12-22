@@ -10,8 +10,13 @@ import '../utils/catalog_http.dart';
 /// Clé : `REBRICKABLE_API_KEY` dans `.env`
 class RebrickableService {
   static String? get _apiKey {
-    final k = dotenv.env['REBRICKABLE_API_KEY']?.trim();
-    return k != null && k.isNotEmpty ? k : null;
+    try {
+      if (!dotenv.isInitialized) return null;
+      final k = dotenv.env['REBRICKABLE_API_KEY']?.trim();
+      return k != null && k.isNotEmpty ? k : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   static bool get isConfigured => _apiKey != null;

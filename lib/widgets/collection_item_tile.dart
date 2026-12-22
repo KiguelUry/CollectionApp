@@ -47,6 +47,7 @@ class CollectionItemTile extends StatelessWidget {
   final bool showGroupBadge;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onSecondaryTap;
   final VoidCallback? onDelete;
   final FriendOverlapKind? overlapKind;
   final bool coverFirst;
@@ -79,6 +80,7 @@ class CollectionItemTile extends StatelessWidget {
     this.showGroupBadge = true,
     this.onTap,
     this.onLongPress,
+    this.onSecondaryTap,
     this.onDelete,
     this.overlapKind,
     this.coverFirst = false,
@@ -134,7 +136,7 @@ class CollectionItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (_isCard) {
-      return _buildCardTile();
+      return _buildCardTile(context);
     }
 
     if (_isBoardgame || _isMedia) {
@@ -731,135 +733,47 @@ class CollectionItemTile extends StatelessWidget {
     );
   }
 
-  Widget _buildCardTile() {
-    final cardBody = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.grey.shade300, width: 0.8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 5, 4, 0),
-                  child: Align(
-                    alignment: Alignment.center,
-                    child: AspectRatio(
-                      aspectRatio: 63 / 88,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: _buildImage(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (showDuplicateBadge && _ownedQty > 1)
-                  Positioned(
-                    top: 4,
-                    right: onDelete != null ? 32 : 4,
-                    child: _badge('×$_ownedQty', Colors.blueGrey),
-                  ),
-                if (showFavoriteHeart)
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    child: FavoriteHeartButton(
-                      item: item,
-                      readOnly: favoriteReadOnly,
-                      size: 15,
-                    ),
-                  ),
-                if (onDelete != null)
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: _quickDeleteButton(),
-                  ),
-                ?_overlapBadge,
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(5),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ItemTitleText(
-                  title: item.title,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 8,
-                    height: 1.05,
-                    fontWeight: FontWeight.w600,
-                    color: _isGrayed ? Colors.grey : Colors.black87,
-                  ),
-                ),
-                if (_cardSubtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    _cardSubtitle!,
-                    maxLines: item.isWishlist ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 7,
-                      height: 1.05,
-                      color: Colors.grey.shade800,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final tappable = (onTap == null && onLongPress == null)
-        ? cardBody
-        : InkWell(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            borderRadius: BorderRadius.circular(6),
-            child: cardBody,
-          );
-
-    if (!item.isWishlist) return tappable;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: tappable),
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: WishlistTileMetaIcons(
-            item: item,
-            readOnly: boardgameQuickEditGroups == null,
-            compact: true,
-          ),
-        ),
-      ],
+  Widget _buildCardTile(BuildContext context) {
+    return _TcgCardTileChrome(
+      item: item,
+      ownedQty: _ownedQty,
+      showDuplicateBadge: showDuplicateBadge,
+      showFavoriteHeart: showFavoriteHeart,
+      favoriteReadOnly: favoriteReadOnly,
+      isGrayed: _isGrayed,
+      overlapBadge: _cardOverlapBadge,
+      image: _buildImage(),
+      onTap: onTap,
+      onLongPress: onLongPress,
+      onSecondaryTap: onSecondaryTap,
+      wishlistQuickEdit: item.isWishlist,
+      wishlistReadOnly: boardgameQuickEditGroups == null,
     );
   }
 
-  String? get _cardSubtitle => tcgCollectionItemSubtitle(item);
+  Widget? get _cardOverlapBadge {
+    final kind = overlapKind;
+    if (kind == null || kind == FriendOverlapKind.none) return null;
+    final String label;
+    final Color color;
+    if (kind == FriendOverlapKind.inCollection) {
+      if (item.isWishlist) {
+        label = 'Je l\'ai';
+        color = Colors.teal.shade700;
+      } else {
+        label = 'En commun';
+        color = Colors.green.shade700;
+      }
+    } else {
+      label = 'Wishlist';
+      color = Colors.amber.shade800;
+    }
+    return Positioned(
+      top: showDuplicateBadge && _ownedQty > 1 ? 28 : 4,
+      right: 4,
+      child: _badge(label, color),
+    );
+  }
 
   String? get _boardgameStatsLine {
     if (!_isBoardgame) return null;
@@ -1318,13 +1232,19 @@ class CollectionItemTile extends StatelessWidget {
               : constraints.maxHeight.isFinite && constraints.maxHeight > 0
                   ? constraints.maxHeight
                   : null;
+          final cardW = isCard && constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : side;
+          final cardH = isCard && constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : side;
           return Hero(
             tag: collectionCoverHeroTag(item.id),
             child: BggNetworkImage(
               key: ValueKey(item.id),
               url: item.imageUrl!,
-              width: side,
-              height: side,
+              width: cardW,
+              height: cardH,
               fit: isCard ? BoxFit.contain : BoxFit.cover,
               bookCover: isBook,
               boxedCover: isBoardgame,
@@ -1463,6 +1383,271 @@ class CollectionItemTile extends StatelessWidget {
           fontWeight: FontWeight.bold,
         ),
       ),
+    );
+  }
+}
+
+class _TcgCardTileChrome extends StatefulWidget {
+  const _TcgCardTileChrome({
+    required this.item,
+    required this.ownedQty,
+    required this.showDuplicateBadge,
+    required this.showFavoriteHeart,
+    required this.favoriteReadOnly,
+    required this.isGrayed,
+    required this.image,
+    required this.wishlistQuickEdit,
+    required this.wishlistReadOnly,
+    this.overlapBadge,
+    this.onTap,
+    this.onLongPress,
+    this.onSecondaryTap,
+  });
+
+  final CollectionItem item;
+  final int ownedQty;
+  final bool showDuplicateBadge;
+  final bool showFavoriteHeart;
+  final bool favoriteReadOnly;
+  final bool isGrayed;
+  final Widget image;
+  final Widget? overlapBadge;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onSecondaryTap;
+  final bool wishlistQuickEdit;
+  final bool wishlistReadOnly;
+
+  @override
+  State<_TcgCardTileChrome> createState() => _TcgCardTileChromeState();
+}
+
+class _TcgCardTileChromeState extends State<_TcgCardTileChrome> {
+  static const _fill = Color(0xFF16161B);
+  static const _fillHover = Color(0xFF1C1C22);
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = tcgCardTileSecondaryLine(widget.item);
+    final chips = _chips(context);
+
+    final body = AnimatedContainer(
+      key: const ValueKey('tcg_card_shell'),
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: _hover ? _fillHover : _fill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: _hover
+              ? Colors.white.withValues(alpha: 0.22)
+              : Colors.white.withValues(alpha: 0.08),
+          width: _hover ? 1.3 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Align(
+                    alignment: Alignment.center,
+                    child: AspectRatio(
+                      aspectRatio: CollectionGridLayout.tcgCardArtAspect,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: widget.image,
+                      ),
+                    ),
+                  ),
+                  if (widget.showFavoriteHeart)
+                    Positioned(
+                      top: 4,
+                      left: 4,
+                      child: FavoriteHeartButton(
+                        item: widget.item,
+                        readOnly: widget.favoriteReadOnly,
+                        size: 14,
+                      ),
+                    ),
+                  if (widget.showDuplicateBadge && widget.ownedQty > 1)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Container(
+                        key: const ValueKey('tcg_qty_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '×${widget.ownedQty}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ?widget.overlapBadge,
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            key: const ValueKey('tcg_card_footer'),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ItemTitleText(
+                  title: widget.item.title,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                    color: widget.isGrayed
+                        ? Colors.white54
+                        : Colors.white.withValues(alpha: 0.94),
+                  ),
+                ),
+                if (secondary != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    secondary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.15,
+                      color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+                if (chips.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    height: 18,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < chips.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          Expanded(child: chips[i]),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final interactive = MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          onSecondaryTap: widget.onSecondaryTap,
+          borderRadius: BorderRadius.circular(12),
+          child: body,
+        ),
+      ),
+    );
+
+    if (widget.onTap == null &&
+        widget.onLongPress == null &&
+        widget.onSecondaryTap == null) {
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: body,
+      );
+    }
+    return interactive;
+  }
+
+  List<Widget> _chips(BuildContext context) {
+    final out = <Widget>[];
+    final condition = tcgCardConditionLabel(widget.item);
+    final grade = tcgCardGradeLabel(widget.item);
+    final foil = tcgCardFoilLabel(widget.item);
+    final value = tcgCardValueLabel(widget.item);
+
+    if (condition != null) {
+      out.add(_metaChip(condition));
+    }
+    if (grade != null) {
+      out.add(_metaChip(grade));
+    }
+    if (value != null) {
+      out.add(
+        _metaChip(
+          value,
+          onTap: widget.wishlistQuickEdit
+              ? () => showWishlistBudgetSheet(
+                    context,
+                    item: widget.item,
+                    readOnly: widget.wishlistReadOnly,
+                    onItemUpdated: (_) {
+                      if (mounted) setState(() {});
+                    },
+                  )
+              : null,
+        ),
+      );
+    }
+    if (foil != null) {
+      out.add(_metaChip(foil));
+    }
+    return out.take(4).toList();
+  }
+
+  Widget _metaChip(String label, {VoidCallback? onTap}) {
+    final child = Container(
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            color: Colors.white.withValues(alpha: 0.78),
+          ),
+        ),
+      ),
+    );
+    if (onTap == null) return child;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: child,
     );
   }
 }

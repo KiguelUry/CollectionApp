@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'category_hub_header.dart';
 import 'category_type_hub.dart';
+import 'centered_content_container.dart';
 
 /// Shell découverte calqué sur le hub Jeux de société :
 /// en-tête accent → barre recherche optionnelle → hero + featured + grille.
@@ -36,6 +37,9 @@ class DiscoveryHubScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF121214)
+          : null,
       floatingActionButton: floatingActionButton,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -45,22 +49,37 @@ class DiscoveryHubScaffold extends StatelessWidget {
             accentColor: accent,
             trailingActions: trailingActions,
           ),
-          if (searchBar != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: searchBar!,
-            ),
           Expanded(
-            child: CategoryTypeHub(
-              accentColor: accent,
-              title: title,
-              showTitleInHero: false,
-              heroWatermark: watermark,
-              subtitle: subtitle,
-              featuredItem: featuredItem,
-              secondaryFeaturedItem: secondaryFeaturedItem,
-              items: items,
-              onClassicList: onClassicList,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              children: [
+                CenteredContentContainer(
+                  maxWidth: 1200,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (searchBar != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: searchBar!,
+                        ),
+                      CategoryTypeHub(
+                        accentColor: accent,
+                        title: title,
+                        showTitleInHero: false,
+                        heroWatermark: watermark,
+                        subtitle: subtitle,
+                        featuredItem: featuredItem,
+                        secondaryFeaturedItem: secondaryFeaturedItem,
+                        items: items,
+                        onClassicList: onClassicList,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],

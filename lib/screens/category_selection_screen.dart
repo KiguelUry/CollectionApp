@@ -11,10 +11,7 @@ import '../widgets/main_drawer.dart';
 import '../models/user_collection_type.dart';
 import '../models/user_profile.dart';
 import 'all_collection_screen.dart';
-import 'boardgame/boardgame_collection_screen.dart';
-import 'books_collection_screen.dart';
 import 'home_screen.dart';
-import 'media_collection_screen.dart';
 import 'stats_screen.dart';
 import '../utils/app_haptics.dart';
 import '../utils/category_hub_order.dart';
@@ -33,13 +30,12 @@ import '../widgets/onboarding/onboarding_flow.dart';
 import '../services/profile_cache_service.dart';
 import '../widgets/notifications/notification_bell.dart';
 import '../navigation/app_route_observer.dart';
+import '../navigation/category_entry.dart';
 import '../widgets/centered_content_container.dart';
 import '../widgets/hub/hub_collections_panel.dart';
 import '../widgets/profile_avatar.dart';
 import 'category_manage_screen.dart';
 import 'item_detail_screen.dart';
-import 'wildlife/wildlife_collection_screen.dart';
-import 'restaurant/restaurant_collection_screen.dart';
 
 class CategorySelectionScreen extends StatefulWidget {
   const CategorySelectionScreen({super.key});
@@ -366,51 +362,7 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => switch (category) {
-          CollectionCategory.boardgame => const BoardgameCollectionScreen(),
-          CollectionCategory.book => const BooksCollectionScreen(),
-          // Entrée directe collection/wishlist (comme JdS) — hubs via « Découvrir ».
-          CollectionCategory.card => const HomeScreen(
-            category: CollectionCategory.card,
-            screenTitle: 'Mes cartes',
-            accentOverride: Color(0xFFE65100),
-          ),
-          CollectionCategory.media => const MediaCollectionScreen(),
-          CollectionCategory.lego => const HomeScreen(
-            category: CollectionCategory.lego,
-            screenTitle: 'Lego & maquettes',
-          ),
-          CollectionCategory.watch => const HomeScreen(
-            category: CollectionCategory.watch,
-            screenTitle: 'Montres',
-          ),
-          CollectionCategory.videogame => const HomeScreen(
-            category: CollectionCategory.videogame,
-            screenTitle: 'Mes jeux vidéo',
-            accentOverride: Color(0xFF2E7D32),
-          ),
-          CollectionCategory.movie => const HomeScreen(
-            category: CollectionCategory.movie,
-            screenTitle: 'Films',
-          ),
-          CollectionCategory.wildlife => const WildlifeCollectionScreen(),
-          CollectionCategory.restaurant => const RestaurantCollectionScreen(),
-          CollectionCategory.tech => const HomeScreen(
-            category: CollectionCategory.tech,
-            screenTitle: 'High-Tech',
-            accentOverride: Color(0xFF3949AB),
-          ),
-          CollectionCategory.miniature ||
-          CollectionCategory.sneaker ||
-          CollectionCategory.perfume ||
-          CollectionCategory.spirit ||
-          CollectionCategory.figure => HomeScreen(
-            category: category,
-            screenTitle: category.label,
-            accentOverride: category.color,
-          ),
-          _ => HomeScreen(category: category),
-        },
+        builder: (context) => collectionCategoryEntryScreen(category),
       ),
     ).then((_) => _load());
   }

@@ -17,9 +17,10 @@ import '../utils/whereabouts_persistence.dart';
 import 'collection_cover_image.dart';
 
 /// Bandeau « Tu pourrais ajouter… » sur l’onglet wishlist.
-/// Suggestions média repliées tant que l’utilisateur ne les ouvre pas.
+/// Suggestions média et cartes repliées tant que l’utilisateur ne les ouvre pas.
 bool wishlistSuggestionsStartExpanded(CollectionCategory category) =>
-    category != CollectionCategory.media;
+    category != CollectionCategory.media &&
+    category != CollectionCategory.card;
 
 String mediaWishlistSuggestionsTitle(int count) =>
     'Suggestions Discogs ($count)';

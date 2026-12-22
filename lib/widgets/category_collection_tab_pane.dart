@@ -353,6 +353,58 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     }
   }
 
+  Future<void> _showCardTileMenu(CollectionItem item) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.open_in_new_rounded),
+              title: const Text('Ouvrir la fiche'),
+              onTap: () => Navigator.pop(ctx, 'open'),
+            ),
+            if (widget.enableBulkSelection)
+              ListTile(
+                leading: const Icon(Icons.checklist_rounded),
+                title: const Text('Sélectionner'),
+                onTap: () => Navigator.pop(ctx, 'select'),
+              ),
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: Colors.red.shade400),
+              title: Text(
+                'Supprimer',
+                style: TextStyle(color: Colors.red.shade400),
+              ),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'open') {
+      await Navigator.push(
+        context,
+        appPageRoute(
+          builder: (context) => ItemDetailScreen(item: item),
+        ),
+      );
+      if (!mounted) return;
+      return;
+    }
+    if (action == 'select') {
+      _enterSelectionWith(item.id);
+      return;
+    }
+    if (action == 'delete') {
+      await widget.onDeleteItem(item);
+      if (!mounted) return;
+    }
+  }
+
   Widget? _buildBulkSelectionBar(List<CollectionItem> filtered) {
     if (!widget.enableBulkSelection) return null;
     final allSelected =
@@ -492,7 +544,9 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     );
                   }
                 : null,
-            onDelete: _selectionMode || isMedia
+            onDelete: _selectionMode ||
+                    isMedia ||
+                    widget.category == CollectionCategory.card
                 ? null
                 : () => widget.onDeleteItem(item),
             onTap: _selectionMode
@@ -508,6 +562,8 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                   ),
             onLongPress: _selectionMode
                 ? null
+                : widget.category == CollectionCategory.card
+                ? () => _showCardTileMenu(item)
                 : widget.enableBulkSelection
                 ? () => _enterSelectionWith(item.id)
                 : item.imageUrl != null && item.imageUrl!.trim().isNotEmpty
@@ -517,6 +573,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     title: item.title,
                     bookCover: widget.category == CollectionCategory.book,
                   )
+                : null,
+            onSecondaryTap: !_selectionMode &&
+                    widget.category == CollectionCategory.card
+                ? () => _showCardTileMenu(item)
                 : null,
           )
         : CollectionItemListTile(
@@ -901,6 +961,11 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     final groupActivity = widget.groupActivityCounts;
     final mobileCols = widget.category == CollectionCategory.media
         ? CollectionGridLayout.mediaMobileColumns(
+            context,
+            widget.gridMobileColumns,
+          )
+        : widget.category == CollectionCategory.card
+        ? CollectionGridLayout.tcgMobileColumns(
             context,
             widget.gridMobileColumns,
           )

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/collection_category.dart';
 import '../models/videogame_platform.dart';
 import '../widgets/category_type_hub.dart';
+import '../widgets/collection_import_sheets.dart';
 import '../widgets/discovery_hub_scaffold.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
@@ -151,6 +152,13 @@ class VideogameCollectionScreen extends StatelessWidget {
               builder: (_) => const VideogamePlayQueueScreen(),
             ),
           ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Import Steam',
+          description: 'Bibliothèque Steam',
+          icon: Icons.download_rounded,
+          color: Colors.blueGrey.shade600,
+          onTap: () => showSteamImportSheet(context),
         ),
         CategoryTypeHubItem(
           label: 'Populaires',

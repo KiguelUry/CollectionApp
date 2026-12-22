@@ -6,6 +6,7 @@ import '../services/movie_catalog_service.dart';
 import '../widgets/catalog_search_sheet.dart';
 import '../widgets/category_type_hub.dart';
 import '../widgets/discovery_hub_scaffold.dart';
+import '../widgets/letterboxd_import_sheet.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
 import 'movie_catalog_grid_screen.dart';
@@ -124,6 +125,13 @@ class MovieCollectionScreen extends StatelessWidget {
               builder: (_) => const MovieWatchQueueScreen(),
             ),
           ),
+        ),
+        CategoryTypeHubItem(
+          label: 'Import Letterboxd',
+          description: 'Journal & watchlist',
+          icon: Icons.upload_file_rounded,
+          color: Colors.blueGrey.shade600,
+          onTap: () => showLetterboxdImportSheet(context),
         ),
         CategoryTypeHubItem(
           label: 'Découvrir',
