@@ -27,6 +27,13 @@ abstract final class CollectionGridLayout {
   static int crossAxisCount(BuildContext context, {int mobile = 3}) =>
       columns(context, mobile: mobile);
 
+  /// Vinyles / CD : 2 colonnes sous 640 px pour garder les puces lisibles.
+  static int mediaMobileColumns(BuildContext context, int preferred) {
+    final cols = preferred.clamp(2, 3);
+    if (MediaQuery.sizeOf(context).width < 640) return 2;
+    return cols;
+  }
+
   static int hubColumns(BuildContext context) =>
       hubColumnsForWidth(MediaQuery.sizeOf(context).width);
 
@@ -66,8 +73,8 @@ abstract final class CollectionGridLayout {
   /// Hauteur max du pied de tuile (titre + stats + 2 rangées d'icônes).
   static const double boardgameMaxFooterHeight = 94;
 
-  /// Pied media : titre + artiste + 2 rangées de puces (clippées).
-  static const double mediaMaxFooterHeight = 108;
+  /// Pied media : titre + artiste + 2 rangées de puces fixes.
+  static const double mediaMaxFooterHeight = 113;
 
   static double _boardgameCellWidth(
     BuildContext context, {

@@ -13,10 +13,23 @@ import '../utils/whereabouts_persistence.dart';
 import 'bgg_network_image.dart';
 
 /// Bandeau « Tu pourrais ajouter… » sur l’onglet wishlist.
+/// Suggestions média repliées tant que l’utilisateur ne les ouvre pas.
+bool wishlistSuggestionsStartExpanded(CollectionCategory category) =>
+    category != CollectionCategory.media;
+
+String mediaWishlistSuggestionsTitle(int count) =>
+    'Suggestions Discogs ($count)';
+
 class WishlistSuggestionsBanner extends StatefulWidget {
   final CollectionCategory category;
+  /// Injecte des suggestions (tests) sans appel réseau.
+  final List<WishlistSuggestion>? debugSuggestions;
 
-  const WishlistSuggestionsBanner({super.key, required this.category});
+  const WishlistSuggestionsBanner({
+    super.key,
+    required this.category,
+    this.debugSuggestions,
+  });
 
   @override
   State<WishlistSuggestionsBanner> createState() =>
@@ -24,15 +37,16 @@ class WishlistSuggestionsBanner extends StatefulWidget {
 }
 
 class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
-  final _service = WishlistSuggestionService();
+  WishlistSuggestionService? _service;
   List<WishlistSuggestion> _suggestions = [];
   bool _loading = true;
-  bool _expanded = true;
+  late bool _expanded;
   final Set<String> _adding = {};
 
   @override
   void initState() {
     super.initState();
+    _expanded = wishlistSuggestionsStartExpanded(widget.category);
     _load();
   }
 
@@ -47,12 +61,19 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
   }
 
   Future<void> _load() async {
+    final injected = widget.debugSuggestions;
+    if (injected != null) {
+      _suggestions = List<WishlistSuggestion>.from(injected);
+      _loading = false;
+      return;
+    }
     if (!WishlistSuggestionService.supports(widget.category)) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final list = await _service.fetchSuggestions(widget.category);
+      final list = await (_service ??= WishlistSuggestionService())
+          .fetchSuggestions(widget.category);
       if (mounted) setState(() => _suggestions = list);
     } catch (_) {
     } finally {
@@ -213,20 +234,27 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
             ListTile(
               dense: true,
               leading: const Icon(Icons.lightbulb_outline),
-              title: const Text(
-                'Tu pourrais ajouter…',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              title: Text(
+                widget.category == CollectionCategory.media
+                    ? mediaWishlistSuggestionsTitle(_suggestions.length)
+                    : 'Tu pourrais ajouter…',
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: Text(
-                _subtitle,
-                style: const TextStyle(fontSize: 12),
-              ),
+              subtitle: widget.category == CollectionCategory.media && !_expanded
+                  ? null
+                  : Text(
+                      _subtitle,
+                      style: const TextStyle(fontSize: 12),
+                    ),
               trailing: IconButton(
                 icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
                 onPressed: () => setState(() => _expanded = !_expanded),
               ),
+              onTap: () => setState(() => _expanded = !_expanded),
             ),
-            if (_expanded && widget.category == CollectionCategory.book)
+            if (_expanded &&
+                (widget.category == CollectionCategory.book ||
+                    widget.category == CollectionCategory.media))
               SizedBox(
                 height: 92,
                 child: ListView.separated(
@@ -255,8 +283,14 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(6),
                                   child: SizedBox(
-                                    width: 42,
-                                    height: 62,
+                                    width: widget.category ==
+                                            CollectionCategory.media
+                                        ? 52
+                                        : 42,
+                                    height: widget.category ==
+                                            CollectionCategory.media
+                                        ? 52
+                                        : 62,
                                     child: s.imageUrl != null
                                         ? BggNetworkImage(url: s.imageUrl!)
                                         : ColoredBox(

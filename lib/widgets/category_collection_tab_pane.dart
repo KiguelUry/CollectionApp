@@ -492,7 +492,9 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     );
                   }
                 : null,
-            onDelete: _selectionMode ? null : () => widget.onDeleteItem(item),
+            onDelete: _selectionMode || isMedia
+                ? null
+                : () => widget.onDeleteItem(item),
             onTap: _selectionMode
                 ? () => _toggleSelection(item.id)
                 : () => Navigator.push(
@@ -709,57 +711,11 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.showWishlistSuggestions)
+        if (widget.showWishlistSuggestions &&
+            widget.category != CollectionCategory.media)
           WishlistSuggestionsBanner(category: widget.category),
         if (widget.category == CollectionCategory.media)
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('Par artiste'),
-                    selected: widget.mediaGroupByArtist,
-                    onSelected: widget.onMediaGroupByArtistChanged,
-                    avatar: const Icon(Icons.person_outline, size: 18),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('Tous'),
-                    selected: _mediaFormatFilter == null,
-                    showCheckmark: false,
-                    onSelected: (_) {
-                      setState(() {
-                        _mediaFormatFilter = null;
-                        _invalidateFilterCache();
-                      });
-                    },
-                  ),
-                ),
-                for (final f in _ownedMediaFormats())
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(f.label),
-                      selected: _mediaFormatFilter == f,
-                      showCheckmark: false,
-                      avatar: Icon(f.icon, size: 16, color: f.color),
-                      onSelected: (_) {
-                        setState(() {
-                          _mediaFormatFilter = f;
-                          _invalidateFilterCache();
-                        });
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          _mediaFormatFilterBar(),
         ?_buildBulkSelectionBar(filtered),
         Expanded(
           child: RefreshIndicator(
@@ -818,6 +774,13 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                   ..._buildGridSlivers(filtered)
                 else
                   ..._buildListSlivers(filtered),
+                if (widget.showWishlistSuggestions &&
+                    widget.category == CollectionCategory.media)
+                  SliverToBoxAdapter(
+                    child: WishlistSuggestionsBanner(
+                      category: widget.category,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -936,7 +899,12 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
     final remaining = grouped.length - shown.length;
     final ownedIndex = widget.ownedQuantityIndex;
     final groupActivity = widget.groupActivityCounts;
-    final mobileCols = widget.gridMobileColumns.clamp(2, 3);
+    final mobileCols = widget.category == CollectionCategory.media
+        ? CollectionGridLayout.mediaMobileColumns(
+            context,
+            widget.gridMobileColumns,
+          )
+        : widget.gridMobileColumns.clamp(2, 3);
 
     return [
       SliverPadding(
@@ -999,6 +967,70 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
       ),
       if (remaining > 0) _loadMoreSliver(remaining),
     ];
+  }
+
+  Widget _mediaFormatFilterBar() {
+    final chips = <Widget>[
+      FilterChip(
+        label: const Text('Par artiste'),
+        selected: widget.mediaGroupByArtist,
+        onSelected: widget.onMediaGroupByArtistChanged,
+        avatar: const Icon(Icons.person_outline, size: 18),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      FilterChip(
+        label: const Text('Tous'),
+        selected: _mediaFormatFilter == null,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        onSelected: (_) {
+          setState(() {
+            _mediaFormatFilter = null;
+            _invalidateFilterCache();
+          });
+        },
+      ),
+      for (final f in _ownedMediaFormats())
+        FilterChip(
+          label: Text(f.label),
+          selected: _mediaFormatFilter == f,
+          showCheckmark: false,
+          avatar: Icon(f.icon, size: 16, color: f.color),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onSelected: (_) {
+            setState(() {
+              _mediaFormatFilter = f;
+              _invalidateFilterCache();
+            });
+          },
+        ),
+    ];
+
+    final narrow = MediaQuery.sizeOf(context).width < 640;
+    if (narrow) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: chips,
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        itemCount: chips.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => chips[i],
+      ),
+    );
   }
 
   Widget _loadMoreSliver(int remaining) {

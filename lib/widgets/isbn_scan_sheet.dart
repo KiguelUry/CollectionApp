@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/book_catalog_service.dart';
+import '../utils/barcode_code.dart';
+import '../utils/web_barcode_photo.dart';
 
 const _kRafalePref = 'isbn_scan_rafale_mode';
 
@@ -96,6 +100,8 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   String? _lastIsbn;
   DateTime? _lastIsbnAt;
   final List<IsbnRafaleHistoryEntry> _history = [];
+  bool _detectFlash = false;
+  bool _cameraHintsApplied = false;
 
   /// Caméra native mobile ; web mobile étroit ; ou forcée sur PC web.
   bool get _canScan {
@@ -119,19 +125,20 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     super.initState();
     _scanner = MobileScannerController(
       facing: CameraFacing.back,
+      cameraResolution: const Size(1280, 720),
       // Web : unrestricted pour tenter plus de frames (focus navigateur faible).
       detectionSpeed:
           kIsWeb ? DetectionSpeed.unrestricted : DetectionSpeed.noDuplicates,
-      // EAN/UPC + QR (certains stickers encodent l’EAN en QR).
       formats: const [
         BarcodeFormat.ean13,
         BarcodeFormat.ean8,
         BarcodeFormat.upcA,
         BarcodeFormat.upcE,
         BarcodeFormat.code128,
-        BarcodeFormat.qrCode,
+        BarcodeFormat.code39,
       ],
     );
+    _scanner.addListener(_onScannerState);
     if (widget.onRafaleScan != null) {
       SharedPreferences.getInstance().then((prefs) {
         if (!mounted) return;
@@ -166,36 +173,22 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     }
   }
 
-  /// Extrait un EAN/ISBN depuis un code-barres 1D ou un QR texte/URL.
-  static String? extractBarcode(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    final cleaned = trimmed.replaceAll(RegExp(r'[^0-9Xx]'), '');
-    if (cleaned.length >= 8 && cleaned.length <= 14) {
-      return cleaned.toUpperCase();
-    }
-    String? best;
-    for (final m in RegExp(r'\d{8,14}').allMatches(trimmed)) {
-      final g = m.group(0)!;
-      if (best == null || g.length > best.length) best = g;
-    }
-    return best;
+  void _onScannerState() {
+    if (!kIsWeb || _cameraHintsApplied) return;
+    if (!_scanner.value.isInitialized || !_scanner.value.isRunning) return;
+    _cameraHintsApplied = true;
+    unawaited(applyWebBarcodeCameraHints());
   }
 
-  /// EAN/ISBN, ou n° catalogue (ABCS 1502) si [allowCatalogNumber].
-  static String? extractCode(String raw, {bool allowCatalogNumber = false}) {
-    final ean = extractBarcode(raw);
-    if (ean != null) return ean;
-    if (!allowCatalogNumber) return null;
-    final trimmed = raw.trim();
-    if (trimmed.length < 3) return null;
-    // N° catalogue Discogs : lettres + chiffres, espaces/tirets OK.
-    if (RegExp(r'^[A-Za-z0-9][A-Za-z0-9\s\-/]{1,24}$').hasMatch(trimmed) &&
-        RegExp(r'[A-Za-z]').hasMatch(trimmed) &&
-        RegExp(r'\d').hasMatch(trimmed)) {
-      return trimmed.toUpperCase();
-    }
-    return null;
+  Future<void> _feedbackDetected() async {
+    HapticFeedback.mediumImpact();
+    try {
+      await SystemSound.play(SystemSoundType.click);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _detectFlash = true);
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+    if (mounted) setState(() => _detectFlash = false);
   }
 
   Future<void> _persistRafale(bool value) async {
@@ -231,6 +224,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
       return;
     }
     _handled = true;
+    unawaited(_feedbackDetected());
     Navigator.pop(context, IsbnScanOutcome(singleIsbn: cleaned));
   }
 
@@ -292,6 +286,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
 
   @override
   void dispose() {
+    _scanner.removeListener(_onScannerState);
     _scanner.dispose();
     _manualController.dispose();
     _focusNode.dispose();
@@ -311,8 +306,44 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     }
   }
 
+  Future<void> _applyDetectedRaw(String raw) async {
+    _manualController.text = raw;
+    _manualController.selection = TextSelection.collapsed(offset: raw.length);
+    if (_rafaleEnabled) {
+      await _enqueueRafale(raw);
+    } else {
+      _submitUnitary(raw);
+    }
+  }
+
   Future<void> _analyzeFromPhoto() async {
     try {
+      if (kIsWeb) {
+        setState(() => _busy = true);
+        final bytes = await pickWebBarcodePhoto();
+        if (!mounted) return;
+        if (bytes == null) {
+          setState(() => _busy = false);
+          return;
+        }
+        final raw = await decodeBarcodeFromImageBytes(bytes);
+        if (!mounted) return;
+        setState(() => _busy = false);
+        if (raw == null || raw.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Aucun code détecté sur la photo — saisis l’EAN ou réessaie.',
+              ),
+            ),
+          );
+          _focusNode.requestFocus();
+          return;
+        }
+        await _applyDetectedRaw(raw);
+        return;
+      }
+
       final file = await ImagePicker().pickImage(
         source: ImageSource.camera,
         imageQuality: 95,
@@ -320,30 +351,17 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
       );
       if (file == null || !mounted) return;
 
-      if (kIsWeb) {
-        // mobile_scanner.analyzeImage n’existe pas sur web.
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Sur le navigateur, le décodage photo n’est pas dispo — '
-              'saisis l’EAN sous le boîtier (chiffres), ou utilise l’APK.',
-            ),
-          ),
-        );
-        _focusNode.requestFocus();
-        return;
-      }
-
       setState(() => _busy = true);
       final capture = await _scanner.analyzeImage(file.path);
       if (!mounted) return;
       setState(() => _busy = false);
 
       final raw = capture?.barcodes
-          .map((b) => b.rawValue)
-          .whereType<String>()
-          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
-      if (raw == null || raw.isEmpty) {
+              .map((b) => b.rawValue)
+              .whereType<String>()
+              .firstWhere((s) => s.isNotEmpty, orElse: () => '') ??
+          '';
+      if (raw.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Aucun code détecté — réessaie ou saisis l’EAN.'),
@@ -352,11 +370,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
         _focusNode.requestFocus();
         return;
       }
-      if (_rafaleEnabled) {
-        await _enqueueRafale(raw);
-      } else {
-        _submitUnitary(raw);
-      }
+      await _applyDetectedRaw(raw);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -430,6 +444,9 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                         MobileScanner(
                           controller: _scanner,
                           fit: BoxFit.cover,
+                          // Sur le web, le cadre vert reste un repère : le
+                          // décodeur analyse toute l’image (pas de scanWindow).
+                          scanWindow: null,
                           onDetect: _onBarcodeDetect,
                           overlayBuilder: (context, constraints) {
                             final w = constraints.maxWidth;
@@ -469,6 +486,10 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                             );
                           },
                         ),
+                        if (_detectFlash)
+                          const Positioned.fill(
+                            child: ColoredBox(color: Color(0x6622C55E)),
+                          ),
                         Positioned(
                           right: 8,
                           bottom: 8,
@@ -510,9 +531,9 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                     child: OutlinedButton.icon(
                       onPressed: _busy ? null : _analyzeFromPhoto,
                       icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                      label: Text(
-                        kIsWeb ? 'Photo (puis saisir)' : 'Analyser une photo',
-                        style: const TextStyle(fontSize: 12),
+                      label: const Text(
+                        'Scanner une photo',
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                   ),

@@ -371,7 +371,6 @@ class _MediaHubBodyState extends State<MediaHubBody>
             _ShortcutRow(
               accent: widget.accent,
               scheme: scheme,
-              onDiscover: widget.onDiscover,
               onLists: widget.onLists,
               onJournal: widget.onJournal,
               onListenQueue: widget.onListenQueue,
@@ -809,7 +808,6 @@ class _MiniAlbumGrid extends StatelessWidget {
 class _ShortcutRow extends StatelessWidget {
   final Color accent;
   final ColorScheme scheme;
-  final VoidCallback onDiscover;
   final VoidCallback onLists;
   final VoidCallback onJournal;
   final VoidCallback onListenQueue;
@@ -817,7 +815,6 @@ class _ShortcutRow extends StatelessWidget {
   const _ShortcutRow({
     required this.accent,
     required this.scheme,
-    required this.onDiscover,
     required this.onLists,
     required this.onJournal,
     required this.onListenQueue,
@@ -860,9 +857,6 @@ class _ShortcutRow extends StatelessWidget {
 
     return Row(
       children: [
-        chip('Découvrir', Icons.local_fire_department_rounded,
-            Colors.red.shade600, onDiscover),
-        const SizedBox(width: 6),
         chip('À écouter', Icons.headphones_rounded, accent, onListenQueue),
         const SizedBox(width: 6),
         chip('Listes', Icons.view_agenda_rounded, Colors.blueGrey.shade600,

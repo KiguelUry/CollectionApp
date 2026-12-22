@@ -26,11 +26,10 @@ class MediaArtistAlbumsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(artist)),
       body: GridView.builder(
         padding: const EdgeInsets.all(12),
-        gridDelegate: CollectionGridLayout.gridDelegate(
+        gridDelegate: CollectionGridLayout.collectionDelegate(
           context,
-          mobileColumns: 3,
-          childAspectRatio: 0.85,
-          spacing: 10,
+          CollectionCategory.media,
+          mobileColumns: CollectionGridLayout.mediaMobileColumns(context, 3),
         ),
         itemCount: grouped.length,
         itemBuilder: (context, index) {

@@ -32,6 +32,7 @@ import 'bgg_network_image.dart';
 import 'favorite_heart_button.dart';
 import 'item_title_text.dart';
 import 'media_tile_meta_sheets.dart';
+import 'wishlist/wishlist_budget_sheet.dart';
 import 'wishlist/wishlist_tile_meta_icons.dart';
 import '../utils/app_page_route.dart';
 
@@ -354,7 +355,7 @@ class CollectionItemTile extends StatelessWidget {
               size: 15,
             ),
           ),
-        if (onDelete != null)
+        if (onDelete != null && !_isMedia)
           Positioned(
             top: 4,
             right: 4,
@@ -445,6 +446,17 @@ class CollectionItemTile extends StatelessWidget {
     );
   }
 
+  String get _mediaSeenAtLabel {
+    final sightings = priceSightingsFromMetadata(item.metadata);
+    if (sightings.isEmpty) return 'Vu à…';
+    final lowest = lowestPriceSighting(sightings);
+    if (lowest == null) return 'Vu à…';
+    if (sightings.length == 1) {
+      return formatEuroChip(lowest.priceEur, compact: false);
+    }
+    return 'dès ${formatEuroChip(lowest.priceEur, compact: false)}';
+  }
+
   Widget _buildMediaFooter(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final artist = _mediaArtist;
@@ -454,7 +466,6 @@ class CollectionItemTile extends StatelessWidget {
       item.metadata?['pressing']?.toString(),
     );
     final limited = item.metadata?['limited_edition'] == true;
-    final rpm = item.metadata?['rpm']?.toString().trim();
     final mediaGrade = DiscogsGrade.fromDbValue(
       item.metadata?['media_condition']?.toString(),
     );
@@ -464,64 +475,60 @@ class CollectionItemTile extends StatelessWidget {
     final gradeLabel = (mediaGrade != DiscogsGrade.unknown ||
             sleeveGrade != DiscogsGrade.unknown)
         ? '${mediaGrade.shortLabel}/${sleeveGrade.shortLabel}'
-        : 'État';
-    final ratingLabel = item.rating != null
-        ? item.rating!.toStringAsFixed(1)
         : '—';
-    var place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
-    if (place.length > 14) {
-      place = '${place.substring(0, 12)}…';
-    }
-    final colorLabel = (discColor != null && discColor.isNotEmpty)
-        ? (discColor.length > 10 ? '${discColor.substring(0, 8)}…' : discColor)
-        : 'Couleur';
+    final ratingLabel =
+        item.rating != null ? item.rating!.toStringAsFixed(1) : '—';
+    final place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
+    final colorLabel =
+        (discColor != null && discColor.isNotEmpty) ? discColor : '—';
 
-    // Une seule rangée visible : priorités + overflow (évite le clip silencieux).
-    final primary = <Widget>[
-      _mediaChip(
-        icon: Icons.star_rounded,
-        label: ratingLabel,
-        color: Colors.amber.shade800,
-        onTap: () => showBoardgameTileRatingSheet(
-          context,
-          item: item,
-          readOnly: readOnly,
+    Widget chip({
+      required Key key,
+      IconData? icon,
+      required String label,
+      required Color color,
+      VoidCallback? onTap,
+    }) {
+      return Expanded(
+        child: _mediaChip(
+          key: key,
+          icon: icon,
+          label: label,
+          color: color,
+          onTap: onTap,
         ),
-      ),
-      _mediaChip(
-        icon: item.isOnLoan
-            ? Icons.handshake_outlined
-            : Icons.place_outlined,
-        label: place,
-        color: item.isOnLoan
-            ? Colors.blue.shade600
-            : Colors.deepOrange.shade400,
-        onTap: () => showBoardgameTileLocationSheet(
-          context,
-          item: item,
-          groups: boardgameQuickEditGroups ?? const [],
-          readOnly: readOnly,
-        ),
-      ),
-      _mediaChip(
-        icon: Icons.album,
-        label: limited ? 'Éd. lim.' : pressing.label,
-        color: Colors.teal.shade700,
-        onTap: () => showMediaPressingSheet(
-          context,
-          item: item,
-          readOnly: readOnly,
-        ),
-      ),
-    ];
-    final overflowCount = 2 +
-        (rpm != null && rpm.isNotEmpty ? 1 : 0) +
-        (showDuplicateBadge && _ownedQty > 1 ? 1 : 0);
+      );
+    }
+
+    final secondLeft = item.isWishlist
+        ? chip(
+            key: const ValueKey('media_chip_seen'),
+            icon: Icons.euro_rounded,
+            label: _mediaSeenAtLabel,
+            color: Colors.teal.shade600,
+            onTap: () => showWishlistBudgetSheet(
+              context,
+              item: item,
+              readOnly: readOnly,
+              onItemUpdated: (_) {},
+            ),
+          )
+        : chip(
+            key: const ValueKey('media_chip_grade'),
+            icon: Icons.grading_rounded,
+            label: gradeLabel,
+            color: Colors.blueGrey.shade600,
+            onTap: () => showMediaConditionSheet(
+              context,
+              item: item,
+              readOnly: readOnly,
+            ),
+          );
 
     return SizedBox(
-      height: CollectionGridLayout.mediaMaxFooterHeight,
+      height: CollectionGridLayout.mediaMaxFooterHeight - 5,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ItemTitleText(
             title: item.title,
@@ -550,84 +557,99 @@ class CollectionItemTile extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 4),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
+          SizedBox(
+            height: _metaRowHeight,
             child: Row(
               children: [
-                ...primary.map(
-                  (w) => Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: w,
+                chip(
+                  key: const ValueKey('media_chip_rating'),
+                  icon: Icons.star_rounded,
+                  label: ratingLabel,
+                  color: Colors.amber.shade800,
+                  onTap: () => showBoardgameTileRatingSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
                   ),
                 ),
-                _mediaChip(
-                  icon: Icons.more_horiz_rounded,
-                  label: '+$overflowCount',
-                  color: Colors.blueGrey.shade600,
-                  onTap: () {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      showDragHandle: true,
-                      builder: (ctx) => SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              ActionChip(
-                                avatar: const Icon(Icons.palette_outlined,
-                                    size: 16),
-                                label: Text(colorLabel),
-                                onPressed: () {
-                                  Navigator.pop(ctx);
-                                  showMediaDiscColorSheet(
-                                    context,
-                                    item: item,
-                                    readOnly: readOnly,
-                                  );
-                                },
-                              ),
-                              ActionChip(
-                                avatar: const Icon(Icons.grading_rounded,
-                                    size: 16),
-                                label: Text(gradeLabel),
-                                onPressed: () {
-                                  Navigator.pop(ctx);
-                                  showMediaConditionSheet(
-                                    context,
-                                    item: item,
-                                    readOnly: readOnly,
-                                  );
-                                },
-                              ),
-                              if (rpm != null && rpm.isNotEmpty)
-                                Chip(
-                                  avatar:
-                                      const Icon(Icons.speed, size: 16),
-                                  label: Text(rpm),
-                                ),
-                              if (showDuplicateBadge && _ownedQty > 1)
-                                Chip(label: Text('×$_ownedQty')),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                const SizedBox(width: 4),
+                chip(
+                  key: const ValueKey('media_chip_place'),
+                  icon: item.isOnLoan
+                      ? Icons.handshake_outlined
+                      : Icons.place_outlined,
+                  label: place,
+                  color: item.isOnLoan
+                      ? Colors.blue.shade600
+                      : Colors.deepOrange.shade400,
+                  onTap: () => showBoardgameTileLocationSheet(
+                    context,
+                    item: item,
+                    groups: boardgameQuickEditGroups ?? const [],
+                    readOnly: readOnly,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                chip(
+                  key: const ValueKey('media_chip_pressing'),
+                  icon: Icons.album,
+                  label: limited ? 'Éd. lim.' : pressing.label,
+                  color: Colors.teal.shade700,
+                  onTap: () => showMediaPressingSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
                 ),
               ],
             ),
           ),
-          if (item.isWishlist)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: WishlistTileMetaIcons(
-                item: item,
-                readOnly: readOnly,
-              ),
+          const SizedBox(height: 2),
+          SizedBox(
+            height: _metaRowHeight,
+            child: Row(
+              children: [
+                secondLeft,
+                const SizedBox(width: 4),
+                chip(
+                  key: const ValueKey('media_chip_color'),
+                  icon: Icons.palette_outlined,
+                  label: colorLabel,
+                  color: Colors.deepPurple.shade400,
+                  onTap: () => showMediaDiscColorSheet(
+                    context,
+                    item: item,
+                    readOnly: readOnly,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                chip(
+                  key: ValueKey(
+                    item.isWishlist ? 'media_chip_grade' : 'media_chip_extra',
+                  ),
+                  icon: item.isWishlist
+                      ? Icons.grading_rounded
+                      : Icons.speed,
+                  label: item.isWishlist
+                      ? gradeLabel
+                      : (showDuplicateBadge && _ownedQty > 1
+                          ? '×$_ownedQty'
+                          : (item.metadata?['rpm']?.toString().trim().isNotEmpty ==
+                                  true
+                              ? item.metadata!['rpm'].toString().trim()
+                              : '—')),
+                  color: Colors.blueGrey.shade600,
+                  onTap: item.isWishlist
+                      ? () => showMediaConditionSheet(
+                            context,
+                            item: item,
+                            readOnly: readOnly,
+                          )
+                      : null,
+                ),
+              ],
             ),
+          ),
         ],
       ),
     );
@@ -664,35 +686,43 @@ class CollectionItemTile extends StatelessWidget {
   }
 
   Widget _mediaChip({
+    Key? key,
     IconData? icon,
     required String label,
     required Color color,
     VoidCallback? onTap,
   }) {
-    final child = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 11, color: color),
-            const SizedBox(width: 3),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              color: color,
-              height: 1.1,
+    final child = ClipRect(
+      child: Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13, color: color),
+              const SizedBox(width: 2),
+            ],
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.1,
+                  height: 1.15,
+                  color: color,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     if (onTap == null) return child;
