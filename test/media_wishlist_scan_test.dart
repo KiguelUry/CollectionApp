@@ -116,8 +116,9 @@ void main() {
       expect(find.byKey(const ValueKey('media_chip_place')), findsOneWidget);
       expect(find.byKey(const ValueKey('media_chip_pressing')), findsOneWidget);
       expect(find.text('★ —'), findsNothing);
-      expect(find.text('—'), findsWidgets);
-      expect(find.text('Original'), findsOneWidget);
+      expect(find.text('Lieu'), findsOneWidget);
+      expect(find.text('Pressage'), findsOneWidget);
+      expect(find.text('État'), findsOneWidget);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
       expect(
         find.descendant(
@@ -184,7 +185,7 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('media_chip_seen')), findsOneWidget);
-    expect(find.text('Vu à…'), findsOneWidget);
+    expect(find.text('€ —'), findsOneWidget);
     expect(find.byKey(const ValueKey('media_chip_rating')), findsOneWidget);
   });
 

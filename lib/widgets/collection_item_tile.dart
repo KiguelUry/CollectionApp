@@ -472,15 +472,22 @@ class CollectionItemTile extends StatelessWidget {
     final sleeveGrade = DiscogsGrade.fromDbValue(
       item.metadata?['sleeve_condition']?.toString(),
     );
-    final gradeLabel = (mediaGrade != DiscogsGrade.unknown ||
-            sleeveGrade != DiscogsGrade.unknown)
-        ? '${mediaGrade.shortLabel}/${sleeveGrade.shortLabel}'
-        : '—';
+    final gradeEmpty = mediaGrade == DiscogsGrade.unknown &&
+        sleeveGrade == DiscogsGrade.unknown;
+    final gradeLabel = gradeEmpty
+        ? 'État'
+        : '${mediaGrade.shortLabel}/${sleeveGrade.shortLabel}';
     final ratingLabel =
         item.rating != null ? item.rating!.toStringAsFixed(1) : '—';
-    final place = _whereLine ?? (item.isOnLoan ? 'Prêté' : '—');
+    final place = _whereLine ?? (item.isOnLoan ? 'Prêté' : 'Lieu');
     final colorLabel =
-        (discColor != null && discColor.isNotEmpty) ? discColor : '—';
+        (discColor != null && discColor.isNotEmpty) ? discColor : 'Couleur';
+    final pressingRaw = item.metadata?['pressing']?.toString().trim() ?? '';
+    final pressingLabel = limited
+        ? 'Éd. lim.'
+        : (pressingRaw.isEmpty ? 'Pressage' : pressing.label);
+    final seenLabel =
+        _mediaSeenAtLabel == 'Vu à…' ? '€ —' : _mediaSeenAtLabel;
 
     Widget chip({
       required Key key,
@@ -488,8 +495,10 @@ class CollectionItemTile extends StatelessWidget {
       required String label,
       required Color color,
       VoidCallback? onTap,
+      int flex = 1,
     }) {
       return Expanded(
+        flex: flex,
         child: _mediaChip(
           key: key,
           icon: icon,
@@ -500,30 +509,41 @@ class CollectionItemTile extends StatelessWidget {
       );
     }
 
-    final secondLeft = item.isWishlist
-        ? chip(
-            key: const ValueKey('media_chip_seen'),
-            icon: Icons.euro_rounded,
-            label: _mediaSeenAtLabel,
-            color: Colors.teal.shade600,
-            onTap: () => showWishlistBudgetSheet(
-              context,
-              item: item,
-              readOnly: readOnly,
-              onItemUpdated: (_) {},
-            ),
-          )
-        : chip(
-            key: const ValueKey('media_chip_grade'),
-            icon: Icons.grading_rounded,
-            label: gradeLabel,
-            color: Colors.blueGrey.shade600,
-            onTap: () => showMediaConditionSheet(
-              context,
-              item: item,
-              readOnly: readOnly,
-            ),
-          );
+    Widget gradeChip() => chip(
+          key: const ValueKey('media_chip_grade'),
+          icon: Icons.grading_rounded,
+          label: gradeLabel,
+          color: Colors.lightBlue.shade400,
+          onTap: () => showMediaConditionSheet(
+            context,
+            item: item,
+            readOnly: readOnly,
+          ),
+        );
+
+    Widget pressingChip() => chip(
+          key: const ValueKey('media_chip_pressing'),
+          icon: Icons.album,
+          label: pressingLabel,
+          color: Colors.teal.shade400,
+          onTap: () => showMediaPressingSheet(
+            context,
+            item: item,
+            readOnly: readOnly,
+          ),
+        );
+
+    Widget colorChip() => chip(
+          key: const ValueKey('media_chip_color'),
+          icon: Icons.palette_outlined,
+          label: colorLabel,
+          color: Colors.deepPurple.shade300,
+          onTap: () => showMediaDiscColorSheet(
+            context,
+            item: item,
+            readOnly: readOnly,
+          ),
+        );
 
     return SizedBox(
       height: CollectionGridLayout.mediaMaxFooterHeight - 5,
@@ -562,26 +582,15 @@ class CollectionItemTile extends StatelessWidget {
             child: Row(
               children: [
                 chip(
-                  key: const ValueKey('media_chip_rating'),
-                  icon: Icons.star_rounded,
-                  label: ratingLabel,
-                  color: Colors.amber.shade800,
-                  onTap: () => showBoardgameTileRatingSheet(
-                    context,
-                    item: item,
-                    readOnly: readOnly,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                chip(
                   key: const ValueKey('media_chip_place'),
                   icon: item.isOnLoan
                       ? Icons.handshake_outlined
                       : Icons.place_outlined,
                   label: place,
                   color: item.isOnLoan
-                      ? Colors.blue.shade600
-                      : Colors.deepOrange.shade400,
+                      ? Colors.blue.shade400
+                      : Colors.deepOrange.shade300,
+                  flex: 3,
                   onTap: () => showBoardgameTileLocationSheet(
                     context,
                     item: item,
@@ -590,15 +599,18 @@ class CollectionItemTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                chip(
-                  key: const ValueKey('media_chip_pressing'),
-                  icon: Icons.album,
-                  label: limited ? 'Éd. lim.' : pressing.label,
-                  color: Colors.teal.shade700,
-                  onTap: () => showMediaPressingSheet(
-                    context,
-                    item: item,
-                    readOnly: readOnly,
+                SizedBox(
+                  width: 52,
+                  child: _mediaChip(
+                    key: const ValueKey('media_chip_rating'),
+                    icon: Icons.star_rounded,
+                    label: ratingLabel,
+                    color: Colors.amber.shade400,
+                    onTap: () => showBoardgameTileRatingSheet(
+                      context,
+                      item: item,
+                      readOnly: readOnly,
+                    ),
                   ),
                 ),
               ],
@@ -609,44 +621,30 @@ class CollectionItemTile extends StatelessWidget {
             height: _metaRowHeight,
             child: Row(
               children: [
-                secondLeft,
-                const SizedBox(width: 4),
-                chip(
-                  key: const ValueKey('media_chip_color'),
-                  icon: Icons.palette_outlined,
-                  label: colorLabel,
-                  color: Colors.deepPurple.shade400,
-                  onTap: () => showMediaDiscColorSheet(
-                    context,
-                    item: item,
-                    readOnly: readOnly,
+                if (item.isWishlist) ...[
+                  chip(
+                    key: const ValueKey('media_chip_seen'),
+                    icon: Icons.euro_rounded,
+                    label: seenLabel,
+                    color: Colors.teal.shade400,
+                    onTap: () => showWishlistBudgetSheet(
+                      context,
+                      item: item,
+                      readOnly: readOnly,
+                      onItemUpdated: (_) {},
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                chip(
-                  key: ValueKey(
-                    item.isWishlist ? 'media_chip_grade' : 'media_chip_extra',
-                  ),
-                  icon: item.isWishlist
-                      ? Icons.grading_rounded
-                      : Icons.speed,
-                  label: item.isWishlist
-                      ? gradeLabel
-                      : (showDuplicateBadge && _ownedQty > 1
-                          ? '×$_ownedQty'
-                          : (item.metadata?['rpm']?.toString().trim().isNotEmpty ==
-                                  true
-                              ? item.metadata!['rpm'].toString().trim()
-                              : '—')),
-                  color: Colors.blueGrey.shade600,
-                  onTap: item.isWishlist
-                      ? () => showMediaConditionSheet(
-                            context,
-                            item: item,
-                            readOnly: readOnly,
-                          )
-                      : null,
-                ),
+                  const SizedBox(width: 4),
+                  gradeChip(),
+                  const SizedBox(width: 4),
+                  pressingChip(),
+                ] else ...[
+                  pressingChip(),
+                  const SizedBox(width: 4),
+                  gradeChip(),
+                  const SizedBox(width: 4),
+                  colorChip(),
+                ],
               ],
             ),
           ),

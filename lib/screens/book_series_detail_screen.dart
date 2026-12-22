@@ -10,8 +10,10 @@ import '../models/book_subcategory.dart';
 import '../models/book_volume.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/book_series_resync_service.dart';
 import '../services/book_series_service.dart';
 import '../services/books_collection_cache.dart';
+import '../utils/book_series_resync.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_series_value.dart';
 import '../utils/book_vf_edition.dart';
@@ -139,19 +141,39 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         var working = seriesForBg;
         if (working.communityRating == null) {
           final hydrated = await _service.hydrateCommunityRating(working);
+          if (!mounted) return;
           if (hydrated.communityRating != null) {
             any = true;
             working = hydrated;
           }
         }
-        // Nouveaux tomes : scan catalogues ~1× / semaine à l'ouverture.
-        if (_service.shouldAutoRefreshPublications(working)) {
+        // Nouveaux tomes : scan silencieux, cooldown local 24 h par série.
+        final resync = BookSeriesResyncService(seriesService: _service);
+        if (await resync.shouldAutoResync(working)) {
+          if (!mounted) return;
           try {
-            final before = working.expectedVolumeCount ?? 0;
-            working = await _service.refreshPublications(working);
-            if ((working.expectedVolumeCount ?? 0) > before) {
+            final result = await resync.resync(working);
+            if (!mounted) return;
+            working = result.series;
+            if (result.addedVolumeCount > 0 ||
+                result.plan.nextTotal > result.plan.previousTotal) {
               any = true;
               _markDirty();
+              final label = bookSeriesResyncSnackLabel(
+                result.addedVolumeCount > 0
+                    ? result.addedVolumeCount
+                    : (result.plan.nextTotal - result.plan.previousTotal),
+                silent: true,
+              );
+              if (label.isNotEmpty && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(label),
+                    behavior: SnackBarBehavior.floating,
+                    duration: const Duration(seconds: 3),
+                  ),
+                );
+              }
             }
           } catch (_) {}
         }
@@ -197,13 +219,21 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     if (_series == null || _refreshingPubs) return;
     setState(() => _refreshingPubs = true);
     try {
-      await _service.refreshPublications(_series!);
-      if (mounted) await _load(silent: true);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Parutions actualisées')),
-        );
-      }
+      final result = await _service.resyncPublications(
+        _series!,
+        force: true,
+      );
+      if (!mounted) return;
+      await _load(silent: true);
+      if (!mounted) return;
+      final added = result.addedVolumeCount > 0
+          ? result.addedVolumeCount
+          : (result.plan.nextTotal - result.plan.previousTotal);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(bookSeriesResyncSnackLabel(added, silent: false)),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -918,7 +948,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   title: Text(
                     _refreshingPubs
                         ? 'Actualisation…'
-                        : 'Actualiser tomes & couvertures',
+                        : 'Actualiser les sorties',
                   ),
                 ),
               ),

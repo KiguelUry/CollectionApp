@@ -8,6 +8,7 @@ import '../../services/book_catalog_service.dart';
 import '../../services/book_intelligence_service.dart';
 import '../../services/book_search_history.dart';
 import '../../services/book_series_service.dart';
+import '../../utils/book_series_resync.dart';
 import '../../services/google_books_service.dart';
 import '../../services/itunes_books_service.dart';
 import '../../services/mangadex_service.dart';
@@ -16,6 +17,7 @@ import '../../utils/book_title_parser.dart';
 import '../../utils/book_vf_edition.dart';
 import '../../utils/web_image_proxy.dart';
 import '../../widgets/app_app_bar.dart';
+import '../../widgets/book_series_search_update_button.dart';
 import '../../widgets/catalog/catalog_item_tile.dart';
 import '../../widgets/ui/empty_state.dart';
 
@@ -84,6 +86,7 @@ class _BookCatalogGridScreenState extends State<BookCatalogGridScreen> {
   List<EnrichedBookHit> _hits = [];
   List<SeriesBannerCandidate> _banners = [];
   final Set<String> _addedSeriesKeys = {};
+  final Set<String> _updatingSeriesKeys = {};
   final Map<String, _OwnedSeriesInfo> _ownedByKey = {};
   List<String> _recent = [];
   bool _loading = false;
@@ -995,6 +998,53 @@ class _BookCatalogGridScreenState extends State<BookCatalogGridScreen> {
     });
   }
 
+  Future<void> _updateSeriesFromBanner(
+    SeriesBannerCandidate banner,
+    _OwnedSeriesInfo owned,
+  ) async {
+    final key = BookSeriesNormalizer.mergeKey(banner.name);
+    if (_updatingSeriesKeys.contains(key)) return;
+    setState(() => _updatingSeriesKeys.add(key));
+    try {
+      final service = BookSeriesService();
+      final series = await service.fetchSeriesById(owned.seriesId);
+      if (!mounted) return;
+      if (series == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Série introuvable')),
+        );
+        return;
+      }
+      final result = await service.resyncPublications(
+        series,
+        force: true,
+        catalogCountHint: banner.volumeCount,
+        coversHint: banner.coversByVolume,
+        datesHint: banner.publishedDatesByVolume,
+      );
+      if (!mounted) return;
+      await _loadOwnedIndex();
+      if (!mounted) return;
+      final added = result.addedVolumeCount > 0
+          ? result.addedVolumeCount
+          : (result.plan.nextTotal - result.plan.previousTotal);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(bookSeriesResyncSnackLabel(added, silent: false)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _updatingSeriesKeys.remove(key));
+      }
+    }
+  }
+
   Future<void> _addSeries(SeriesBannerCandidate banner) async {
     // AniList / MangaDex → toujours Manga.
     final preferred = banner.fromAnilist
@@ -1717,6 +1767,13 @@ class _BookCatalogGridScreenState extends State<BookCatalogGridScreen> {
     final owned = _ownedFor(banner.name);
     // Présence = série en collection (nom normalisé), auteur ignoré.
     final inCollection = owned != null;
+    final storedTotal = owned?.total ?? 0;
+    final update = BookSeriesSearchUpdateAction(
+      alreadyTracked: inCollection || added,
+      catalogCount: banner.volumeCount,
+      storedCount: storedTotal > 0 ? storedTotal : banner.volumeCount,
+    );
+    final updating = _updatingSeriesKeys.contains(key);
     final rawCover = banner.coverUrl ?? banner.coversByVolume[1];
     final cover =
         rawCover != null && rawCover.isNotEmpty ? coverUrlForWeb(rawCover) : null;
@@ -1726,7 +1783,9 @@ class _BookCatalogGridScreenState extends State<BookCatalogGridScreen> {
         color: _accent.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          onTap: (added || inCollection) ? null : () => _addSeries(banner),
+          onTap: update.canUpdate && owned != null && !updating
+              ? () => _updateSeriesFromBanner(banner, owned)
+              : ((added || inCollection) ? null : () => _addSeries(banner)),
           borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -1795,13 +1854,13 @@ class _BookCatalogGridScreenState extends State<BookCatalogGridScreen> {
                     ],
                   ),
                 ),
-                FilledButton(
-                  onPressed: (added || inCollection)
+                BookSeriesSearchUpdateButton(
+                  action: update,
+                  busy: updating,
+                  onAdd: () => _addSeries(banner),
+                  onUpdate: owned == null
                       ? null
-                      : () => _addSeries(banner),
-                  child: Text(
-                    inCollection || added ? '✓ Ajouté' : 'Ajouter',
-                  ),
+                      : () => _updateSeriesFromBanner(banner, owned),
                 ),
               ],
             ),

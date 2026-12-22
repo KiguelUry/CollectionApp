@@ -10,8 +10,8 @@ import '../utils/book_title_parser.dart';
 import '../utils/book_vf_edition.dart';
 import '../utils/metadata_slim.dart';
 import 'anilist_manga_service.dart';
+import 'book_series_resync_service.dart';
 import 'supabase_read_cache.dart';
-import 'book_catalog_service.dart';
 import 'book_intelligence_service.dart';
 import 'google_books_service.dart';
 import 'inventory_service.dart';
@@ -393,6 +393,55 @@ class BookSeriesService {
     // le caller invalide une fois à la fin.
   }
 
+  /// Couvertures de resync : placeholder ou VO MangaDex → VF/HD, sans toucher aux items.
+  Future<int> applyResyncCoverUpdates({
+    required String seriesId,
+    required Map<int, String> coverByVolume,
+    Map<int, String>? publishedDatesByVolume,
+  }) async {
+    if (coverByVolume.isEmpty &&
+        (publishedDatesByVolume == null || publishedDatesByVolume.isEmpty)) {
+      return 0;
+    }
+    final volumes = await fetchVolumes(seriesId, force: true);
+    final patched = <BookVolume>[];
+    for (final v in volumes) {
+      if (v.isHorsSerie) continue;
+      final num = v.volumeNumber.round();
+      final url = coverByVolume[num]?.trim();
+      final pub = publishedDatesByVolume?[num]?.trim();
+      final meta = Map<String, dynamic>.from(v.metadata);
+      var changed = false;
+      if (url != null &&
+          url.isNotEmpty &&
+          url != v.coverUrl &&
+          (v.coverUrl == null ||
+              v.coverUrl!.trim().isEmpty ||
+              v.coverUrl!.toLowerCase().contains('placeholder') ||
+              v.coverUrl!.toLowerCase().contains('no-cover') ||
+              (isMangaDexCoverUrl(v.coverUrl) && !isMangaDexCoverUrl(url)))) {
+        var cover = url;
+        if (cover.startsWith('http://')) {
+          cover = 'https://${cover.substring(7)}';
+        }
+        meta['cover_url'] = cover;
+        meta['cover_volume_verified'] = num;
+        changed = true;
+      }
+      if (pub != null &&
+          pub.isNotEmpty &&
+          (meta['published_date'] == null ||
+              meta['published_date'].toString().trim().isEmpty)) {
+        meta['published_date'] = pub;
+        changed = true;
+      }
+      if (changed) patched.add(v.copyWith(metadata: meta));
+    }
+    await _batchUpsertVolumeMetadata(patched);
+    if (patched.isNotEmpty) invalidateVolumeCache(seriesId);
+    return patched.length;
+  }
+
   /// Applique couvertures + dates VF (GB écrase MangaDex) en **un seul** upsert.
   Future<int> applyVolumeCoversFromMap({
     required String seriesId,
@@ -498,89 +547,30 @@ class BookSeriesService {
     return updated;
   }
 
-  /// Interroge Google Books / iTunes (« [série] Tome ») pour nouveaux tomes + couvs.
+  /// Interroge Google Books / iTunes / AniList / MangaDex / Open Library.
   Future<BookSeries> refreshPublications(BookSeries series) async {
-    final query = '${series.name.trim()} Tome';
-    final raw = await BookCatalogService.searchBooks(
-      query,
-      subcategory: series.subcategory,
-      filters: BookSearchFilters(titleQuery: series.name),
+    final result = await BookSeriesResyncService(seriesService: this).resync(
+      series,
+      force: true,
     );
-    final hits = BookIntelligenceService.dedupeBySeriesVolume(
-      BookIntelligenceService.enrichAndRank(
-        raw,
-        subcategory: series.subcategory,
-        filters: BookSearchFilters(titleQuery: series.name),
-      ),
+    await _markPublicationsRefreshed(result.series);
+    return result.series;
+  }
+
+  Future<BookSeriesResyncResult> resyncPublications(
+    BookSeries series, {
+    bool force = false,
+    int? catalogCountHint,
+    Map<int, String>? coversHint,
+    Map<int, String>? datesHint,
+  }) {
+    return BookSeriesResyncService(seriesService: this).resync(
+      series,
+      force: force,
+      catalogCountHint: catalogCountHint,
+      coversHint: coversHint,
+      datesHint: datesHint,
     );
-    final covers = <int, String>{};
-    var maxVol = series.expectedVolumeCount ?? 0;
-    final seriesAuthor = series.author;
-    for (final h in hits) {
-      final title = h.raw['title'] ?? h.displayTitle;
-      if (BookSeriesNormalizer.looksLikeChapterOrScan(title)) continue;
-      if (!BookSeriesNormalizer.hitBelongsToSeries(title, series.name)) {
-        continue;
-      }
-      if (!BookSeriesNormalizer.authorMatchesExpected(h.author, seriesAuthor)) {
-        continue;
-      }
-      final n = h.parsed.volumeNumber?.round();
-      if (n != null && n > 0) {
-        if (n > maxVol) maxVol = n;
-        final img = h.imageUrl;
-        if (img != null && img.isNotEmpty) {
-          covers.putIfAbsent(n, () => img);
-        }
-      }
-    }
-    // Manga : covers VF d'abord ; MangaDex complète (y compris suite JP).
-    var workingSeries = series;
-    if (workingSeries.subcategory == BookSubcategory.manga) {
-      final ani = await AnilistMangaService.lookupManga(workingSeries.name);
-      if (ani != null) {
-        if (ani.volumes != null && ani.volumes! > maxVol) {
-          maxVol = ani.volumes!;
-        }
-        if ((seriesAuthor == null || seriesAuthor.isEmpty) &&
-            ani.author != null &&
-            ani.author!.isNotEmpty) {
-          workingSeries =
-              await ensureSeriesAuthor(workingSeries, ani.author!);
-        }
-      }
-      final md = await MangaDexService.lookupManga(
-        workingSeries.name,
-        authorHint: workingSeries.author ?? seriesAuthor,
-      );
-      if (md != null) {
-        final mdVols = md.volumesPublished ?? 0;
-        if (mdVols > maxVol) maxVol = mdVols;
-        for (final e in md.coverByVolume.entries) {
-          // VF (hits) déjà dans covers → putIfAbsent garde la VF.
-          covers.putIfAbsent(e.key, () => e.value);
-        }
-        if ((workingSeries.author == null || workingSeries.author!.isEmpty) &&
-            md.author != null &&
-            md.author!.isNotEmpty) {
-          workingSeries = await ensureSeriesAuthor(workingSeries, md.author!);
-        }
-      }
-    }
-    var updated = workingSeries;
-    if (maxVol > (workingSeries.expectedVolumeCount ?? 0)) {
-      updated =
-          (await bumpExpectedCountIfHigher(workingSeries, maxVol)) ??
-              workingSeries;
-    }
-    if (covers.isNotEmpty) {
-      await applyVolumeCoversFromMap(
-        seriesId: updated.id,
-        coverByVolume: covers,
-      );
-    }
-    await _markPublicationsRefreshed(updated);
-    return (await fetchSeriesById(updated.id)) ?? updated;
   }
 
   /// Ne contacte jamais Google Books. L'enrichissement est réservé à la fiche série.
@@ -1272,9 +1262,13 @@ class BookSeriesService {
   static const enrichCoversTtl = Duration(hours: 24);
 
   /// TTL pour re-scanner les nouveaux tomes (AniList / MangaDex / catalogues).
-  static const refreshPublicationsTtl = Duration(days: 7);
+  static const refreshPublicationsTtl = Duration(hours: 24);
 
   bool shouldAutoRefreshPublications(BookSeries series) {
+    if (series.isStandalone) return false;
+    final status =
+        (series.metadata['catalog_status'] ?? '').toString().toLowerCase();
+    if (status == 'completed' || status == 'finished') return false;
     final raw = series.metadata['last_publications_refresh_at']?.toString();
     final at = raw == null ? null : DateTime.tryParse(raw);
     if (at == null) return true;

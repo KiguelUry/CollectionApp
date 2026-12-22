@@ -1,7 +1,10 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/book_subcategory.dart';
 import '../models/collection_category.dart';
 import '../utils/boardgame_genres.dart';
+import '../utils/book_series_normalizer.dart';
+import '../utils/book_series_resync.dart';
 import 'anilist_manga_service.dart';
 import 'friend_service.dart';
 import 'inventory_service.dart';
@@ -103,6 +106,9 @@ class WishlistSuggestionService {
         if (item.category != category) continue;
         final t = item.title.trim().toLowerCase();
         if (t.isNotEmpty) ownedTitles.add(t);
+        if (category == CollectionCategory.book) {
+          ownedTitles.add(bookWishlistSuggestionTitleKey(item.title));
+        }
       }
     } catch (_) {}
 
@@ -121,7 +127,9 @@ class WishlistSuggestionService {
     try {
       var query = _client
           .from('collection_items')
-          .select('title, image_url, rating, metadata, category, added_by')
+          .select(
+            'title, image_url, rating, metadata, category, added_by, subcategory',
+          )
           .eq('category', category.dbValue)
           .eq('is_wishlist', false)
           .inFilter('added_by', viewable);
@@ -138,10 +146,18 @@ class WishlistSuggestionService {
 
     for (final raw in rows) {
       final map = Map<String, dynamic>.from(raw as Map);
-      final title = (map['title'] as String?)?.trim() ?? '';
+      var title = (map['title'] as String?)?.trim() ?? '';
       if (title.isEmpty) continue;
+      if (category == CollectionCategory.book) {
+        final seriesName = BookSeriesNormalizer.displaySeriesName(title);
+        if (seriesName.isNotEmpty) title = seriesName;
+      }
       final key = title.toLowerCase();
       if (ownedTitles.contains(key)) continue;
+      if (category == CollectionCategory.book &&
+          ownedTitles.contains(bookWishlistSuggestionTitleKey(title))) {
+        continue;
+      }
 
       final rating = (map['rating'] as num?)?.toDouble() ?? 0;
       final meta = map['metadata'] is Map
@@ -153,6 +169,20 @@ class WishlistSuggestionService {
       if (preferGenres) {
         for (final g in genres) {
           genreScores[g] = (genreScores[g] ?? 0) + 1;
+        }
+      }
+
+      if (category == CollectionCategory.book) {
+        final sub = map['subcategory']?.toString();
+        if (sub != null && sub.isNotEmpty) {
+          meta.putIfAbsent('subcategory', () => sub);
+        }
+        final cover = (map['image_url'] as String?)?.trim();
+        if ((cover == null || cover.isEmpty)) {
+          final metaCover = meta['cover_url']?.toString().trim();
+          if (metaCover != null && metaCover.isNotEmpty) {
+            map['image_url'] = metaCover;
+          }
         }
       }
 
@@ -182,7 +212,9 @@ class WishlistSuggestionService {
 
     for (final c in candidates) {
       final title = c['title'] as String;
-      final key = title.trim().toLowerCase();
+      final key = category == CollectionCategory.book
+          ? bookWishlistSuggestionTitleKey(title)
+          : title.trim().toLowerCase();
       if (!seen.add(key)) continue;
 
       final genres = (c['genres'] as List).cast<String>();
@@ -234,6 +266,9 @@ class WishlistSuggestionService {
         if (item.category != category) continue;
         final t = item.title.trim().toLowerCase();
         if (t.isNotEmpty) owned.add(t);
+        if (category == CollectionCategory.book) {
+          owned.add(bookWishlistSuggestionTitleKey(item.title));
+        }
       }
     } catch (_) {}
 
@@ -305,7 +340,11 @@ class WishlistSuggestionService {
         final manga = await AnilistMangaService.trendingManga(limit: limit + 6);
         for (final m in manga) {
           final title = m.title.trim();
-          if (title.isEmpty || owned.contains(title.toLowerCase())) continue;
+          if (title.isEmpty ||
+              owned.contains(title.toLowerCase()) ||
+              owned.contains(bookWishlistSuggestionTitleKey(title))) {
+            continue;
+          }
           out.add(
             WishlistSuggestion(
               title: title,
@@ -315,7 +354,9 @@ class WishlistSuggestionService {
               metadata: {
                 if (m.anilistId != null) 'anilist_id': m.anilistId,
                 'import_source': 'anilist_trending',
+                'subcategory': BookSubcategory.manga.dbValue,
                 if (m.author != null) 'author': m.author,
+                if (m.volumes != null) 'volumes': m.volumes,
               },
             ),
           );

@@ -267,16 +267,22 @@ class _MediaHubBodyState extends State<MediaHubBody>
 
     final screenW = MediaQuery.sizeOf(context).width;
     final useOrbit = screenW >= 380;
+    final desktopHub = screenW >= 900;
     final clusterW = !narrow
-        ? (screenW >= 1100 ? 500.0 : 440.0)
+        ? (desktopHub ? 460.0 : (screenW >= 1100 ? 500.0 : 440.0))
         : (screenW - 24).clamp(280.0, 360.0);
-    final heroSize = narrow ? (useOrbit ? 156.0 : 168.0) : 220.0;
-    final actionSize = narrow ? (useOrbit ? 72.0 : 76.0) : 100.0;
+    final heroSize = narrow
+        ? (useOrbit ? 156.0 : 168.0)
+        : (desktopHub ? 188.0 : 220.0);
+    final actionSize = narrow
+        ? (useOrbit ? 72.0 : 76.0)
+        : (desktopHub ? 86.0 : 100.0);
+    final sectionGap = desktopHub ? 10.0 : 16.0;
 
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 36),
+        padding: EdgeInsets.fromLTRB(12, desktopHub ? 4 : 12, 12, desktopHub ? 16 : 36),
         children: [
           CenteredContentContainer(
             maxWidth: widget.maxContentWidth ?? 1200,
@@ -299,6 +305,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
                       widget.onCollection();
                     },
                     actions: actions,
+                    compact: desktopHub,
                   )
                 : _VinylGridCluster(
                     heroSize: heroSize,
@@ -315,7 +322,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
                     actions: actions,
                   ),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: desktopHub ? 8 : 20),
           if (_loading && _owned.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
@@ -323,7 +330,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
             )
           else ...[
             _PulseStrip(pulse: pulse, accent: widget.accent),
-            const SizedBox(height: 16),
+            SizedBox(height: sectionGap),
             if (featured != null) ...[
               _FeaturedArtistCard(
                 item: featured,
@@ -340,14 +347,14 @@ class _MediaHubBodyState extends State<MediaHubBody>
                   }
                 },
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: sectionGap),
             ],
             _JournalTeaserBlock(
               accent: widget.accent,
               entries: _journalTeaser,
               onOpen: widget.onJournal,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: sectionGap),
             if (_favorites.isNotEmpty) ...[
               _MiniAlbumGrid(
                 title: 'Favoris',
@@ -356,7 +363,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
                 onOpen: widget.onOpenOwned,
                 onSeeAll: widget.onCollection,
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: sectionGap),
             ],
             if (_recentListens.isNotEmpty) ...[
               _MiniAlbumGrid(
@@ -366,7 +373,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
                 onOpen: widget.onOpenOwned,
                 onSeeAll: widget.onCollection,
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: sectionGap),
             ],
             _ShortcutRow(
               accent: widget.accent,
@@ -896,6 +903,7 @@ class _VinylOrbitCluster extends StatelessWidget {
   final bool isCd;
   final VoidCallback onCollection;
   final List<_DiscAction> actions;
+  final bool compact;
 
   const _VinylOrbitCluster({
     required this.width,
@@ -908,16 +916,19 @@ class _VinylOrbitCluster extends StatelessWidget {
     required this.actions,
     required this.isCd,
     this.centerImageUrl,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final slotW = actionSize + 28;
-    final slotH = actionSize + 26;
-    final orbitR = (width * 0.34).clamp(heroSize * 0.62, width * 0.36);
+    final slotW = actionSize + (compact ? 20 : 28);
+    final slotH = actionSize + (compact ? 18 : 26);
+    final orbitR = compact
+        ? (width * 0.30).clamp(heroSize * 0.56, width * 0.32)
+        : (width * 0.34).clamp(heroSize * 0.62, width * 0.36);
     final height = math.max(
-      heroSize + 36 + slotH * 0.55,
-      orbitR * 2 + slotH + 12,
+      heroSize + (compact ? 22 : 36) + slotH * 0.55,
+      orbitR * 2 + slotH + (compact ? 0 : 12),
     );
     final cx = width / 2;
     final cy = height / 2 - 4;

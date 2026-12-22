@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/book_subcategory.dart';
-import '../models/book_volume.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/anilist_manga_service.dart';
 import '../services/book_series_service.dart';
 import '../services/books_collection_cache.dart';
 import '../services/collection_refresh.dart';
+import '../services/mangadex_service.dart';
+import '../services/open_library_service.dart';
 import '../services/wishlist_suggestion_service.dart';
+import '../utils/book_series_normalizer.dart';
+import '../utils/book_series_resync.dart';
 import '../utils/whereabouts_persistence.dart';
-import 'bgg_network_image.dart';
+import 'collection_cover_image.dart';
 
 /// Bandeau « Tu pourrais ajouter… » sur l’onglet wishlist.
 /// Suggestions média repliées tant que l’utilisateur ne les ouvre pas.
@@ -24,11 +28,14 @@ class WishlistSuggestionsBanner extends StatefulWidget {
   final CollectionCategory category;
   /// Injecte des suggestions (tests) sans appel réseau.
   final List<WishlistSuggestion>? debugSuggestions;
+  /// Séries déjà suivies (tests) pour filtrer « Tu pourrais ajouter… ».
+  final BookWishlistFollowIndex? debugFollowIndex;
 
   const WishlistSuggestionsBanner({
     super.key,
     required this.category,
     this.debugSuggestions,
+    this.debugFollowIndex,
   });
 
   @override
@@ -63,7 +70,17 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
   Future<void> _load() async {
     final injected = widget.debugSuggestions;
     if (injected != null) {
-      _suggestions = List<WishlistSuggestion>.from(injected);
+      var list = List<WishlistSuggestion>.from(injected);
+      if (widget.category == CollectionCategory.book &&
+          widget.debugFollowIndex != null) {
+        list = filterBookWishlistSuggestions(
+          suggestions: list,
+          follow: widget.debugFollowIndex!,
+          titleOf: (s) => s.title,
+          metadataOf: (s) => s.metadata,
+        );
+      }
+      _suggestions = list;
       _loading = false;
       return;
     }
@@ -72,8 +89,11 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
       return;
     }
     try {
-      final list = await (_service ??= WishlistSuggestionService())
+      var list = await (_service ??= WishlistSuggestionService())
           .fetchSuggestions(widget.category);
+      if (widget.category == CollectionCategory.book) {
+        list = await _filterBookSuggestions(list);
+      }
       if (mounted) setState(() => _suggestions = list);
     } catch (_) {
     } finally {
@@ -166,52 +186,157 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
     }
   }
 
+  Future<List<WishlistSuggestion>> _filterBookSuggestions(
+    List<WishlistSuggestion> list,
+  ) async {
+    final injected = widget.debugFollowIndex;
+    if (injected != null) {
+      return filterBookWishlistSuggestions(
+        suggestions: list,
+        follow: injected,
+        titleOf: (s) => s.title,
+        metadataOf: (s) => s.metadata,
+      );
+    }
+    try {
+      final bundle = await BookSeriesService().fetchCollectionBundle();
+      final items = [
+        for (final list in bundle.itemsBySeries.values) ...list,
+      ];
+      final follow = buildBookWishlistFollowIndex(
+        series: bundle.series,
+        items: items,
+      );
+      return filterBookWishlistSuggestions(
+        suggestions: list,
+        follow: follow,
+        titleOf: (s) => s.title,
+        metadataOf: (s) => s.metadata,
+      );
+    } catch (_) {
+      return list;
+    }
+  }
+
   Future<void> _addBookSuggestion(WishlistSuggestion s) async {
     final books = BookSeriesService();
-    final sub = _bookSubcategoryFor(s);
-    final resolved = await books.resolveStandaloneBook(
-      bookTitle: s.title,
-      subcategory: sub,
-      coverUrl: s.imageUrl,
+    final existing = await books.findSeriesByNameAnySub(
+      BookSeriesNormalizer.displaySeriesName(s.title),
     );
-    final series = await books.fetchSeriesById(resolved.seriesId);
-    if (series == null) {
-      throw StateError('Série introuvable après création');
+    if (!mounted) return;
+    final plan = planBookWishlistSuggestionAdd(
+      title: s.title,
+      metadata: s.metadata,
+      imageUrl: s.imageUrl,
+      existing: existing,
+    );
+
+    var sub = plan.subcategory;
+    var volumeCount = plan.volumeCount;
+    var cover = plan.coverUrl;
+    var author = plan.author;
+
+    if (existing == null) {
+      if (sub == BookSubcategory.novel || sub == BookSubcategory.other) {
+        try {
+          final md = await MangaDexService.lookupManga(
+            plan.seriesName,
+            authorHint: author,
+          );
+          if (!mounted) return;
+          if (md != null && md.isAsianOrigin) {
+            sub = BookSubcategory.manga;
+            volumeCount ??= md.volumesPublished;
+            cover ??= md.seriesCoverUrl;
+            author ??= md.author;
+          }
+        } catch (_) {}
+      }
+      if (sub == BookSubcategory.novel || sub == BookSubcategory.other) {
+        try {
+          final ani = await AnilistMangaService.lookupManga(plan.seriesName);
+          if (!mounted) return;
+          if (ani != null && ani.isAsianOrigin) {
+            sub = BookSubcategory.manga;
+            volumeCount ??= ani.volumes;
+            cover ??= ani.coverUrl;
+            author ??= ani.author;
+          }
+        } catch (_) {}
+      }
+      volumeCount ??= await OpenLibraryService.estimateSeriesVolumeCount(
+        plan.seriesName,
+        sub,
+      );
+      if (!mounted) return;
     }
-    final volumes = await books.fetchVolumes(resolved.seriesId);
-    final volume = volumes.cast<BookVolume?>().firstWhere(
-          (v) => v?.id == resolved.volumeId,
-          orElse: () => volumes.isEmpty ? null : volumes.first,
+
+    final series = existing ??
+        await books.findOrCreateSeries(
+          name: plan.seriesName,
+          subcategory: sub,
+          expectedVolumeCount: volumeCount,
+          coverUrl: cover,
+          author: author,
         );
-    if (volume == null) {
-      throw StateError('Tome introuvable après création');
+    if (volumeCount != null && volumeCount > 1) {
+      await books.ensureVolumeSlots(series.id, volumeCount);
     }
     final meta = Map<String, dynamic>.from(series.metadata);
     meta['wishlist_suggestion'] = true;
+    if (volumeCount != null && volumeCount > 1) {
+      meta['is_standalone'] = false;
+    }
     for (final e in s.metadata.entries) {
       meta.putIfAbsent(e.key, () => e.value);
     }
-    await books.updateSeries(series.copyWith(metadata: meta));
-    await books.toggleVolumeWishlist(
-      series: series,
-      slot: BookVolumeSlot(
-        volume: volume,
-        status: BookVolumeStatus.missing,
+    await books.updateSeries(
+      series.copyWith(
+        metadata: meta,
+        expectedVolumeCount: volumeCount ?? series.expectedVolumeCount,
       ),
-      wishlist: true,
     );
+    await books.setSeriesWishlist(series.id, true);
     BooksCollectionCache.instance.markStale();
   }
 
-  BookSubcategory _bookSubcategoryFor(WishlistSuggestion s) {
-    final raw = '${s.metadata['subcategory'] ?? s.metadata['import_source']}'
-        .toLowerCase();
-    if (raw.contains('manga') || raw.contains('anilist')) {
-      return BookSubcategory.manga;
+  String? _suggestionImageUrl(WishlistSuggestion s) {
+    final direct = s.imageUrl?.trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    for (final key in ['cover_url', 'image_url', 'image', 'series_cover']) {
+      final v = s.metadata[key]?.toString().trim();
+      if (v != null && v.isNotEmpty) return v;
     }
-    if (raw.contains('comic')) return BookSubcategory.comics;
-    if (raw.contains('bd')) return BookSubcategory.bd;
-    return BookSubcategory.novel;
+    return null;
+  }
+
+  Widget _suggestionCover(WishlistSuggestion s) {
+    final url = _suggestionImageUrl(s);
+    if (url != null) {
+      return CollectionCoverImage(
+        url: url,
+        bookCover: s.category == CollectionCategory.book,
+        fit: BoxFit.cover,
+        compact: true,
+      );
+    }
+    final initial = s.title.trim().isEmpty
+        ? '?'
+        : s.title.trim().substring(0, 1).toUpperCase();
+    return ColoredBox(
+      color: Colors.grey.shade800,
+      child: Center(
+        child: s.category == CollectionCategory.book
+            ? Text(
+                initial,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              )
+            : Icon(widget.category.icon),
+      ),
+    );
   }
 
   @override
@@ -291,12 +416,7 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
                                             CollectionCategory.media
                                         ? 52
                                         : 62,
-                                    child: s.imageUrl != null
-                                        ? BggNetworkImage(url: s.imageUrl!)
-                                        : ColoredBox(
-                                            color: Colors.grey.shade800,
-                                            child: Icon(widget.category.icon),
-                                          ),
+                                    child: _suggestionCover(s),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -360,16 +480,14 @@ class _WishlistSuggestionsBannerState extends State<WishlistSuggestionsBanner> {
                   final busy = _adding.contains(s.title.toLowerCase());
                   return ListTile(
                     dense: true,
-                    leading: s.imageUrl != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: BggNetworkImage(url: s.imageUrl!),
-                            ),
-                          )
-                        : Icon(widget.category.icon),
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: _suggestionCover(s),
+                      ),
+                    ),
                     title: Text(
                       s.title,
                       maxLines: 1,
