@@ -23,6 +23,7 @@ import '../services/loan_service_book_writer.dart';
 import '../utils/book_series_loan.dart';
 import '../widgets/book_friends_who_have.dart';
 import '../widgets/book_location_sheet.dart';
+import '../widgets/book_series_unfollow_button.dart';
 import '../widgets/collection_cover_image.dart';
 import '../widgets/loan_item_dialog.dart';
 import '../widgets/precision_star_rating_bar.dart';
@@ -57,12 +58,38 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
   bool _hasEnrichedThisSession = false;
   /// true si Possédé/Lu/Note/Wishlist/couvertures ont changé en DB.
   bool _hasMutatedData = false;
+  int _loadSeq = 0;
+  int _volumeMutations = 0;
 
   void _markDirty() => _hasMutatedData = true;
 
   Future<void> _reloadAfterMutation({bool silent = true}) async {
     _markDirty();
-    if (mounted) await _load(silent: silent);
+    if (mounted) await _load(silent: silent, force: true);
+  }
+
+  void _showMutationError(Object e, String action) {
+    debugPrint('$action: $e');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$action : $e')),
+    );
+  }
+
+  Future<void> _runVolumeMutation({
+    required String action,
+    required Future<void> Function() persist,
+  }) async {
+    _volumeMutations++;
+    _markDirty();
+    try {
+      await persist();
+    } catch (e) {
+      _showMutationError(e, action);
+    } finally {
+      _volumeMutations--;
+    }
+    if (mounted) await _load(silent: true, force: true);
   }
 
   void _popWithDirtyFlag() {
@@ -82,7 +109,8 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
+  Future<void> _load({bool silent = false, bool force = false}) async {
+    final seq = ++_loadSeq;
     if (!silent) setState(() => _loading = true);
     try {
       final cached = BooksCollectionCache.instance;
@@ -90,23 +118,34 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
       final BookSeries series;
       final List<BookVolume> volumes;
       final List<CollectionItem> items;
-      if (!silent && !_hasMutatedData && cached.isFresh && hit != null) {
+      final forceNetwork = force || _hasMutatedData;
+      if (!silent &&
+          !forceNetwork &&
+          !_hasMutatedData &&
+          cached.isFresh &&
+          hit != null) {
         series = hit.series;
         volumes = hit.volumes;
         items = hit.items;
       } else {
         var loaded = await _service.fetchSeriesById(widget.seriesId);
+        if (!mounted) return;
         if (loaded == null) throw Exception('Série introuvable');
         // Reloads silencieux : lecture seule (sinon enrich → PATCH → _load infini).
         if (!silent) {
           loaded = await _service.sanitizeSeriesName(loaded);
+          if (!mounted) return;
           await _service.dedupeVolumeItems(loaded.id);
+          if (!mounted) return;
           // Pas de Google Books ici : seulement AniList/MangaDex pour reclasser.
           loaded = await _service.reclassifyAsMangaIfConfirmed(loaded);
+          if (!mounted) return;
         }
         series = loaded;
-        volumes = await _service.fetchVolumes(series.id);
-        items = await _service.fetchSeriesItems(series.id);
+        volumes = await _service.fetchVolumes(series.id, force: forceNetwork);
+        if (!mounted) return;
+        items = await _service.fetchSeriesItems(series.id, force: forceNetwork);
+        if (!mounted) return;
       }
       final stats = _service.computeStats(
         series: series,
@@ -125,7 +164,9 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         items: items,
         stats: stats,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
+      // Un enrichissement / resync ne doit pas écraser un cochage encore en vol.
+      if (silent && _volumeMutations > 0) return;
       setState(() {
         _series = series;
         _stats = stats;
@@ -149,8 +190,9 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         }
         // Nouveaux tomes : scan silencieux, cooldown local 24 h par série.
         final resync = BookSeriesResyncService(seriesService: _service);
-        if (await resync.shouldAutoResync(working)) {
-          if (!mounted) return;
+        final shouldResync = await resync.shouldAutoResync(working);
+        if (!mounted) return;
+        if (shouldResync) {
           try {
             final result = await resync.resync(working);
             if (!mounted) return;
@@ -182,7 +224,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
           series: working,
           volumes: volumesForBg,
         )) {
-          if (any && mounted) await _load(silent: true);
+          if (any && mounted) await _load(silent: true, force: true);
           return;
         }
         final n = await _service.enrichMissingVolumeCovers(
@@ -198,6 +240,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
             }
           },
         );
+        if (!mounted) return;
         if (n > 0) {
           any = true;
           _markDirty();
@@ -205,11 +248,11 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         // Une seule relecture post-enrich (cache invalidé une fois).
         if (any && mounted) {
           BookSeriesService.invalidateVolumeCache(seriesForBg.id);
-          await _load(silent: true);
+          await _load(silent: true, force: true);
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -224,7 +267,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         force: true,
       );
       if (!mounted) return;
-      await _load(silent: true);
+      await _load(silent: true, force: true);
       if (!mounted) return;
       final added = result.addedVolumeCount > 0
           ? result.addedVolumeCount
@@ -331,21 +374,14 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     } else {
       _patchSlotLocal(slot, wishlist: false);
     }
-    try {
-      await _service.toggleVolumeWishlist(
+    await _runVolumeMutation(
+      action: 'Wishlist non enregistrée',
+      persist: () => _service.toggleVolumeWishlist(
         series: _series!,
         slot: slot,
         wishlist: next,
-      );
-      await _reloadAfterMutation();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
-        await _reloadAfterMutation();
-      }
-    }
+      ),
+    );
   }
 
   bool _slotOwned(BookVolumeSlot s) =>
@@ -550,23 +586,33 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
 
   Future<void> _toggleOwned(BookVolumeSlot slot) async {
     final next = !_slotOwned(slot);
+    final ownedBefore = _stats?.ownedCount ?? 0;
     // Décocher Possédé : conserve Lu + Note (jamais clearRating / read:false).
     _patchSlotLocal(slot, owned: next, wishlist: false);
-    try {
-      final live = _liveSlot(slot);
-      await _service.toggleVolumeOwned(
-        series: _series!,
-        slot: live,
-        owned: next,
-      );
-      _markDirty();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur: $e')),
+    await _runVolumeMutation(
+      action: next
+          ? 'Impossible de marquer le tome comme possédé'
+          : 'Impossible de retirer la possession',
+      persist: () async {
+        final live = _liveSlot(slot);
+        await _service.toggleVolumeOwned(
+          series: _series!,
+          slot: live,
+          owned: next,
         );
-        await _reloadAfterMutation();
-      }
+      },
+    );
+    if (!mounted) return;
+    if (!next && ownedBefore > 0 && (_stats?.ownedCount ?? 0) < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Aucun tome possédé — la série revient dans Suivies · à découvrir',
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 3),
+        ),
+      );
     }
   }
 
@@ -574,39 +620,35 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     // Lu possible sans possession (scan / en ligne).
     final next = !_slotRead(slot);
     _patchSlotLocal(slot, read: next);
-    try {
-      final refreshed = _slots.firstWhere((s) => s.volume.id == slot.volume.id);
-      await _service.toggleVolumeRead(slot: refreshed, read: next);
-      _markDirty();
-    } catch (e) {
-      if (mounted) await _reloadAfterMutation();
-    }
+    await _runVolumeMutation(
+      action: 'Impossible d\'enregistrer Lu',
+      persist: () async {
+        final refreshed = _slots.firstWhere((s) => s.volume.id == slot.volume.id);
+        await _service.toggleVolumeRead(slot: refreshed, read: next);
+      },
+    );
   }
 
   Future<void> _setEditionLanguage(BookVolumeSlot slot, String language) async {
     _patchSlotLocal(slot, editionLanguage: language);
-    try {
-      await _service.setVolumeEditionLanguage(
+    await _runVolumeMutation(
+      action: 'Impossible d\'enregistrer la langue',
+      persist: () => _service.setVolumeEditionLanguage(
         volumeId: slot.volume.id,
         language: language,
-      );
-      _markDirty();
-    } catch (e) {
-      if (mounted) await _reloadAfterMutation();
-    }
+      ),
+    );
   }
 
   Future<void> _setEdition(BookVolumeSlot slot, BookVolumeEdition edition) async {
     _patchSlotLocal(slot, edition: edition);
-    try {
-      await _service.setVolumeEdition(
+    await _runVolumeMutation(
+      action: 'Impossible d\'enregistrer l\'édition',
+      persist: () => _service.setVolumeEdition(
         volumeId: slot.volume.id,
         edition: edition,
-      );
-      _markDirty();
-    } catch (e) {
-      if (mounted) await _reloadAfterMutation();
-    }
+      ),
+    );
   }
 
   Future<void> _markRangeOwned() async {
@@ -665,35 +707,55 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
       if (action == null || !mounted) return;
       final from = int.tryParse(fromCtrl.text.trim()) ?? 1;
       final to = int.tryParse(toCtrl.text.trim()) ?? from;
-      if (action == 'own') {
-        await _service.markVolumesOwned(
-          series: series,
-          fromVolume: from,
-          toVolume: to,
-        );
-      } else if (action == 'all') {
-        await _service.markVolumesOwned(
-          series: series,
-          fromVolume: 1,
-          toVolume: total > 0 ? total : 1,
-        );
-      } else if (action == 'remove') {
-        await _service.markVolumesUnowned(
-          series: series,
-          fromVolume: from,
-          toVolume: to,
-        );
-      } else if (action == 'clear') {
-        await _service.markVolumesUnowned(
-          series: series,
-          fromVolume: 1,
-          toVolume: total > 0 ? total : 1,
-        );
-      } else if (action == 'lend') {
-        await _lendVolumeRange(from: from, to: to);
-        return;
+      final ownedBefore = _stats?.ownedCount ?? 0;
+      try {
+        if (action == 'own') {
+          await _service.markVolumesOwned(
+            series: series,
+            fromVolume: from,
+            toVolume: to,
+          );
+        } else if (action == 'all') {
+          await _service.markVolumesOwned(
+            series: series,
+            fromVolume: 1,
+            toVolume: total > 0 ? total : 1,
+          );
+        } else if (action == 'remove') {
+          await _service.markVolumesUnowned(
+            series: series,
+            fromVolume: from,
+            toVolume: to,
+          );
+        } else if (action == 'clear') {
+          await _service.markVolumesUnowned(
+            series: series,
+            fromVolume: 1,
+            toVolume: total > 0 ? total : 1,
+          );
+        } else if (action == 'lend') {
+          await _lendVolumeRange(from: from, to: to);
+          return;
+        }
+        await _reloadAfterMutation();
+        if (!mounted) return;
+        if ((action == 'remove' || action == 'clear') &&
+            ownedBefore > 0 &&
+            (_stats?.ownedCount ?? 0) < 1) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Aucun tome possédé — la série revient dans Suivies · à découvrir',
+              ),
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+      } catch (e) {
+        _showMutationError(e, 'Sélection par lot impossible');
+        if (mounted) await _reloadAfterMutation();
       }
-      await _reloadAfterMutation();
     } finally {
       fromCtrl.dispose();
       toCtrl.dispose();
@@ -723,7 +785,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     );
     if (chosen == null || chosen == series.subcategory || !mounted) return;
     await _service.updateSeries(series.copyWith(subcategory: chosen));
-    if (mounted) await _load(silent: true);
+    if (mounted) await _load(silent: true, force: true);
   }
 
   Future<void> _cleanupVolumes() async {
@@ -772,7 +834,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         );
       }
     }
-    if (mounted) await _load(silent: true);
+    if (mounted) await _load(silent: true, force: true);
   }
 
   Future<void> _setSeriesCoverFrom(BookVolumeSlot slot) async {
@@ -784,6 +846,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     setState(() => _series = updated);
     try {
       await _service.updateSeries(updated);
+      if (!mounted) return;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -801,40 +864,39 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     } else {
       _patchSlotLocal(slot, rating: rating, applyRating: true, read: true);
     }
-    try {
-      // Toujours persister la note sur le volume (survit à une fermeture rapide).
-      await _service.patchVolumeMetadata(slot.volume.id, {
-        'personal_rating': rating,
-        if (rating != null) 'is_read': true,
-        if (rating == null) 'is_read': _slotRead(slot),
-      });
-      if (rating != null) {
-        await _service.setVolumeReadFlag(slot.volume.id, true);
-      }
-      if (!owned) return;
-      var item = slot.item;
-      if (item == null || item.id.startsWith('local-')) {
-        await _service.toggleVolumeOwned(
-          series: _series!,
-          slot: slot,
-          owned: true,
-        );
-      }
-      final items = await _service.fetchSeriesItems(_series!.id);
-      final real = items.cast<CollectionItem?>().firstWhere(
-            (i) => i?.volumeId == slot.volume.id && !(i?.isWishlist ?? true),
-            orElse: () => null,
+    await _runVolumeMutation(
+      action: 'Note non enregistrée',
+      persist: () async {
+        // Toujours persister la note sur le volume (survit à une fermeture rapide).
+        await _service.patchVolumeMetadata(slot.volume.id, {
+          'personal_rating': rating,
+          if (rating != null) 'is_read': true,
+          if (rating == null) 'is_read': _slotRead(slot),
+        });
+        if (rating != null) {
+          await _service.setVolumeReadFlag(slot.volume.id, true);
+        }
+        if (!owned) return;
+        var item = slot.item;
+        if (item == null || item.id.startsWith('local-')) {
+          await _service.toggleVolumeOwned(
+            series: _series!,
+            slot: slot,
+            owned: true,
           );
-      if (real == null) return;
-      if (rating != null) await _service.setItemRead(real.id, true);
-      await _service.setItemRating(real.id, rating);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Note non enregistrée : $e')),
-        );
-      }
-    }
+        }
+        final items = await _service.fetchSeriesItems(_series!.id, force: true);
+        final real = items.cast<CollectionItem?>().firstWhere(
+              (i) => i?.volumeId == slot.volume.id && !(i?.isWishlist ?? true),
+              orElse: () => null,
+            );
+        if (real == null) {
+          throw StateError('Exemplaire possédé introuvable après enregistrement');
+        }
+        if (rating != null) await _service.setItemRead(real.id, true);
+        await _service.setItemRating(real.id, rating);
+      },
+    );
   }
 
   void _openCover(String? url) {
@@ -933,6 +995,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
               if (v == 'refresh') await _refreshPublications();
               if (v == 'count') await _editExpectedCount();
               if (v == 'cleanup') await _cleanupVolumes();
+              if (v == 'unfollow') await _unfollowFromWishlist(series);
               if (v == 'delete') await _confirmDelete(series);
             },
             itemBuilder: (_) => [
@@ -970,6 +1033,16 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   title: Text('Réinitialiser mes cochages'),
                 ),
               ),
+              if ((_stats?.ownedCount ?? 0) < 1)
+                const PopupMenuItem(
+                  value: 'unfollow',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.bookmark_remove_outlined),
+                    title: Text('Retirer de la wishlist'),
+                  ),
+                ),
               const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'delete',
@@ -988,7 +1061,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => _load(silent: true),
+        onRefresh: () => _load(silent: true, force: true),
         color: accent,
         // CustomScrollView + SliverGrid : ne charge que les covers visibles
         // (évite 100+ catalog-proxy d’un coup sur One Piece → 502 + 9 Mo).
@@ -1198,15 +1271,22 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (stats.ownedCount < 1)
+                if (stats.ownedCount < 1) ...[
                   Text(
-                    'Ajoute au moins un tome possédé pour définir un lieu',
+                    'Série suivie · aucun tome possédé. Coche + Possédé pour l\'ajouter à ta Collection.',
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.grey.shade500,
                     ),
-                  )
-                else
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: BookSeriesUnfollowButton(
+                      onPressed: () => _unfollowFromWishlist(series),
+                    ),
+                  ),
+                ] else
                   TextButton.icon(
                     onPressed: _openSeriesLocation,
                     icon: const Icon(Icons.place_outlined, size: 16),
@@ -1567,6 +1647,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                   final updated = series.copyWith(metadata: meta);
                   setState(() => _series = updated);
                   await _service.updateSeries(updated);
+                  if (!mounted) return;
                 }
 
                 Widget prefRadio(SeriesRatingDisplayPref value, String label) {
@@ -2899,10 +2980,27 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     controller.dispose();
     if (result == null || result < 1 || !mounted) return;
     await _service.ensureVolumeSlots(series.id, result);
+    if (!mounted) return;
     await _service.updateSeries(
       series.copyWith(expectedVolumeCount: result),
     );
-    if (mounted) await _load(silent: true);
+    if (mounted) await _load(silent: true, force: true);
+  }
+
+  Future<void> _unfollowFromWishlist(BookSeries series) async {
+    final ok = await confirmRemoveSeriesFromWishlist(
+      context,
+      seriesName: BookSeriesNormalizer.displaySeriesName(series.name),
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _service.deleteSeriesAndOwnedVolumes(series.id);
+      BooksCollectionCache.instance.clear();
+      _markDirty();
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      _showMutationError(e, 'Impossible de retirer la série de la wishlist');
+    }
   }
 
   Future<void> _confirmDelete(BookSeries series) async {
@@ -2958,9 +3056,10 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
     );
     if (ok != true || !mounted) return;
     await _service.deleteSeriesAndOwnedVolumes(series.id);
+    if (!mounted) return;
     BooksCollectionCache.instance.clear();
     _markDirty();
-    if (mounted) Navigator.pop(context, true);
+    Navigator.pop(context, true);
   }
 }
 

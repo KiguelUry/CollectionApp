@@ -17,6 +17,7 @@ import '../utils/collection_grid_layout.dart';
 import '../utils/friend_catalog_match.dart';
 import '../widgets/book_friends_who_have.dart';
 import '../widgets/book_series_tile.dart';
+import '../widgets/book_series_unfollow_button.dart';
 import '../widgets/collection_cover_image.dart';
 import '../widgets/wishlist_suggestions_banner.dart';
 import 'book_series_detail_screen.dart';
@@ -149,17 +150,45 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
     await showBookFriendsSheet(context, hits);
   }
 
+  Future<void> _unfollowSeries(_WishSeries entry) async {
+    if (entry.stats.ownedCount > 0) return;
+    final ok = await confirmRemoveSeriesFromWishlist(
+      context,
+      seriesName: BookSeriesNormalizer.displaySeriesName(entry.series.name),
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _service.deleteSeriesAndOwnedVolumes(entry.series.id);
+      if (mounted) await _load();
+    } catch (e) {
+      debugPrint('Retrait wishlist: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Impossible de retirer la série : $e')),
+      );
+    }
+  }
+
   Future<void> _buyElectron(_FreeElectron e) async {
     final slot = BookVolumeSlot(
       volume: e.volume,
       item: e.item,
       status: BookVolumeStatus.wishlist,
     );
-    await _service.toggleVolumeOwned(
-      series: e.series,
-      slot: slot,
-      owned: true,
-    );
+    try {
+      await _service.toggleVolumeOwned(
+        series: e.series,
+        slot: slot,
+        owned: true,
+      );
+    } catch (err) {
+      debugPrint('Achat électron: $err');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Impossible de marquer le tome acheté : $err')),
+      );
+      return;
+    }
     if (!mounted) return;
     await _load();
   }
@@ -226,6 +255,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                     );
                     if (mounted) _load();
                   },
+                  onLongPress: () => _unfollowSeries(e),
                 );
               },
             ),
@@ -274,6 +304,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
                     );
                     if (mounted) _load();
                   },
+                  onLongPress: () => _unfollowSeries(e),
                 );
               },
             ),

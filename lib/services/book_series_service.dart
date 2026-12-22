@@ -8,6 +8,7 @@ import '../models/collection_category.dart';
 import '../utils/book_series_normalizer.dart';
 import '../utils/book_title_parser.dart';
 import '../utils/book_vf_edition.dart';
+import '../utils/book_volume_cover_merge.dart';
 import '../utils/metadata_slim.dart';
 import 'anilist_manga_service.dart';
 import 'book_series_resync_service.dart';
@@ -21,7 +22,7 @@ import 'open_library_service.dart';
 import 'profile_service.dart';
 
 class BookSeriesService {
-  final _client = Supabase.instance.client;
+  SupabaseClient get _client => Supabase.instance.client;
 
   /// Colonnes utiles à l'UI (évite `select=*` → 12–42 kB de colonnes mortes).
   static const _bookSeriesSelect =
@@ -249,6 +250,8 @@ class BookSeriesService {
         .update({'wishlist_entire_series': value})
         .eq('id', seriesId)
         .eq('owner_id', _userId);
+    invalidateSeriesCache();
+    invalidateAfterVolumeMutation(seriesId);
   }
 
   Future<List<BookVolume>> fetchVolumes(
@@ -278,6 +281,32 @@ class BookSeriesService {
       SupabaseReadCache.invalidate('book_series_items:$seriesId');
     }
     SupabaseReadCache.invalidate('book_collection_bundle:');
+  }
+
+  /// Après insert/delete/patch tome : caches volumes, items, bundle ET inventaire.
+  static void invalidateAfterVolumeMutation([String? seriesId]) {
+    invalidateVolumeCache(seriesId);
+    InventoryService.invalidateCache();
+  }
+
+  /// Upsert couverture en réinjectant Lu / Note / édition depuis la DB live.
+  Future<void> _upsertCoverMetadataPreservingUserFields(
+    List<BookVolume> patched,
+  ) async {
+    if (patched.isEmpty) return;
+    final seriesId = patched.first.seriesId;
+    final live = await fetchVolumes(seriesId, force: true);
+    final byId = {for (final v in live) v.id: v};
+    final merged = [
+      for (final p in patched)
+        p.copyWith(
+          metadata: preserveUserVolumeFields(
+            live: byId[p.id]?.metadata ?? const {},
+            incoming: p.metadata,
+          ),
+        ),
+    ];
+    await _batchUpsertVolumeMetadata(merged);
   }
 
   static Future<
@@ -437,7 +466,7 @@ class BookSeriesService {
       }
       if (changed) patched.add(v.copyWith(metadata: meta));
     }
-    await _batchUpsertVolumeMetadata(patched);
+    await _upsertCoverMetadataPreservingUserFields(patched);
     if (patched.isNotEmpty) invalidateVolumeCache(seriesId);
     return patched.length;
   }
@@ -507,7 +536,7 @@ class BookSeriesService {
         patched.add(v.copyWith(metadata: meta));
       }
     }
-    await _batchUpsertVolumeMetadata(patched);
+    await _upsertCoverMetadataPreservingUserFields(patched);
     return patched.length;
   }
 
@@ -530,7 +559,10 @@ class BookSeriesService {
     } else {
       meta.remove('is_upcoming');
     }
-    await _batchUpsertVolumeMetadata([vol.copyWith(metadata: meta)]);
+    await _upsertCoverMetadataPreservingUserFields([
+      vol.copyWith(metadata: meta),
+    ]);
+    invalidateVolumeCache(vol.seriesId);
   }
 
   /// Met à jour expected_volume_count si de nouveaux tomes sont détectés.
@@ -1077,17 +1109,22 @@ class BookSeriesService {
   }) {
     final byVolumeId = <String, CollectionItem>{};
     for (final i in items) {
-      if (i.volumeId != null) byVolumeId[i.volumeId!] = i;
+      if (i.volumeId == null) continue;
+      final prev = byVolumeId[i.volumeId!];
+      if (prev == null || (prev.isWishlist && !i.isWishlist)) {
+        byVolumeId[i.volumeId!] = i;
+      }
     }
 
     final slots = volumes.map((v) {
       final item = byVolumeId[v.id];
       BookVolumeStatus status;
-      if (series.wishlistEntireSeries) {
+      if (item != null && !item.isWishlist && !item.isSold) {
+        status = BookVolumeStatus.owned;
+      } else if (item != null && item.isWishlist) {
         status = BookVolumeStatus.wishlist;
-      } else if (item != null) {
-        status =
-            item.isWishlist ? BookVolumeStatus.wishlist : BookVolumeStatus.owned;
+      } else if (series.wishlistEntireSeries) {
+        status = BookVolumeStatus.wishlist;
       } else {
         status = BookVolumeStatus.missing;
       }
@@ -1115,6 +1152,7 @@ class BookSeriesService {
         .from('book_volumes')
         .update({'metadata': meta})
         .eq('id', volumeId);
+    invalidateAfterVolumeMutation();
   }
 
   Future<void> setVolumeCoverUrl(
@@ -1163,6 +1201,7 @@ class BookSeriesService {
         .from('book_volumes')
         .update({'metadata': meta})
         .eq('id', volumeId);
+    invalidateVolumeCache();
   }
 
   /// Efface une couverture erronée (hors-série / mauvais tome).
@@ -1180,6 +1219,7 @@ class BookSeriesService {
         .from('book_volumes')
         .update({'metadata': meta})
         .eq('id', volumeId);
+    invalidateVolumeCache();
   }
 
   Future<void> patchVolumeMetadata(
@@ -1204,6 +1244,7 @@ class BookSeriesService {
         .from('book_volumes')
         .update({'metadata': meta})
         .eq('id', volumeId);
+    invalidateAfterVolumeMutation();
   }
 
   static String? _cleanSynopsis(String? raw) => BookVfEdition.cleanSynopsis(raw);
@@ -1255,7 +1296,7 @@ class BookSeriesService {
         patched.add(dup.copyWith(metadata: meta));
       }
     }
-    await _batchUpsertVolumeMetadata(patched);
+    await _upsertCoverMetadataPreservingUserFields(patched);
     return patched.length;
   }
 
@@ -1337,7 +1378,7 @@ class BookSeriesService {
             clearedEn.add(v.copyWith(metadata: meta));
           }
         }
-        await _batchUpsertVolumeMetadata(clearedEn);
+        await _upsertCoverMetadataPreservingUserFields(clearedEn);
       }
     } catch (_) {}
     var liveVolumes = await fetchVolumes(working.id, force: true);
@@ -1922,7 +1963,7 @@ class BookSeriesService {
         onProgress(updated);
       }
     }
-    await _batchUpsertVolumeMetadata(persistBatch);
+    await _upsertCoverMetadataPreservingUserFields(persistBatch);
 
     // Couverture série = Tome 1 seulement si vide / non verrouillée.
     final fresh = await fetchSeriesById(working.id);
@@ -1964,7 +2005,7 @@ class BookSeriesService {
     required BookVolumeSlot slot,
     required bool wishlist,
   }) async {
-    final items = await fetchSeriesItems(series.id);
+    final items = await fetchSeriesItems(series.id, force: true);
     final existing = items
         .where((i) => i.volumeId == slot.volume.id && !i.isSold)
         .toList();
@@ -2003,6 +2044,7 @@ class BookSeriesService {
       },
     });
     await patchVolumeMetadata(slot.volume.id, {'wishlisted': true});
+    invalidateAfterVolumeMutation(series.id);
   }
 
   Future<void> ensureSeriesCoverFromItem({
@@ -2160,6 +2202,7 @@ class BookSeriesService {
   Future<void> removeVolumeItem(String itemId) async {
     if (!_isPersistedItemId(itemId)) return;
     await _client.from('collection_items').delete().eq('id', itemId);
+    invalidateAfterVolumeMutation();
   }
 
   Future<CollectionItem> addVolumeQuick({
@@ -2170,7 +2213,7 @@ class BookSeriesService {
     await ProfileService().ensureCurrentUserProfile();
 
     // Anti-doublon : une seule entrée possédée par volume_id.
-    final existing = await fetchSeriesItems(series.id);
+    final existing = await fetchSeriesItems(series.id, force: true);
     final dupes = existing
         .where((i) => i.volumeId == volume.id && !i.isWishlist && !i.isSold)
         .toList();
@@ -2214,6 +2257,7 @@ class BookSeriesService {
     if (coverUrl != null && coverUrl.isNotEmpty) {
       await ensureSeriesCoverFromItem(seriesId: series.id, imageUrl: coverUrl);
     }
+    invalidateAfterVolumeMutation(series.id);
     return CollectionItem.fromJson(row);
   }
 
@@ -2224,7 +2268,7 @@ class BookSeriesService {
   }) async {
     if (owned) {
       // Possession ON → retire automatiquement de la wishlist.
-      final current = await fetchSeriesItems(series.id);
+      final current = await fetchSeriesItems(series.id, force: true);
       for (final i in current.where(
         (e) => e.volumeId == slot.volume.id && e.isWishlist && !e.isSold,
       )) {
@@ -2232,6 +2276,9 @@ class BookSeriesService {
       }
       await patchVolumeMetadata(slot.volume.id, {'wishlisted': false});
       final item = await addVolumeQuick(series: series, volume: slot.volume);
+      if (series.wishlistEntireSeries) {
+        await setSeriesWishlist(series.id, false);
+      }
       // Note / lu hors possession → reporter sur l'exemplaire.
       final raw = slot.volume.metadata['personal_rating'];
       final kept = raw is num
@@ -2246,7 +2293,7 @@ class BookSeriesService {
       return;
     }
     // Retire la possession UNIQUEMENT — conserve Lu + Note sur book_volumes.
-    final items = await fetchSeriesItems(series.id);
+    final items = await fetchSeriesItems(series.id, force: true);
     final toRemove = items
         .where((i) =>
             i.volumeId == slot.volume.id && !i.isWishlist && !i.isSold)
@@ -2276,6 +2323,7 @@ class BookSeriesService {
     if (meta.isNotEmpty) {
       await patchVolumeMetadata(slot.volume.id, meta);
     }
+    invalidateAfterVolumeMutation(series.id);
   }
 
   /// Déduplique les `collection_items` d'une série (1 ligne / volume_id).
@@ -2444,6 +2492,7 @@ class BookSeriesService {
         .from('collection_items')
         .update({'is_read': isRead})
         .eq('id', itemId);
+    invalidateAfterVolumeMutation();
   }
 
   Future<void> setItemRating(String itemId, double? rating) async {
@@ -2454,6 +2503,7 @@ class BookSeriesService {
     await _client.from('collection_items').update({
       'rating': value,
     }).eq('id', itemId);
+    invalidateAfterVolumeMutation();
   }
 
   Future<void> toggleVolumeRead({
@@ -2788,12 +2838,12 @@ class BookSeriesService {
   }) async {
     final low = fromVolume < toVolume ? fromVolume : toVolume;
     final high = fromVolume < toVolume ? toVolume : fromVolume;
-    final volumes = await fetchVolumes(series.id);
+    final volumes = await fetchVolumes(series.id, force: true);
     final byNum = {
       for (final v in volumes)
         if (!v.isHorsSerie) v.volumeNumber.round(): v,
     };
-    final items = await fetchSeriesItems(series.id);
+    final items = await fetchSeriesItems(series.id, force: true);
     var removed = 0;
     for (var n = low; n <= high; n++) {
       final vol = byNum[n];
@@ -2815,6 +2865,7 @@ class BookSeriesService {
         removed++;
       }
     }
+    invalidateAfterVolumeMutation(series.id);
     return removed;
   }
 
@@ -2827,8 +2878,8 @@ class BookSeriesService {
   }) async {
     final low = fromVolume < toVolume ? fromVolume : toVolume;
     final high = fromVolume < toVolume ? toVolume : fromVolume;
-    final volumes = await fetchVolumes(series.id);
-    final items = await fetchSeriesItems(series.id);
+    final volumes = await fetchVolumes(series.id, force: true);
+    final items = await fetchSeriesItems(series.id, force: true);
     final byVolId = {
       for (final i in items)
         if (i.volumeId != null && !i.isWishlist && !i.isSold) i.volumeId!: i,
@@ -2855,6 +2906,7 @@ class BookSeriesService {
           .inFilter('id', itemIds);
     }
     await _batchUpsertVolumeMetadata(volumePatches);
+    invalidateAfterVolumeMutation(series.id);
     return itemIds.length + volumePatches.length;
   }
 
@@ -2882,12 +2934,12 @@ class BookSeriesService {
       }
     }
 
-    final existing = await fetchSeriesItems(series.id);
+    final existing = await fetchSeriesItems(series.id, force: true);
     final byVolumeId = {
       for (final i in existing)
         if (i.volumeId != null) i.volumeId!: i,
     };
-    final volumes = await fetchVolumes(series.id);
+    final volumes = await fetchVolumes(series.id, force: true);
     final byNum = {
       for (final v in volumes)
         if (!v.isHorsSerie) v.volumeNumber.round(): v,
@@ -2897,7 +2949,15 @@ class BookSeriesService {
     for (final n in unique) {
       final vol = byNum[n];
       if (vol == null) continue;
-      if (byVolumeId.containsKey(vol.id)) continue;
+      final existingItem = byVolumeId[vol.id];
+      if (existingItem != null &&
+          !existingItem.isWishlist &&
+          !existingItem.isSold) {
+        continue;
+      }
+      if (existingItem != null && existingItem.isWishlist) {
+        await removeVolumeItem(existingItem.id);
+      }
       toInsert.add(_itemPayload({
         'title': '${series.name} - Tome $n',
         'category': CollectionCategory.book.dbValue,
@@ -2912,7 +2972,10 @@ class BookSeriesService {
         'metadata': {},
       }));
     }
-    if (toInsert.isEmpty) return 0;
+    if (toInsert.isEmpty) {
+      invalidateAfterVolumeMutation(series.id);
+      return 0;
+    }
     // Un seul INSERT batch — jamais une boucle d'upserts HTTP.
     try {
       await _client.from('collection_items').insert(toInsert);
@@ -2936,6 +2999,10 @@ class BookSeriesService {
         rethrow;
       }
     }
+    if (series.wishlistEntireSeries) {
+      await setSeriesWishlist(series.id, false);
+    }
+    invalidateAfterVolumeMutation(series.id);
     return toInsert.length;
   }
 
