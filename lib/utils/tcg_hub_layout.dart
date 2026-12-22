@@ -42,7 +42,7 @@ TcgHubPartition partitionTcgHub(Iterable<CollectionItem> items) {
     final url = item.imageUrl?.trim() ?? '';
     if (url.isNotEmpty) {
       final list = images.putIfAbsent(sub, () => <String>[]);
-      if (list.length < 4 && !list.contains(url)) list.add(url);
+      if (list.length < 3 && !list.contains(url)) list.add(url);
     }
   }
 
@@ -67,6 +67,7 @@ TcgHubPartition partitionTcgHub(Iterable<CollectionItem> items) {
 const tcgHubToolbarLabels = [
   'Toutes mes cartes',
   'Wishlist',
+  'Extensions & Séries',
   'Complétion',
   'Desiderata',
   'Import CSV',

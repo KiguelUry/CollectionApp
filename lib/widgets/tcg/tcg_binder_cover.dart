@@ -25,99 +25,86 @@ class TcgBinderCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = subcategory.color;
+    final deep = Color.lerp(color, Colors.black, 0.42)!;
+    final mid = Color.lerp(color, const Color(0xFF1A1A20), 0.18)!;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Ink(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                color.withValues(alpha: 0.92),
-                const Color(0xFF16161B),
-              ],
-            ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 12,
-                offset: const Offset(0, 6),
+                color: Colors.black.withValues(alpha: 0.32),
+                blurRadius: 14,
+                offset: const Offset(0, 7),
               ),
             ],
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 14,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(14),
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    for (var i = 0; i < 4; i++)
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.35),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                _BinderSpine(color: deep),
+                Expanded(
+                  child: CustomPaint(
+                    painter: _CoverTexturePainter(
+                      base: mid,
+                      accent: color,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(subcategory.icon, color: Colors.white, size: 18),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              subcategory.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                          Row(
+                            children: [
+                              Icon(
+                                subcategory.icon,
                                 color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
+                                size: 18,
                               ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  subcategory.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: _Fan(urls: featuredImageUrls),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '$owned carte${owned == 1 ? '' : 's'}'
+                            '${wishlist > 0 ? ' · $wishlist en wishlist' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Expanded(child: _Fan(urls: featuredImageUrls, color: color)),
-                      const SizedBox(height: 8),
-                      Text(
-                        '$owned carte${owned > 1 ? 's' : ''}'
-                        '${wishlist > 0 ? ' · $wishlist en wishlist' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -125,43 +112,174 @@ class TcgBinderCover extends StatelessWidget {
   }
 }
 
-class _Fan extends StatelessWidget {
-  final List<String> urls;
+class _BinderSpine extends StatelessWidget {
   final Color color;
 
-  const _Fan({required this.urls, required this.color});
+  const _BinderSpine({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color.lerp(color, Colors.black, 0.25)!,
+            color,
+            Color.lerp(color, Colors.white, 0.08)!,
+          ],
+        ),
+        border: Border(
+          right: BorderSide(color: Colors.black.withValues(alpha: 0.28)),
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (var i = 0; i < 5; i++)
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.55),
+                    Colors.black.withValues(alpha: 0.35),
+                  ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.28),
+                  width: 0.8,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CoverTexturePainter extends CustomPainter {
+  final Color base;
+  final Color accent;
+
+  const _CoverTexturePainter({required this.base, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final fill = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(accent, Colors.white, 0.08)!,
+          base,
+          Color.lerp(base, Colors.black, 0.35)!,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, fill);
+
+    final grain = Paint()
+      ..color = Colors.white.withValues(alpha: 0.035)
+      ..strokeWidth = 1;
+    for (var y = 0.0; y < size.height; y += 5) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y + 1.2), grain);
+    }
+    final hatch = Paint()
+      ..color = Colors.black.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    for (var x = -size.height; x < size.width; x += 9) {
+      canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), hatch);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverTexturePainter oldDelegate) =>
+      oldDelegate.base != base || oldDelegate.accent != accent;
+}
+
+class _Fan extends StatelessWidget {
+  final List<String> urls;
+
+  const _Fan({required this.urls});
 
   @override
   Widget build(BuildContext context) {
     if (urls.isEmpty) {
       return Center(
-        child: Icon(Icons.style, color: Colors.white.withValues(alpha: 0.35), size: 36),
+        child: Icon(
+          Icons.style,
+          color: Colors.white.withValues(alpha: 0.35),
+          size: 36,
+        ),
       );
     }
-    final shown = urls.take(4).toList();
+    final shown = urls.take(3).toList();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final h = constraints.maxHeight;
-        final w = h * 63 / 88;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            for (var i = 0; i < shown.length; i++)
-              Transform.translate(
-                offset: Offset((i - (shown.length - 1) / 2) * 16, 0),
-                child: Transform.rotate(
-                  angle: (i - (shown.length - 1) / 2) * 0.12,
-                  child: SizedBox(
-                    width: w.clamp(36, 72),
-                    height: h,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: BggNetworkImage(url: shown[i], fit: BoxFit.cover),
+        final n = shown.length;
+        final spread = n <= 1 ? 0.0 : 16.0;
+        // Marge pour la rotation ±0.10 rad afin de rester dans la couverture.
+        final rotPad = n <= 1 ? 2.0 : 10.0;
+        final maxW = math.max(
+          8.0,
+          constraints.maxWidth - spread * (n - 1) - rotPad,
+        );
+        final maxH = math.max(8.0, constraints.maxHeight - rotPad);
+        var cardW = math.min(maxW, maxH * 63 / 88);
+        var cardH = cardW * 88 / 63;
+        if (cardH > maxH) {
+          cardH = maxH;
+          cardW = cardH * 63 / 88;
+        }
+        return Center(
+          child: SizedBox(
+            width: math.min(
+              constraints.maxWidth,
+              cardW + spread * (n - 1) + rotPad,
+            ),
+            height: math.min(constraints.maxHeight, cardH + rotPad),
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.hardEdge,
+              children: [
+                for (var i = 0; i < n; i++)
+                  Transform.translate(
+                    offset: Offset((i - (n - 1) / 2) * spread, 0),
+                    child: Transform.rotate(
+                      angle: (i - (n - 1) / 2) * 0.10,
+                      child: SizedBox(
+                        width: cardW,
+                        height: cardH,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: BggNetworkImage(
+                              url: shown[i],
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            ),
+          ),
         );
       },
     );

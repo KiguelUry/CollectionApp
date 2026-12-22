@@ -189,6 +189,8 @@ class ScryfallService {
       'title': name,
       'image_url': image ?? '',
       'set_name': setName,
+      'set_id': card['set_id']?.toString() ?? '',
+      'set_code': card['set']?.toString() ?? '',
       'card_number': collector,
       'rarity': rarity,
       'scryfall_id': card['id']?.toString() ?? '',

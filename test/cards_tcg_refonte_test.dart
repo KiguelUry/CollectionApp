@@ -103,8 +103,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Mes classeurs'), findsOneWidget);
+      expect(find.text('Cartes'), findsWidgets);
       expect(find.text('Toutes mes cartes'), findsOneWidget);
       expect(find.text('Wishlist'), findsOneWidget);
+      expect(find.text('Extensions & Séries'), findsOneWidget);
       expect(find.text('Complétion'), findsOneWidget);
       expect(find.text('Desiderata'), findsOneWidget);
       expect(find.text('Import CSV'), findsOneWidget);
@@ -144,9 +146,9 @@ void main() {
         currentIds: ['a', 'b', 'c'],
       );
       expect(merged, ['b', '', 'a', 'c']);
-      expect(TcgBinderLayout.pageCount(10), 2);
+      expect(TcgBinderLayout.pageCount(10, slots: 9), 2);
       expect(
-        TcgBinderLayout.pageSlots(orderedSlots: merged, pageIndex: 0),
+        TcgBinderLayout.pageSlots(orderedSlots: merged, pageIndex: 0, slots: 9),
         ['b', null, 'a', 'c', null, null, null, null, null],
       );
       final swapped = TcgBinderLayout.swapSlots(['a', 'b', 'c'], 0, 2);

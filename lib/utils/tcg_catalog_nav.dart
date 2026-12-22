@@ -39,6 +39,43 @@ String? tcgCatalogLastError(CardSubcategory sub) => switch (sub) {
       _ => null,
     };
 
+/// Sélecteur d’univers puis navigateur d’extensions.
+Future<void> openTcgExtensionsPicker(BuildContext context) async {
+  final chosen = await showModalBottomSheet<CardSubcategory>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) {
+      final universes = [
+        for (final sub in CardSubcategory.hubOrder)
+          if (sub.hasSetBrowser) sub,
+      ];
+      return SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text(
+                'Extensions & Séries',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text('Choisis un univers pour parcourir ses extensions'),
+            ),
+            for (final sub in universes)
+              ListTile(
+                leading: Icon(sub.icon, color: sub.color),
+                title: Text(sub.label),
+                subtitle: Text(sub.description),
+                onTap: () => Navigator.pop(ctx, sub),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+  if (chosen == null || !context.mounted) return;
+  openTcgCatalogBrowser(context, chosen);
+}
+
 void openTcgCatalogBrowser(BuildContext context, CardSubcategory sub) {
   if (sub == CardSubcategory.pokemon) {
     Navigator.push(

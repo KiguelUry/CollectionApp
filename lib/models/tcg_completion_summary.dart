@@ -4,13 +4,54 @@ import 'card_subcategory.dart';
 class TcgSetProgressRow {
   final String setKey;
   final String? setName;
+  final String? setCode;
+  final String? catalogId;
   final int owned;
+  final int? totalCards;
 
   const TcgSetProgressRow({
     required this.setKey,
     this.setName,
+    this.setCode,
+    this.catalogId,
     required this.owned,
+    this.totalCards,
   });
+
+  String get displayName {
+    final name = setName?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    return setKey;
+  }
+
+  bool get hasCatalogTotal => totalCards != null && totalCards! > 0;
+
+  double? get ratio {
+    if (!hasCatalogTotal) return null;
+    return (owned / totalCards!).clamp(0, 1);
+  }
+
+  int? get percent {
+    final r = ratio;
+    if (r == null) return null;
+    return (r * 100).round();
+  }
+
+  TcgSetProgressRow copyWith({
+    String? setName,
+    String? setCode,
+    String? catalogId,
+    int? totalCards,
+  }) {
+    return TcgSetProgressRow(
+      setKey: setKey,
+      setName: setName ?? this.setName,
+      setCode: setCode ?? this.setCode,
+      catalogId: catalogId ?? this.catalogId,
+      owned: owned,
+      totalCards: totalCards ?? this.totalCards,
+    );
+  }
 }
 
 /// Synthèse complétion pour un univers TCG.
@@ -28,4 +69,10 @@ class TcgSubcategoryStats {
   });
 
   bool get hasCards => ownedCards > 0;
+
+  String get ownedLabel => ownedCards == 1 ? '1 carte' : '$ownedCards cartes';
+
+  String get setsLabel => setsTouched <= 1
+      ? '$setsTouched série touchée'
+      : '$setsTouched séries touchées';
 }

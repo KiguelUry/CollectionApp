@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/card_subcategory.dart';
 import '../../models/collection_category.dart';
@@ -7,6 +11,8 @@ import '../../services/collection_refresh.dart';
 import '../../services/inventory_service.dart';
 import '../../services/tcg_binder_layout_service.dart';
 import '../../utils/card_quick_add.dart';
+import '../../utils/collection_grid_grouper.dart';
+import '../../utils/owned_quantity_index.dart';
 import '../../utils/tcg_binder_layout.dart';
 import '../../utils/tcg_catalog_nav.dart';
 import '../../widgets/app_app_bar.dart';
@@ -18,7 +24,9 @@ import '../item_detail_screen.dart';
 
 enum _BinderMode { binder, grid }
 
-/// Classeur d’un univers : vue 3×3 feuilletable ou grille.
+const _densePrefPrefix = 'tcg_binder_dense_v1_';
+
+/// Classeur d’un univers : vue feuilletable (double-page PC) ou grille.
 class TcgUniverseBinderScreen extends StatefulWidget {
   final CardSubcategory subcategory;
   /// Injection tests : évite Supabase.
@@ -34,31 +42,59 @@ class TcgUniverseBinderScreen extends StatefulWidget {
   State<TcgUniverseBinderScreen> createState() => _TcgUniverseBinderScreenState();
 }
 
-class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
+class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
+    with SingleTickerProviderStateMixin {
   _BinderMode _mode = _BinderMode.binder;
   bool _arrange = false;
   bool _loading = true;
+  bool _dense = false;
   List<CollectionItem> _items = [];
   List<String> _slots = [];
   int _page = 0;
   String? _setFilter;
   int? _pickedSlot;
-  int _slotsPerPage = 9;
-  late final PageController _pageController;
+  late final AnimationController _flip;
+  int _flipDir = 1;
+  int? _flipToPage;
+  final _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+    _flip = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
     CollectionRefresh.instance.addListener(_reload);
+    _loadDensity();
     _reload();
   }
 
   @override
   void dispose() {
     CollectionRefresh.instance.removeListener(_reload);
-    _pageController.dispose();
+    _flip.dispose();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadDensity() async {
+    final prefs = await SharedPreferences.getInstance();
+    final dense = prefs.getBool('$_densePrefPrefix${widget.subcategory.dbValue}');
+    if (!mounted || dense == null) return;
+    setState(() => _dense = dense);
+  }
+
+  Future<void> _setDense(bool dense) async {
+    setState(() {
+      _dense = dense;
+      _page = 0;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(
+      '$_densePrefPrefix${widget.subcategory.dbValue}',
+      dense,
+    );
   }
 
   Future<void> _reload() async {
@@ -88,6 +124,8 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
     }
   }
 
+  int get _pocketsPerPage => TcgBinderPaging.pocketsPerPage(dense: _dense);
+
   Future<void> _applyItems(List<CollectionItem> items) async {
     final ids = items.map((i) => i.id).where((id) => id.isNotEmpty).toList();
     final slots = await TcgBinderLayoutService.loadMerged(
@@ -101,7 +139,7 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
       _loading = false;
       final pages = TcgBinderLayout.pageCount(
         _visibleSlots.length,
-        slots: _slotsPerPage,
+        slots: _pocketsPerPage,
       );
       if (_page >= pages) _page = pages - 1;
     });
@@ -142,13 +180,10 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
     return null;
   }
 
-  int get _pageCount =>
-      TcgBinderLayout.pageCount(_visibleSlots.length, slots: _slotsPerPage);
+  bool get _wide => TcgBinderPaging.isWide(MediaQuery.sizeOf(context).width);
 
-  int _slotCountFor(double width) {
-    if (width < 520) return 6; // 2×3 mobile
-    return 9;
-  }
+  int get _pageCount =>
+      TcgBinderLayout.pageCount(_visibleSlots.length, slots: _pocketsPerPage);
 
   Future<void> _persistSlots() {
     return TcgBinderLayoutService.save(widget.subcategory, _slots);
@@ -201,182 +236,280 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
     if (mounted) _reload();
   }
 
-  void _goPage(int page) {
-    final next = page.clamp(0, _pageCount - 1);
-    setState(() => _page = next);
-    if (_pageController.hasClients) {
-      _pageController.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOut,
+  int _aligned(int page) => TcgBinderPaging.alignPageIndex(
+        TcgBinderPaging.clampPageIndex(page, _pageCount),
+        wide: _wide,
       );
+
+  Future<void> _goPage(int page, {int dir = 1}) async {
+    final next = _aligned(page);
+    if (next == _page || _flip.isAnimating) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      setState(() => _page = next);
+      return;
     }
+    setState(() {
+      _flipDir = dir;
+      _flipToPage = next;
+    });
+    await _flip.forward(from: 0);
+    if (!mounted) return;
+    setState(() {
+      _page = next;
+      _flipToPage = null;
+    });
+    _flip.reset();
+  }
+
+  void _turn(int dir) {
+    final step = TcgBinderPaging.pagesPerSpread(wide: _wide);
+    _goPage(_page + dir * step, dir: dir);
+  }
+
+  Future<void> _openPagePicker() async {
+    final chosen = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => _PageJumpSheet(pageCount: _pageCount),
+    );
+    if (chosen == null || !mounted) return;
+    final index = TcgBinderPaging.pageIndexFromJump(
+      chosen,
+      pageCount: _pageCount,
+      wide: _wide,
+    );
+    await _goPage(index, dir: index >= _page ? 1 : -1);
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_mode != _BinderMode.binder) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      _turn(-1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _turn(1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
     final sub = widget.subcategory;
-    return Scaffold(
-      backgroundColor: const Color(0xFF121214),
-      appBar: AppAppBar(title: 'Classeur ${sub.label}'),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SegmentedButton<_BinderMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _BinderMode.binder,
-                      label: Text('Classeur'),
-                      icon: Icon(Icons.menu_book_outlined, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: _BinderMode.grid,
-                      label: Text('Grille'),
-                      icon: Icon(Icons.grid_view_rounded, size: 16),
-                    ),
-                  ],
-                  selected: {_mode},
-                  onSelectionChanged: (s) => setState(() => _mode = s.first),
-                ),
-                if (_mode == _BinderMode.binder)
-                  FilterChip(
-                    label: Text(_arrange ? 'Ranger ✓' : 'Ranger'),
-                    selected: _arrange,
-                    onSelected: (v) => setState(() {
-                      _arrange = v;
-                      _pickedSlot = null;
-                    }),
+    final compactToggle = MediaQuery.sizeOf(context).width < 720;
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF121214),
+        appBar: AppAppBar(title: 'Classeur ${sub.label}'),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SegmentedButton<_BinderMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: _BinderMode.binder,
+                        label: Text('Classeur'),
+                        icon: Icon(Icons.menu_book_outlined, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: _BinderMode.grid,
+                        label: Text('Grille'),
+                        icon: Icon(Icons.grid_view_rounded, size: 16),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (s) => setState(() => _mode = s.first),
                   ),
-                if (_mode == _BinderMode.grid)
                   TextButton.icon(
+                    key: const ValueKey('binder_extensions_series'),
                     onPressed: () => openTcgCatalogBrowser(context, sub),
                     icon: const Icon(Icons.layers_outlined, size: 18),
-                    label: const Text('Catalogue'),
+                    label: const Text('Extensions & Séries'),
                   ),
-              ],
-            ),
-          ),
-          if (_setOptions.isNotEmpty)
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: const Text('Toutes les séries'),
-                      selected: _setFilter == null,
-                      onSelected: (_) => setState(() {
-                        _setFilter = null;
-                        _page = 0;
-                      }),
+                  if (_mode == _BinderMode.binder)
+                    SegmentedButton<bool>(
+                      key: const ValueKey('binder_density_toggle'),
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          label: Text(compactToggle ? '4' : '4 / page'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(compactToggle ? '9' : '9 / page'),
+                        ),
+                      ],
+                      selected: {_dense},
+                      onSelectionChanged: (s) => _setDense(s.first),
                     ),
-                  ),
-                  for (final set in _setOptions)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: Text(set),
-                        selected: _setFilter == set,
-                        onSelected: (_) => setState(() {
-                          _setFilter = set;
-                          _page = 0;
-                        }),
-                      ),
+                  if (_mode == _BinderMode.binder)
+                    FilterChip(
+                      label: Text(_arrange ? 'Ranger ✓' : 'Ranger'),
+                      selected: _arrange,
+                      onSelected: (v) => setState(() {
+                        _arrange = v;
+                        _pickedSlot = null;
+                      }),
                     ),
                 ],
               ),
             ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _mode == _BinderMode.grid
-                    ? _GridMode(
-                        items: _universeItems.where((i) {
-                          if (_setFilter == null) return true;
-                          return (i.metadata?['set_name']?.toString() ?? '') ==
-                              _setFilter;
-                        }).toList(),
-                      )
-                    : _buildBinder(context),
-          ),
-        ],
+            if (_setOptions.isNotEmpty)
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: const Text('Toutes les séries'),
+                        selected: _setFilter == null,
+                        onSelected: (_) => setState(() {
+                          _setFilter = null;
+                          _page = 0;
+                        }),
+                      ),
+                    ),
+                    for (final set in _setOptions)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilterChip(
+                          label: Text(set),
+                          selected: _setFilter == set,
+                          onSelected: (_) => setState(() {
+                            _setFilter = set;
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _mode == _BinderMode.grid
+                      ? _GridMode(
+                          items: _universeItems.where((i) {
+                            if (_setFilter == null) return true;
+                            return (i.metadata?['set_name']?.toString() ??
+                                    '') ==
+                                _setFilter;
+                          }).toList(),
+                        )
+                      : _buildBinder(context),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildBinder(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = _wide;
+    final aligned = _aligned(_page);
+    if (aligned != _page) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page != aligned) setState(() => _page = aligned);
+      });
+    }
+    final indicator = TcgBinderPaging.indicator(
+      pageIndex: aligned,
+      pageCount: _pageCount,
+      wide: wide,
+    );
+    final canPrev = aligned > 0;
+    final step = TcgBinderPaging.pagesPerSpread(wide: wide);
+    final canNext = aligned + step < _pageCount;
+
     return Column(
       children: [
         Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: _pageCount,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (context, pageIndex) {
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final slots = _slotCountFor(constraints.maxWidth);
-                  if (slots != _slotsPerPage) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted && slots != _slotsPerPage) {
-                        setState(() => _slotsPerPage = slots);
-                      }
-                    });
-                  }
-                  final cols = slots == 6 ? 2 : 3;
-                  final pageSlots = TcgBinderLayout.pageSlots(
-                    orderedSlots: _visibleSlots,
-                    pageIndex: pageIndex,
-                    slots: slots,
-                  );
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A1A20),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: GridView.builder(
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(12),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 63 / 88,
-                        ),
-                        itemCount: pageSlots.length,
-                        itemBuilder: (context, i) {
-                          final global = pageIndex * slots + i;
-                          final id = pageSlots[i];
-                          final item = _itemById(id);
-                          final picked = _pickedSlot == global;
-                          return _Pocket(
-                            item: item,
-                            picked: picked,
-                            onTap: () => _onSlotTap(
-                              _setFilter == null ? global : _indexInSlots(id, global),
-                              id,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  );
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                onHorizontalDragEnd: (details) {
+                  final v = details.primaryVelocity ?? 0;
+                  if (v < -240) _turn(1);
+                  if (v > 240) _turn(-1);
                 },
+                child: AnimatedBuilder(
+                  animation: _flip,
+                  builder: (context, _) {
+                    final showing = _flipToPage != null && _flip.value >= 0.5
+                        ? _flipToPage!
+                        : aligned;
+                    final spread = _Spread(
+                      pocketsPerPage: _pocketsPerPage,
+                      dense: _dense,
+                      wide: wide,
+                      pageIndex: showing,
+                      pageCount: _pageCount,
+                      slots: _visibleSlots,
+                      itemById: _itemById,
+                      pickedSlot: _pickedSlot,
+                      setFilter: _setFilter,
+                      indexInSlots: _indexInSlots,
+                      onSlotTap: _onSlotTap,
+                      maxWidth: constraints.maxWidth,
+                      maxHeight: constraints.maxHeight,
+                    );
+                    if (_flipToPage == null ||
+                        MediaQuery.disableAnimationsOf(context)) {
+                      return spread;
+                    }
+                    final t = Curves.easeInOut.transform(_flip.value);
+                    final angle = _flipDir > 0
+                        ? -t * math.pi
+                        : t * math.pi;
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        spread,
+                        IgnorePointer(
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0012)
+                              ..rotateY(angle),
+                            child: Opacity(
+                              opacity: t < 0.5 ? 1 : 0,
+                              child: _Spread(
+                                pocketsPerPage: _pocketsPerPage,
+                                dense: _dense,
+                                wide: wide,
+                                pageIndex: aligned,
+                                pageCount: _pageCount,
+                                slots: _visibleSlots,
+                                itemById: _itemById,
+                                pickedSlot: _pickedSlot,
+                                setFilter: _setFilter,
+                                indexInSlots: _indexInSlots,
+                                onSlotTap: (_, _) async {},
+                                maxWidth: constraints.maxWidth,
+                                maxHeight: constraints.maxHeight,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               );
             },
           ),
@@ -385,29 +518,30 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
           child: Row(
             children: [
-              if (wide)
-                IconButton(
-                  tooltip: 'Page précédente',
-                  onPressed: _page > 0 ? () => _goPage(_page - 1) : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
+              IconButton(
+                tooltip: 'Page précédente',
+                onPressed: canPrev ? () => _turn(-1) : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
               Expanded(
-                child: Text(
-                  'Page ${_page + 1} / $_pageCount',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w700,
+                child: TextButton(
+                  key: const ValueKey('binder_page_indicator'),
+                  onPressed: _openPagePicker,
+                  child: Text(
+                    indicator,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-              if (wide)
-                IconButton(
-                  tooltip: 'Page suivante',
-                  onPressed:
-                      _page < _pageCount - 1 ? () => _goPage(_page + 1) : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
+              IconButton(
+                tooltip: 'Page suivante',
+                onPressed: canNext ? () => _turn(1) : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
             ],
           ),
         ),
@@ -419,6 +553,254 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen> {
     if (id == null) return fallback;
     final i = _slots.indexOf(id);
     return i >= 0 ? i : fallback;
+  }
+}
+
+class _PageJumpSheet extends StatefulWidget {
+  final int pageCount;
+
+  const _PageJumpSheet({required this.pageCount});
+
+  @override
+  State<_PageJumpSheet> createState() => _PageJumpSheetState();
+}
+
+class _PageJumpSheetState extends State<_PageJumpSheet> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final n = int.tryParse(_controller.text.trim());
+    if (n == null) return;
+    Navigator.pop(context, n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Aller à la page…',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var i = 1; i <= widget.pageCount; i++)
+                  ActionChip(
+                    label: Text('$i'),
+                    onPressed: () => Navigator.pop(context, i),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      hintText: 'Numéro de page',
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _submit,
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Spread extends StatelessWidget {
+  final int pocketsPerPage;
+  final bool dense;
+  final bool wide;
+  final int pageIndex;
+  final int pageCount;
+  final List<String> slots;
+  final CollectionItem? Function(String? id) itemById;
+  final int? pickedSlot;
+  final String? setFilter;
+  final int Function(String? id, int fallback) indexInSlots;
+  final Future<void> Function(int globalIndex, String? cardId) onSlotTap;
+  final double maxWidth;
+  final double maxHeight;
+
+  const _Spread({
+    required this.pocketsPerPage,
+    required this.dense,
+    required this.wide,
+    required this.pageIndex,
+    required this.pageCount,
+    required this.slots,
+    required this.itemById,
+    required this.pickedSlot,
+    required this.setFilter,
+    required this.indexInSlots,
+    required this.onSlotTap,
+    required this.maxWidth,
+    required this.maxHeight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const pad = 12.0;
+    const spine = 28.0;
+    final pages = wide ? 2 : 1;
+    final cols = TcgBinderPaging.columns(dense: dense);
+    final rows = TcgBinderPaging.rows(dense: dense);
+    final availW = math.max(80.0, maxWidth - pad * 2);
+    final availH = math.max(80.0, maxHeight - pad * 2);
+    final pageW = wide ? (availW - spine) / 2 : availW;
+    const gap = 8.0;
+    const inner = 10.0;
+    final gridW = pageW - inner * 2;
+    final gridH = availH - inner * 2;
+    final maxCardW = (gridW - gap * (cols - 1)) / cols;
+    final maxCardH = (gridH - gap * (rows - 1)) / rows;
+    var cardW = math.min(maxCardW, maxCardH * 63 / 88);
+    var cardH = cardW * 88 / 63;
+    if (cardH > maxCardH) {
+      cardH = maxCardH;
+      cardW = cardH * 63 / 88;
+    }
+    final usedPageW = cardW * cols + gap * (cols - 1) + inner * 2;
+    final usedPageH = cardH * rows + gap * (rows - 1) + inner * 2;
+    final binderW = usedPageW * pages + (wide ? spine : 0);
+    final binderH = usedPageH;
+
+    Widget page(int index) {
+      if (index >= pageCount && index > 0) {
+        return SizedBox(width: usedPageW, height: usedPageH);
+      }
+      final pageSlots = TcgBinderLayout.pageSlots(
+        orderedSlots: slots,
+        pageIndex: index,
+        slots: pocketsPerPage,
+      );
+      return Container(
+        width: usedPageW,
+        height: usedPageH,
+        padding: const EdgeInsets.all(inner),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1A20),
+          borderRadius: BorderRadius.horizontal(
+            left: Radius.circular(wide && index.isOdd ? 0 : 14),
+            right: Radius.circular(wide && index.isEven ? 0 : 14),
+          ),
+        ),
+        child: Column(
+          children: [
+            for (var r = 0; r < rows; r++) ...[
+              if (r > 0) const SizedBox(height: gap),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var c = 0; c < cols; c++) ...[
+                    if (c > 0) const SizedBox(width: gap),
+                    SizedBox(
+                      width: cardW,
+                      height: cardH,
+                      child: _pocket(index, r * cols + c, pageSlots),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Center(
+      child: SizedBox(
+        width: binderW,
+        height: binderH,
+        child: Row(
+          children: [
+            page(pageIndex),
+            if (wide) const _SpineRings(width: spine),
+            if (wide) page(pageIndex + 1),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pocket(int page, int i, List<String?> pageSlots) {
+    final global = page * pocketsPerPage + i;
+    final id = i < pageSlots.length ? pageSlots[i] : null;
+    final item = itemById(id);
+    final picked = pickedSlot == global;
+    return _Pocket(
+      item: item,
+      picked: picked,
+      onTap: () => onSlotTap(
+        setFilter == null ? global : indexInSlots(id, global),
+        id,
+      ),
+    );
+  }
+}
+
+class _SpineRings extends StatelessWidget {
+  final double width;
+
+  const _SpineRings({required this.width});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.black.withValues(alpha: 0.55),
+            const Color(0xFF2A2A32),
+            Colors.black.withValues(alpha: 0.55),
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (var i = 0; i < 6; i++)
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.28),
+                ),
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -483,7 +865,10 @@ class _Pocket extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ),
@@ -509,23 +894,28 @@ class _GridMode extends StatelessWidget {
         ),
       );
     }
-    final cols = MediaQuery.sizeOf(context).width < 640 ? 2 : 6;
+    final grouped = CollectionGridGrouper.group(items);
+    final ownedIndex = buildOwnedQuantityIndex(items);
     return GridView.builder(
       padding: const EdgeInsets.all(12),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: cols,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 0.62,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 210,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 0.58,
       ),
-      itemCount: items.length,
+      itemCount: grouped.length,
       itemBuilder: (context, i) {
-        final item = items[i];
+        final entry = grouped[i];
+        final item = entry.item;
         return CollectionItemTile(
           item: item,
           category: CollectionCategory.card,
-          totalQuantity: item.quantity,
-          ownedQuantity: item.quantity,
+          totalQuantity: entry.totalQuantity,
+          ownedQuantity: ownedQuantityFor(item, ownedIndex) > 0
+              ? ownedQuantityFor(item, ownedIndex)
+              : entry.totalQuantity,
+          showDuplicateBadge: entry.hasDuplicates,
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),

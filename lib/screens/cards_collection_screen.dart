@@ -10,6 +10,7 @@ import '../services/card_hub_preferences.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
 import '../utils/card_quick_add.dart';
+import '../utils/tcg_catalog_nav.dart';
 import '../utils/tcg_hub_layout.dart';
 import '../widgets/card_search_dialog.dart';
 import '../widgets/category_hub_header.dart';
@@ -193,7 +194,11 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const CategoryHubHeader(title: 'Cartes', accentColor: _accent),
+          const CategoryHubHeader(
+            title: 'Cartes',
+            accentColor: _accent,
+            alwaysShowNavigation: true,
+          ),
           Expanded(
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(
@@ -265,7 +270,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                                   crossAxisCount: cols,
                                   mainAxisSpacing: 12,
                                   crossAxisSpacing: 12,
-                                  childAspectRatio: 0.78,
+                                  childAspectRatio: 0.72,
                                 ),
                                 itemBuilder: (context, i) {
                                   final counts = partition.active[i];
@@ -297,6 +302,12 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                               label: 'Wishlist',
                               icon: Icons.favorite_outline,
                               onTap: () => _openAllCards(wishlist: true),
+                            ),
+                            _ToolChip(
+                              key: const ValueKey('hub_extensions_series'),
+                              label: 'Extensions & Séries',
+                              icon: Icons.layers_outlined,
+                              onTap: () => openTcgExtensionsPicker(context),
                             ),
                             _ToolChip(
                               label: 'Complétion',
@@ -410,6 +421,7 @@ class _ToolChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _ToolChip({
+    super.key,
     required this.label,
     required this.icon,
     required this.onTap,

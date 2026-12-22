@@ -282,8 +282,10 @@ void main() {
       testWidgets('hub Cartes ${size.width.toInt()}×${size.height.toInt()}',
           (tester) async {
         await pumpHub(tester, const CardsCollectionScreen(), size);
+        expect(find.text('Cartes'), findsWidgets);
         expect(find.text('Toutes mes cartes'), findsOneWidget);
         expect(find.text('Wishlist'), findsOneWidget);
+        expect(find.text('Extensions & Séries'), findsOneWidget);
         expect(find.text('Import CSV'), findsOneWidget);
       });
 
