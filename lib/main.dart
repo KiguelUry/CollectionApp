@@ -58,7 +58,7 @@ Future<void> main() async {
   // Seul await bloquant restant avant le 1er frame : Supabase (auth session).
   await Supabase.initialize(
     url: AppEnv.supabaseUrl,
-    anonKey: AppEnv.supabaseAnonKey,
+    publishableKey: AppEnv.supabaseAnonKey,
   );
 
   // UI immédiate (splash) — le reste en arrière-plan.

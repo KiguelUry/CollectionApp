@@ -70,6 +70,9 @@ class CollectionItemTile extends StatelessWidget {
   final bool friendView;
   /// Tap sur le badge format (Vinyle / CD / K7).
   final VoidCallback? onMediaFormatTap;
+  /// Puce « ami qui l’a » (wishlist JV / Films). `null` = rien à afficher.
+  final String? friendOwnerBadge;
+  final VoidCallback? onFriendOwnerBadgeTap;
 
   const CollectionItemTile({
     super.key,
@@ -95,6 +98,8 @@ class CollectionItemTile extends StatelessWidget {
     this.favoriteReadOnly = false,
     this.friendView = false,
     this.onMediaFormatTap,
+    this.friendOwnerBadge,
+    this.onFriendOwnerBadgeTap,
   });
 
   bool get _isGrayed =>
@@ -225,6 +230,13 @@ class CollectionItemTile extends StatelessWidget {
                         )
                       else if (_metaIconsRow(context) != null)
                         _metaIconsRow(context)!,
+                      if (item.isWishlist &&
+                          friendOwnerBadge != null &&
+                          friendOwnerBadge!.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: _friendOwnerChip(),
+                        ),
                     ],
                   ),
           )
@@ -369,7 +381,11 @@ class CollectionItemTile extends StatelessWidget {
           Positioned(
             top: showFavoriteHeart ? 34 : 4,
             left: 4,
-            child: _badge('Prêté', Colors.blue.shade700),
+            right: 4,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _badge(_loanBadgeLabel, Colors.blue.shade700),
+            ),
           ),
         if (item.isForSale && !item.isSold)
           Positioned(
@@ -1368,6 +1384,36 @@ class CollectionItemTile extends StatelessWidget {
     return _badge(status.label, color);
   }
 
+  String get _loanBadgeLabel {
+    final named = category == CollectionCategory.videogame ||
+        category == CollectionCategory.movie;
+    if (!named || friendView) return 'Prêté';
+    return 'Prêté à ${item.loaneeDisplayName}';
+  }
+
+  Widget _friendOwnerChip() {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.28),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onFriendOwnerBadgeTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Text(
+            friendOwnerBadge!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _badge(String label, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1377,6 +1423,8 @@ class CollectionItemTile extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: Colors.white,

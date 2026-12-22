@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/paloma_surface.dart';
 import '../widgets/app_app_bar.dart';
 import 'exchanges_screen.dart';
 import 'loans_screen.dart';
@@ -37,6 +38,9 @@ class _LoansAndTradesScreenState extends State<LoansAndTradesScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? PalomaSurface.scaffold
+          : null,
       appBar: AppAppBar(
         title: 'Prêts & échanges',
         bottom: TabBar(

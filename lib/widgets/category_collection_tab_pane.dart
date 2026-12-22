@@ -26,7 +26,11 @@ import '../utils/collection_grid_layout.dart';
 import '../utils/holder_filter.dart';
 import '../utils/owned_quantity_index.dart';
 import '../utils/tcg_rarity_order.dart';
+import '../services/friend_loan_lookup.dart';
+import '../utils/friend_catalog_match.dart';
+import '../utils/media_friend_ownership.dart';
 import '../utils/app_page_route.dart';
+import 'media_friends_who_have.dart';
 import 'collection_filter_bar.dart';
 import 'collection_item_list_tile.dart';
 import 'collection_item_tile.dart';
@@ -141,6 +145,12 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
   static const _pageSize = 72;
   int _visibleCount = _pageSize;
   MediaFormat? _mediaFormatFilter;
+  List<FriendCatalogHit> _friendCatalog = [];
+
+  bool get _socialWishlistPane =>
+      widget.showWishlistSuggestions &&
+      (widget.category == CollectionCategory.videogame ||
+          widget.category == CollectionCategory.movie);
 
   @override
   void initState() {
@@ -153,6 +163,20 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
             sort: CollectionSort.favoritesFirst,
           )
         : CollectionListFilters();
+    if (_socialWishlistPane) {
+      unawaited(_loadFriendCatalog());
+    }
+  }
+
+  Future<void> _loadFriendCatalog() async {
+    try {
+      final catalog = await FriendLoanLookup().visibleCatalog();
+      if (!mounted) return;
+      setState(() => _friendCatalog = catalog);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _friendCatalog = []);
+    }
   }
 
   @override
@@ -286,6 +310,14 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
       }
     });
   }
+
+  List<FriendCatalogHit> _friendHitsFor(CollectionItem item) {
+    if (!_socialWishlistPane || !item.isWishlist) return const [];
+    return friendsWhoOwnItem(item, _friendCatalog);
+  }
+
+  String? _friendBadgeFor(CollectionItem item) =>
+      friendWhoHaveBadgeLabel(_friendHitsFor(item));
 
   void _selectAll(List<CollectionItem> filtered) {
     for (final item in filtered) {
@@ -527,6 +559,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                 : null,
             groupActivityCounts: groupActivity,
             onExpansionBaseFocus: expansionFocus,
+            friendOwnerBadge: _friendBadgeFor(item),
+            onFriendOwnerBadgeTap: _friendHitsFor(item).isEmpty
+                ? null
+                : () => showMediaFriendsSheet(context, _friendHitsFor(item)),
             onMediaFormatTap: isMedia && !_selectionMode
                 ? () {
                     final fmt = MediaFormat.fromDbValue(

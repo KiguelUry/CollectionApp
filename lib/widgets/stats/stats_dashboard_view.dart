@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../theme/paloma_surface.dart';
 import '../../utils/stats_dashboard.dart';
 
 /// Vue d'ensemble « Bento » des statistiques (sans accès réseau).
@@ -10,7 +11,7 @@ class StatsDashboardView extends StatefulWidget {
   final double musicMarketValue;
   final List<Widget> footer;
 
-  static const maxContentWidth = 900.0;
+  static const maxContentWidth = PalomaSurface.maxContentWidth;
 
   const StatsDashboardView({
     super.key,
@@ -31,94 +32,91 @@ class _StatsDashboardViewState extends State<StatsDashboardView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: StatsDashboardView.maxContentWidth),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 600;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
-                Text(
-                  'Vue d\'ensemble',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 600;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Vue d\'ensemble',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 12),
-                _KpiGrid(
-                  columns: wide ? 4 : 2,
-                  children: _kpis(context, data),
+              ),
+              const SizedBox(height: 12),
+              _KpiGrid(
+                columns: wide ? 4 : 2,
+                children: _kpis(context, data),
+              ),
+              if (data.categories.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _SectionTitle('Par catégorie'),
+                const SizedBox(height: 8),
+                _CategoryBars(
+                  bars: data.categories,
+                  total: data.ownedCount,
+                  columns: wide ? 2 : 1,
                 ),
-                if (data.categories.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _SectionTitle('Par catégorie'),
-                  const SizedBox(height: 8),
-                  _CategoryBars(
-                    bars: data.categories,
-                    total: data.ownedCount,
-                    columns: wide ? 2 : 1,
+              ],
+              if (data.hasValue || widget.musicMarketValue > 0) ...[
+                const SizedBox(height: 20),
+                _ValueSection(
+                  data: data,
+                  musicMarketValue: widget.musicMarketValue,
+                ),
+              ],
+              if (data.topPlayed.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _SectionTitle('Top 5 des plus joués'),
+                const SizedBox(height: 8),
+                for (
+                  var i = 0;
+                  i <
+                      (_showAllPlayed
+                          ? data.topPlayed.length.clamp(0, 10)
+                          : data.topPlayed.length.clamp(0, 5));
+                  i++
+                )
+                  _RankedRow(
+                    rank: i + 1,
+                    item: data.topPlayed[i],
+                    trailing: '${data.topPlayed[i].plays} '
+                        '${data.topPlayed[i].plays > 1 ? 'parties' : 'partie'}',
                   ),
-                ],
-                if (data.hasValue || widget.musicMarketValue > 0) ...[
-                  const SizedBox(height: 20),
-                  _ValueSection(
-                    data: data,
-                    musicMarketValue: widget.musicMarketValue,
-                  ),
-                ],
-                if (data.topPlayed.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _SectionTitle('Top 5 des plus joués'),
-                  const SizedBox(height: 8),
-                  for (
-                    var i = 0;
-                    i <
-                        (_showAllPlayed
-                            ? data.topPlayed.length.clamp(0, 10)
-                            : data.topPlayed.length.clamp(0, 5));
-                    i++
-                  )
-                    _RankedRow(
-                      rank: i + 1,
-                      item: data.topPlayed[i],
-                      trailing: '${data.topPlayed[i].plays} '
-                          '${data.topPlayed[i].plays > 1 ? 'parties' : 'partie'}',
-                    ),
-                  if (data.topPlayed.length > 5)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () =>
-                            setState(() => _showAllPlayed = !_showAllPlayed),
-                        child: Text(
-                          _showAllPlayed
-                              ? 'Afficher le top 5'
-                              : 'Voir le top 10',
-                        ),
+                if (data.topPlayed.length > 5)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => _showAllPlayed = !_showAllPlayed),
+                      child: Text(
+                        _showAllPlayed
+                            ? 'Afficher le top 5'
+                            : 'Voir le top 10',
                       ),
                     ),
-                ],
-                if (data.topRated.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _SectionTitle('Les mieux notés (toutes collections)'),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < data.topRated.length; i++)
-                    _RankedRow(
-                      rank: i + 1,
-                      item: data.topRated[i],
-                      trailing:
-                          '${data.topRated[i].ratingScore?.toStringAsFixed(1) ?? '—'} / 5',
-                    ),
-                ],
-                ...widget.footer,
+                  ),
               ],
-            );
-          },
-        ),
-      ),
+              if (data.topRated.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _SectionTitle('Les mieux notés (toutes collections)'),
+                const SizedBox(height: 8),
+                for (var i = 0; i < data.topRated.length; i++)
+                  _RankedRow(
+                    rank: i + 1,
+                    item: data.topRated[i],
+                    trailing:
+                        '${data.topRated[i].ratingScore?.toStringAsFixed(1) ?? '—'} / 5',
+                  ),
+              ],
+              ...widget.footer,
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -229,13 +227,16 @@ class StatsKpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       constraints: const BoxConstraints(minHeight: 112),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.09),
+        color: dark ? PalomaSurface.fill : accent.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: accent.withValues(alpha: 0.28)),
+        border: Border.all(
+          color: dark ? PalomaSurface.border : accent.withValues(alpha: 0.28),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,7 +357,10 @@ class _CategoryBar extends StatelessWidget {
             ),
             Text(
               '${bar.count} · $pct %',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -400,9 +404,10 @@ class _ValueSection extends StatelessWidget {
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(16),
+          decoration: PalomaSurface.card(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? PalomaSurface.fillRaised
+                : scheme.surfaceContainerHighest.withValues(alpha: 0.4),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -543,42 +548,47 @@ class _RankedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cat = item.category;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Text(
-              '#$rank',
-              softWrap: false,
-              maxLines: 1,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Icon(cat.icon, size: 18, color: cat.color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: dark ? PalomaSurface.card() : null,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 44,
               child: Text(
-                note!,
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                '#$rank',
+                softWrap: false,
+                maxLines: 1,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
-          Text(trailing, style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
+            Icon(cat.icon, size: 18, color: cat.color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(
+                  note!,
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                ),
+              ),
+            Text(trailing, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
       ),
     );
   }

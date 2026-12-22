@@ -66,6 +66,8 @@ import '../widgets/cost_per_play_badge.dart';
 import '../widgets/recommend_to_friend_button.dart';
 import '../utils/wishlist_market_metadata.dart';
 import '../widgets/wishlist/wishlist_friends_bento.dart';
+import '../widgets/media_friends_who_have.dart';
+import '../utils/physical_loan.dart';
 import '../widgets/wishlist/wishlist_sightings_panel.dart';
 import '../services/boardgame_expansion_service.dart';
 import '../utils/tech_warranty.dart';
@@ -982,6 +984,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   Future<void> _lend() async {
     if (_item.isWishlist || _item.isSold || _ownedDisplayQty <= 0) return;
+    if (!collectionItemIsPhysicalLendable(_item)) return;
 
     final result = await showLoanItemDialog(
       context: context,
@@ -1537,9 +1540,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     if (!ro && isWishlist) ...[
                       _buildWishlistPurchaseBlock(ro),
                       const SizedBox(height: 16),
-                      WishlistFriendsBento(item: _item),
+                      if (_item.category == CollectionCategory.videogame ||
+                          _item.category == CollectionCategory.movie)
+                        MediaFriendsWhoHave(item: _item)
+                      else
+                        WishlistFriendsBento(item: _item),
                       const SizedBox(height: 16),
                     ],
+                    if (!ro &&
+                        !isWishlist &&
+                        (_item.category == CollectionCategory.videogame ||
+                            _item.category == CollectionCategory.movie))
+                      MediaFriendsWhoHave(item: _item),
                     if (!isBoardgame)
                       Wrap(
                         spacing: 8,
@@ -1972,7 +1984,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ] else if (!ro && !isWishlist && !_item.isGroupOwned) ...[
                       const Divider(height: 28),
                       _buildSectionTitle('Prêt'),
-                      if (_item.isOnLoan) ...[
+                      if (!collectionItemIsPhysicalLendable(_item) &&
+                          !_item.isOnLoan)
+                        Text(
+                          'Les copies numériques ne se prêtent pas.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade600,
+                          ),
+                        )
+                      else if (_item.isOnLoan) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: Icon(

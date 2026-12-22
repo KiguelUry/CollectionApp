@@ -6,7 +6,10 @@ import '../models/collection_item.dart';
 import '../models/movie_watch_status.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
+import '../theme/paloma_surface.dart';
+import '../utils/supabase_ready.dart';
 import '../widgets/app_app_bar.dart';
+import '../widgets/centered_scroll_page.dart';
 import '../widgets/collection_cover_image.dart';
 import 'item_detail_screen.dart';
 
@@ -38,6 +41,10 @@ class _MovieWatchQueueScreenState extends State<MovieWatchQueueScreen> {
 
   Future<void> _reload() async {
     setState(() => _loading = true);
+    if (!supabaseClientReady) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     try {
       final all = await InventoryService().fetchOwnedItems();
       final queue = all
@@ -110,15 +117,16 @@ class _MovieWatchQueueScreenState extends State<MovieWatchQueueScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = CollectionCategory.movie.color;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      backgroundColor: dark ? PalomaSurface.scaffold : null,
       appBar: const AppAppBar(title: 'À voir'),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _reload,
               child: _items.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+                  ? CenteredScrollPage(
                       children: [
                         const SizedBox(height: 80),
                         Icon(Icons.movie_outlined, size: 48, color: accent),
@@ -130,63 +138,75 @@ class _MovieWatchQueueScreenState extends State<MovieWatchQueueScreen> {
                         ),
                       ],
                     )
-                  : ListView.separated(
+                  : CenteredScrollPage(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                      itemCount: _items.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (ctx, i) {
-                        final item = _items[i];
-                        final status = MovieWatchStatus.fromDbValue(
-                          item.metadata?['watch_status']?.toString(),
-                        );
-                        final busy = _saving.contains(item.id);
-                        return ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(color: scheme.outlineVariant),
-                          ),
-                          leading: SizedBox(
-                            width: 44,
-                            height: 64,
-                            child: item.imageUrl != null
-                                ? CollectionCoverImage(
-                                    url: item.imageUrl!,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Icon(Icons.movie_outlined, color: accent),
-                          ),
-                          title: Text(item.title, maxLines: 2),
-                          subtitle: Text(status.label),
-                          trailing: busy
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : PopupMenuButton<MovieWatchStatus>(
-                                  onSelected: (s) => _setStatus(item, s),
-                                  itemBuilder: (_) => [
-                                    for (final s in MovieWatchStatus.values)
-                                      PopupMenuItem(
-                                        value: s,
-                                        child: Text(s.label),
-                                      ),
-                                  ],
-                                ),
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ItemDetailScreen(item: item),
-                              ),
-                            );
-                          },
-                        );
-                      },
+                      children: [
+                        for (final item in _items)
+                          _queueCard(item: item, accent: accent, dark: dark),
+                      ],
                     ),
             ),
+    );
+  }
+
+  Widget _queueCard({
+    required CollectionItem item,
+    required Color accent,
+    required bool dark,
+  }) {
+    final status = MovieWatchStatus.fromDbValue(
+      item.metadata?['watch_status']?.toString(),
+    );
+    final busy = _saving.contains(item.id);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        decoration: PalomaSurface.card(
+          color: dark ? PalomaSurface.fill : Theme.of(context).cardColor,
+        ),
+        child: ListTile(
+          leading: SizedBox(
+            width: 44,
+            height: 64,
+            child: item.imageUrl != null
+                ? CollectionCoverImage(
+                    url: item.imageUrl!,
+                    fit: BoxFit.cover,
+                  )
+                : Icon(Icons.movie_outlined, color: accent),
+          ),
+          title: Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(status.label),
+          trailing: busy
+              ? const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : PopupMenuButton<MovieWatchStatus>(
+                  onSelected: (s) => _setStatus(item, s),
+                  itemBuilder: (_) => [
+                    for (final s in MovieWatchStatus.values)
+                      PopupMenuItem(
+                        value: s,
+                        child: Text(s.label),
+                      ),
+                  ],
+                ),
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ItemDetailScreen(item: item),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

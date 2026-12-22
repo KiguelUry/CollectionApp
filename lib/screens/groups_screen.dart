@@ -5,7 +5,10 @@ import '../models/collection_group.dart';
 import '../services/friend_service.dart';
 import '../services/group_service.dart';
 import '../services/notification_service.dart';
+import '../theme/paloma_surface.dart';
+import '../utils/supabase_ready.dart';
 import '../widgets/app_app_bar.dart';
+import '../widgets/centered_scroll_page.dart';
 import '../widgets/friend_picker_dialog.dart';
 import '../widgets/group_badge.dart';
 import '../widgets/households_sheet.dart';
@@ -22,10 +25,13 @@ class GroupsScreen extends StatefulWidget {
 }
 
 class _GroupsScreenState extends State<GroupsScreen> {
-  final _groupService = GroupService();
-  final _friendService = FriendService();
+  GroupService? _groupService;
+  FriendService? _friendService;
   List<CollectionGroup> _groups = [];
   bool _loading = true;
+
+  GroupService get _groupsApi => _groupService ??= GroupService();
+  FriendService get _friendsApi => _friendService ??= FriendService();
 
   @override
   void initState() {
@@ -35,7 +41,16 @@ class _GroupsScreenState extends State<GroupsScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    _groups = await _groupService.fetchMyGroups();
+    if (!supabaseClientReady) {
+      _groups = [];
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      _groups = await _groupsApi.fetchMyGroups();
+    } catch (_) {
+      _groups = [];
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -67,7 +82,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     );
     if (name == null || name.isEmpty) return;
     try {
-      final group = await _groupService.createGroup(name);
+      final group = await _groupsApi.createGroup(name);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Groupe « ${group.name} » créé')),
@@ -94,7 +109,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _addFriendToGroup(CollectionGroup group) async {
-    final friends = await _friendService.fetchFriends();
+    final friends = await _friendsApi.fetchFriends();
     if (!mounted) return;
     if (friends.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -128,7 +143,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
       }
     } catch (_) {
       // Migration notifications absente : ajout direct comme avant.
-      await _groupService.addMember(group.id, picked);
+      await _groupsApi.addMember(group.id, picked);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Membre ajouté au groupe')),
@@ -164,7 +179,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     if (ok != true || !mounted) return;
 
     try {
-      await _groupService.deleteGroup(group.id);
+      await _groupsApi.deleteGroup(group.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Groupe « ${group.name} » supprimé')),
@@ -194,6 +209,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Widget build(BuildContext context) {
     // L'activité vit dans Social (FriendsScreen) : ici, gestion des groupes.
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? PalomaSurface.scaffold
+          : null,
       appBar: AppAppBar(
         title: 'Gérer mes groupes',
         actions: [
@@ -215,23 +233,22 @@ class _GroupsScreenState extends State<GroupsScreen> {
               ? _buildEmpty()
               : RefreshIndicator(
                   onRefresh: _load,
-                  child: ListView.builder(
+                  child: CenteredScrollPage(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
-                    itemCount: _groups.length,
-                    itemBuilder: (context, index) {
-                      return _buildGroupCard(_groups[index]);
-                    },
+                    children: [
+                      for (final group in _groups) _buildGroupCard(group),
+                    ],
                   ),
                 ),
     );
   }
 
   Widget _buildEmpty() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
+    final scheme = Theme.of(context).colorScheme;
+    return CenteredScrollPage(
       children: [
         const SizedBox(height: 56),
-        Icon(Icons.groups_rounded, size: 72, color: Colors.grey.shade400),
+        Icon(Icons.groups_rounded, size: 72, color: scheme.onSurfaceVariant),
         const SizedBox(height: 16),
         const Text(
           'Collection à plusieurs',
@@ -245,7 +262,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             'Crée un groupe « Famille » ou « Club jeux » pour partager '
             'des objets et voir qui possède quoi.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade600, height: 1.35),
+            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
           ),
         ),
         const SizedBox(height: 24),
@@ -261,115 +278,119 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Widget _buildGroupCard(CollectionGroup group) {
-    final canEdit = _groupService.canEdit(group);
+    final canEdit = _groupsApi.canEdit(group);
     final accent = ProfileAvatar.colorFromHex(group.accentColor);
 
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
+        color: Colors.transparent,
         child: InkWell(
           onTap: () => _openGroup(group),
+          borderRadius: BorderRadius.circular(PalomaSurface.radius),
           child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  accent.withValues(alpha: 0.18),
-                  Theme.of(context).colorScheme.surface,
-                ],
-              ),
-              border: Border.all(color: accent.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(18),
+            decoration: PalomaSurface.card(
+              color: dark
+                  ? PalomaSurface.fill
+                  : Theme.of(context).colorScheme.surface,
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  GroupBadge.fromGroup(
-                    name: group.name,
-                    avatarUrl: group.avatarUrl,
-                    accentColor: group.accentColor,
-                    iconKey: group.iconKey,
-                    radius: 28,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 17,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          canEdit
-                              ? 'Tu es créateur · collection partagée'
-                              : 'Membre · collection partagée',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: accent.withValues(alpha: 0.95),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (canEdit)
-                    PopupMenuButton<String>(
-                      icon: Icon(Icons.more_vert, color: accent),
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'members':
-                            showGroupMembersSheet(
-                              context,
-                              groupId: group.id,
-                              groupName: group.name,
-                            );
-                          case 'edit':
-                            _openEdit(group);
-                          case 'delete':
-                            _confirmDeleteGroup(group);
-                        }
-                      },
-                      itemBuilder: (ctx) => const [
-                        PopupMenuItem(
-                          value: 'members',
-                          child: Text('Membres'),
-                        ),
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Personnaliser'),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text(
-                            'Supprimer',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    IconButton(
-                      icon: Icon(Icons.people_outline, color: accent),
-                      tooltip: 'Membres',
-                      onPressed: () => showGroupMembersSheet(
-                        context,
-                        groupId: group.id,
-                        groupName: group.name,
+                  Row(
+                    children: [
+                      GroupBadge.fromGroup(
+                        name: group.name,
+                        avatarUrl: group.avatarUrl,
+                        accentColor: group.accentColor,
+                        iconKey: group.iconKey,
+                        radius: 28,
                       ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              group.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 17,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              canEdit
+                                  ? 'Tu es créateur · collection partagée'
+                                  : 'Membre · collection partagée',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: accent.withValues(alpha: 0.95),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (canEdit)
+                        PopupMenuButton<String>(
+                          icon: Icon(Icons.more_vert, color: accent),
+                          onSelected: (value) {
+                            switch (value) {
+                              case 'members':
+                                showGroupMembersSheet(
+                                  context,
+                                  groupId: group.id,
+                                  groupName: group.name,
+                                );
+                              case 'edit':
+                                _openEdit(group);
+                              case 'delete':
+                                _confirmDeleteGroup(group);
+                            }
+                          },
+                          itemBuilder: (ctx) => const [
+                            PopupMenuItem(
+                              value: 'members',
+                              child: Text('Membres'),
+                            ),
+                            PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Personnaliser'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text(
+                                'Supprimer',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        IconButton(
+                          icon: Icon(Icons.people_outline, color: accent),
+                          tooltip: 'Membres',
+                          onPressed: () => showGroupMembersSheet(
+                            context,
+                            groupId: group.id,
+                            groupName: group.name,
+                          ),
+                        ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => _addFriendToGroup(group),
+                      icon: Icon(Icons.person_add_alt_1, color: accent),
+                      label: const Text('Inviter'),
                     ),
-                  IconButton(
-                    icon: Icon(Icons.person_add_alt_1, color: accent),
-                    tooltip: 'Inviter',
-                    onPressed: () => _addFriendToGroup(group),
                   ),
                 ],
               ),

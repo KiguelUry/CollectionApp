@@ -6,6 +6,9 @@ import '../services/friend_service.dart';
 import '../services/group_service.dart';
 import '../services/profile_cache_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/paloma_surface.dart';
+import '../utils/supabase_ready.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/add_friend_sheet.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/friends_activity_feed.dart';
@@ -32,8 +35,11 @@ class FriendsScreen extends StatefulWidget {
 class _FriendsScreenState extends State<FriendsScreen> {
   static const _accent = Color(0xFF039BE5);
 
-  final _service = FriendService();
-  final _groupService = GroupService();
+  FriendService? _serviceOrNull;
+  GroupService? _groupServiceOrNull;
+  FriendService get _service => _serviceOrNull ??= FriendService();
+  GroupService get _groupService =>
+      _groupServiceOrNull ??= GroupService();
   final _filterController = TextEditingController();
   final _pseudoController = TextEditingController();
   List<Map<String, dynamic>> _friends = [];
@@ -71,6 +77,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   Future<void> _load({bool force = false}) async {
     setState(() => _loading = true);
+    if (!supabaseClientReady) {
+      _friends = [];
+      _incoming = [];
+      _groups = [];
+      _outgoing = [];
+      _filtered = [];
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     try {
       final results = await Future.wait([
         _service.fetchFriends(force: force),
@@ -97,6 +112,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _loadSummary() async {
+    if (!supabaseClientReady) return;
     final ids = [
       for (final f in _friends)
         if (f['share_collections'] == true) f['profile_id'] as String,
@@ -295,17 +311,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
         mainPane = _buildRequestsTab();
       }
       return Scaffold(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? PalomaSurface.scaffold
+            : null,
         body: _echosChrome(
           pending: pending,
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1080),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: mainPane,
-              ),
-            ),
-          ),
+          body: mainPane,
         ),
       );
     }
@@ -324,6 +335,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
 
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? PalomaSurface.scaffold
+          : null,
       body: _echosChrome(pending: pending, body: tabBody),
     );
   }
@@ -464,8 +478,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
     return RefreshIndicator(
       onRefresh: () => _load(force: true),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          CenteredContentContainer(
+            maxWidth: PalomaSurface.maxContentWidth,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           _socialShortcuts(),
           _sectionHeader(
             'Mes Groupes',
@@ -522,6 +543,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
             _emptyHint('Aucun ami pour « ${_filterController.text} »')
           else
             for (final f in _filtered) _friendRow(f),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -571,11 +596,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
     required Widget menu,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return InkWell(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      child: Ink(
+        decoration: dark ? PalomaSurface.card() : null,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
             leading,
@@ -608,6 +639,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
             ),
             menu,
           ],
+        ),
+      ),
         ),
       ),
     );
@@ -760,13 +793,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
     return RefreshIndicator(
       onRefresh: () => _load(force: true),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          CenteredContentContainer(
+            maxWidth: PalomaSurface.maxContentWidth,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(16),
+            decoration: PalomaSurface.card(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? PalomaSurface.fill
+                  : scheme.surfaceContainerHighest.withValues(alpha: 0.55),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -834,6 +875,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
             _emptyHint('Aucune demande envoyée en attente.')
           else
             for (final r in _outgoing) _outgoingRow(r),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -851,41 +896,56 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final busy = _busy.contains(r['friendship_id']);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _requestAvatar(r),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              name,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
+          Row(
+            children: [
+              _requestAvatar(r),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 8),
           if (busy)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             )
-          else ...[
-            OutlinedButton(
-              onPressed: () => _runRequest(
-                r,
-                _service.rejectFriendRequest,
-                'Demande refusée',
-              ),
-              child: const Text('Refuser'),
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => _runRequest(
+                    r,
+                    _service.rejectFriendRequest,
+                    'Demande refusée',
+                  ),
+                  child: const Text('Refuser'),
+                ),
+                FilledButton(
+                  onPressed: () => _runRequest(
+                    r,
+                    _service.acceptFriendRequest,
+                    '$name est maintenant ton ami',
+                  ),
+                  child: const Text('Accepter'),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            FilledButton(
-              onPressed: () => _runRequest(
-                r,
-                _service.acceptFriendRequest,
-                '$name est maintenant ton ami',
-              ),
-              child: const Text('Accepter'),
-            ),
-          ],
         ],
       ),
     );

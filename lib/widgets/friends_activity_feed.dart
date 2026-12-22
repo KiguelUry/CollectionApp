@@ -19,6 +19,7 @@ import '../services/group_service.dart';
 import '../services/notification_service.dart';
 import '../utils/activity_feed_grouper.dart';
 import '../utils/copy_friend_item.dart';
+import '../utils/supabase_ready.dart';
 import 'collection_cover_image.dart';
 import 'group_badge.dart';
 import 'profile_avatar.dart';
@@ -36,8 +37,12 @@ class FriendsActivityFeed extends StatefulWidget {
 }
 
 class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
-  final _service = ActivityService();
-  final _friendService = FriendService();
+  ActivityService? _serviceOrNull;
+  FriendService? _friendServiceOrNull;
+  ActivityService get _service => _serviceOrNull ??= ActivityService();
+  FriendService get _friendService =>
+      _friendServiceOrNull ??= FriendService();
+  var _notifsAttached = false;
   List<ActivityFeedGroup> _groups = [];
   List<_PersonDigest> _digests = [];
   bool _loading = true;
@@ -60,6 +65,11 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
   @override
   void initState() {
     super.initState();
+    if (!supabaseClientReady) {
+      _loading = false;
+      _loadPrefs();
+      return;
+    }
     final cached = _service.cachedFriendsFeed;
     if (cached != null && cached.isNotEmpty) {
       _groups = groupActivityEvents(cached);
@@ -67,6 +77,7 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
       _loading = false;
     }
     NotificationService.instance.attach();
+    _notifsAttached = true;
     unawaited(NotificationService.instance.refresh());
     _loadPrefs();
     _load(silent: cached != null && cached.isNotEmpty);
@@ -75,7 +86,9 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
 
   @override
   void dispose() {
-    NotificationService.instance.detach();
+    if (_notifsAttached) {
+      NotificationService.instance.detach();
+    }
     super.dispose();
   }
 
@@ -180,6 +193,10 @@ class _FriendsActivityFeedState extends State<FriendsActivityFeed> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (!supabaseClientReady) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     if (!silent) {
       setState(() {
         _loading = true;

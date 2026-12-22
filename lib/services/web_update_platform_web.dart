@@ -1,15 +1,14 @@
 import 'dart:async';
-import 'dart:html' as html;
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-StreamSubscription<html.Event>? _visSub;
+StreamSubscription<web.Event>? _visSub;
 
 void bindVisibilityChange(void Function() onVisible) {
   unbindVisibilityChange();
-  _visSub = html.document.onVisibilityChange.listen((_) {
-    if (html.document.hidden == false) onVisible();
+  _visSub = web.document.onVisibilityChange.listen((_) {
+    if (web.document.hidden == false) onVisible();
   });
 }
 
@@ -28,5 +27,5 @@ Future<void> clearWebCaches() async {
 }
 
 void reloadPage() {
-  html.window.location.reload();
+  web.window.location.reload();
 }

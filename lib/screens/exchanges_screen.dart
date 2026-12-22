@@ -12,8 +12,11 @@ import '../utils/collection_grid_grouper.dart';
 import '../utils/item_copy_units.dart';
 import '../utils/marketplace_status.dart';
 import '../utils/wishlist_market_metadata.dart';
+import '../theme/paloma_surface.dart';
+import '../utils/supabase_ready.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_network_image.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/item_condition_pill.dart';
 import 'item_detail_screen.dart';
 import 'marketplace/marketplace_screen.dart';
@@ -78,8 +81,8 @@ class _CopyView {
 }
 
 class _ExchangesScreenState extends State<ExchangesScreen> {
-  final _inventory = InventoryService();
-  final _loanService = LoanService();
+  InventoryService? _inventory;
+  LoanService? _loanService;
   List<CollectionItem> _owned = [];
   List<CollectionItem> _loans = [];
   bool _loading = true;
@@ -113,10 +116,18 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
   }
 
   Future<void> _load() async {
+    if (!supabaseClientReady) {
+      _owned = [];
+      _loans = [];
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     try {
+      _inventory ??= InventoryService();
+      _loanService ??= LoanService();
       final results = await Future.wait([
-        _inventory.fetchOwnedItems(),
-        _loanService.fetchActiveLoans(),
+        _inventory!.fetchOwnedItems(),
+        _loanService!.fetchActiveLoans(),
       ]);
       _owned = results[0];
       _loans = results[1];
@@ -267,7 +278,7 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
   }
 
   Future<void> _setForSale(CollectionItem item, bool value) async {
-    await _inventory.setForSale(item.id, value);
+    await (_inventory ?? InventoryService()).setForSale(item.id, value);
     CollectionRefresh.instance.bump();
     await _load();
   }
@@ -294,7 +305,7 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      await _loanService.returnItem(item.id);
+      await (_loanService ?? LoanService()).returnItem(item.id);
       CollectionRefresh.instance.bump();
       await _load();
       if (mounted) {
@@ -537,14 +548,26 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
 
   Widget _wrap(Widget child) => RefreshIndicator(
         onRefresh: _load,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 860),
-            child: child,
+        child: child,
+      );
+
+  Widget _centeredList(List<Widget> children) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        CenteredContentContainer(
+          maxWidth: PalomaSurface.maxContentWidth,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
-      );
+      ],
+    );
+  }
 
   // ---------------------------------------------------------------- Prêts
 
@@ -564,54 +587,54 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
         hint: 'Ouvre l\'icône filtres (réglages) pour élargir la recherche.',
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      itemCount: loans.length,
-      itemBuilder: (context, i) {
-        final item = loans[i];
-        final days = item.loanedAt == null
-            ? null
-            : DateTime.now().difference(item.loanedAt!).inDays;
-        final accent = days == null
-            ? Colors.blue.shade600
-            : days >= 30
-                ? Colors.red.shade700
-                : days >= 14
-                    ? Colors.orange.shade800
-                    : Colors.blue.shade600;
-        return _ItemCard(
-          item: item,
-          onTap: () => _openItem(item),
-          subtitle: '→ ${item.loaneeDisplayName}',
-          trailing: FilledButton.tonalIcon(
-            onPressed: () => _returnLoan(item),
-            icon: const Icon(Icons.undo, size: 16),
-            label: const Text('Rendu'),
-          ),
-          footer: Row(
-            children: [
-              _Tag(
-                icon: Icons.schedule,
-                label: days == null
-                    ? 'Date inconnue'
-                    : days < 1
-                        ? 'Depuis aujourd\'hui'
-                        : 'Depuis $days j',
-                color: accent,
+    return _centeredList([
+      for (final item in loans)
+        Builder(
+          builder: (context) {
+            final days = item.loanedAt == null
+                ? null
+                : DateTime.now().difference(item.loanedAt!).inDays;
+            final accent = days == null
+                ? Colors.blue.shade600
+                : days >= 30
+                    ? Colors.red.shade700
+                    : days >= 14
+                        ? Colors.orange.shade800
+                        : Colors.blue.shade600;
+            return _ItemCard(
+              item: item,
+              onTap: () => _openItem(item),
+              subtitle: '→ ${item.loaneeDisplayName}',
+              trailing: FilledButton.tonalIcon(
+                onPressed: () => _returnLoan(item),
+                icon: const Icon(Icons.undo, size: 16),
+                label: const Text('Rendu'),
               ),
-              if (days != null && days >= 30) ...[
-                const SizedBox(width: 6),
-                _Tag(
-                  icon: Icons.notifications_active_outlined,
-                  label: 'À relancer',
-                  color: accent,
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
+              footer: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _Tag(
+                    icon: Icons.schedule,
+                    label: days == null
+                        ? 'Date inconnue'
+                        : days < 1
+                            ? 'Depuis aujourd\'hui'
+                            : 'Depuis $days j',
+                    color: accent,
+                  ),
+                  if (days != null && days >= 30)
+                    _Tag(
+                      icon: Icons.notifications_active_outlined,
+                      label: 'À relancer',
+                      color: accent,
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+    ]);
   }
 
   // ------------------------------------------------------------- Doublons
@@ -624,102 +647,108 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
         hint: 'Les objets possédés en plusieurs exemplaires apparaîtront ici.',
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      itemCount: duplicates.length,
-      itemBuilder: (context, i) {
-        final group = duplicates[i];
-        final item = group.item;
-        final copies = _copiesFor(group);
-        final market = marketSecondhandPriceFromMetadata(item.metadata);
-        final anyForSale = copies.any((c) => c.item.isForSale);
-        return _ItemCard(
-          item: item,
-          onTap: () => _openItem(item),
-          subtitle: [
-            '${group.totalQuantity} exemplaires',
-            item.category.label,
-            if (market != null) 'occasion ≈ ${formatEuroChip(market)}',
-          ].join(' · '),
-          trailing: PopupMenuButton<String>(
-            onSelected: (action) {
-              if (action == 'sale') _setForSale(item, !anyForSale);
-              if (action == 'detail') _openItem(item);
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'sale',
-                child: Text(
-                  anyForSale ? 'Retirer de la vente' : 'Mettre un exemplaire en vente',
-                ),
+    return _centeredList([
+      for (final group in duplicates)
+        Builder(
+          builder: (context) {
+            final item = group.item;
+            final copies = _copiesFor(group);
+            final market = marketSecondhandPriceFromMetadata(item.metadata);
+            final anyForSale = copies.any((c) => c.item.isForSale);
+            return _ItemCard(
+              item: item,
+              onTap: () => _openItem(item),
+              subtitle: [
+                '${group.totalQuantity} exemplaires',
+                item.category.label,
+                if (market != null) 'occasion ≈ ${formatEuroChip(market)}',
+              ].join(' · '),
+              trailing: PopupMenuButton<String>(
+                onSelected: (action) {
+                  if (action == 'sale') _setForSale(item, !anyForSale);
+                  if (action == 'detail') _openItem(item);
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'sale',
+                    child: Text(
+                      anyForSale
+                          ? 'Retirer de la vente'
+                          : 'Mettre un exemplaire en vente',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'detail',
+                    child: Text('Voir la fiche'),
+                  ),
+                ],
               ),
-              const PopupMenuItem(value: 'detail', child: Text('Voir la fiche')),
-            ],
-          ),
-          footer: Column(
-            children: [for (final c in copies) _CopyRow(copy: c)],
-          ),
-        );
-      },
-    );
+              footer: Column(
+                children: [for (final c in copies) _CopyRow(copy: c)],
+              ),
+            );
+          },
+        ),
+    ]);
   }
 
   // ------------------------------------------------------------- À vendre
 
   Widget _buildForSale(List<CollectionItem> forSale) {
     final sold = _sold;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
-      children: [
-        Card(
-          elevation: 0,
-          color: Theme.of(context)
-              .colorScheme
-              .primaryContainer
-              .withValues(alpha: 0.5),
-          child: ListTile(
-            leading: const Icon(Icons.storefront_outlined),
-            title: const Text('Hôtel des ventes'),
-            subtitle: const Text(
-              'Ce que tes amis et groupes vendent ou échangent',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
-            ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return _centeredList([
+      Container(
+        decoration: PalomaSurface.card(
+          color: dark
+              ? PalomaSurface.fillRaised
+              : Theme.of(context)
+                  .colorScheme
+                  .primaryContainer
+                  .withValues(alpha: 0.5),
+        ),
+        child: ListTile(
+          leading: const Icon(Icons.storefront_outlined),
+          title: const Text('Hôtel des ventes'),
+          subtitle: const Text(
+            'Ce que tes amis et groupes vendent ou échangent',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MarketplaceScreen()),
           ),
         ),
-        const SizedBox(height: 8),
-        if (forSale.isEmpty)
-          _empty(
-            icon: Icons.sell_outlined,
-            title: 'Rien à vendre pour l\'instant',
-            hint: 'Depuis un doublon ou une fiche, active « À vendre » ou '
-                '« À échanger ».',
-            shrink: true,
-          )
-        else
-          for (final item in forSale) _forSaleCard(item),
-        if (sold.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-            leading: const Icon(Icons.history),
-            title: Text('Déjà vendus (${sold.length})'),
-            children: [
-              for (final item in sold)
-                _ItemCard(
-                  item: item,
-                  dimmed: true,
-                  onTap: () => _openItem(item),
-                  subtitle: item.category.label,
-                ),
-            ],
-          ),
-        ],
+      ),
+      const SizedBox(height: 8),
+      if (forSale.isEmpty)
+        _empty(
+          icon: Icons.sell_outlined,
+          title: 'Rien à vendre pour l\'instant',
+          hint: 'Depuis un doublon ou une fiche, active « À vendre » ou '
+              '« À échanger ».',
+          shrink: true,
+        )
+      else
+        for (final item in forSale) _forSaleCard(item),
+      if (sold.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          leading: const Icon(Icons.history),
+          title: Text('Déjà vendus (${sold.length})'),
+          children: [
+            for (final item in sold)
+              _ItemCard(
+                item: item,
+                dimmed: true,
+                onTap: () => _openItem(item),
+                subtitle: item.category.label,
+              ),
+          ],
+        ),
       ],
-    );
+    ]);
   }
 
   Widget _forSaleCard(CollectionItem item) {
@@ -783,7 +812,11 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 56, color: Colors.grey.shade400),
+          Icon(
+            icon,
+            size: 56,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           const SizedBox(height: 16),
           Text(
             title,
@@ -793,14 +826,15 @@ class _ExchangesScreenState extends State<ExchangesScreen> {
           Text(
             hint,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade600),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
     );
     if (shrink) return content;
-    // ListView pour que le tirer-pour-rafraîchir marche aussi à vide.
-    return ListView(children: [const SizedBox(height: 60), content]);
+    return _centeredList([const SizedBox(height: 60), content]);
   }
 }
 
@@ -824,12 +858,19 @@ class _ItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Opacity(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(PalomaSurface.radius),
+          child: Ink(
+            decoration: PalomaSurface.card(
+              color: dark ? PalomaSurface.fill : scheme.surface,
+            ),
+            child: Opacity(
           opacity: dimmed ? 0.6 : 1,
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -895,6 +936,8 @@ class _ItemCard extends StatelessWidget {
                   footer!,
                 ],
               ],
+            ),
+          ),
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'package:collection_app/models/collection_category.dart';
 import 'package:collection_app/utils/stats_dashboard.dart';
+import 'package:collection_app/widgets/centered_content_container.dart';
 import 'package:collection_app/widgets/cost_per_play_badge.dart';
 import 'package:collection_app/widgets/stats/stats_dashboard_view.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,13 @@ Future<void> _pump(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: child)));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: child),
+      ),
+    ),
+  );
 }
 
 const _data = StatsDashboard(
@@ -71,11 +78,17 @@ void main() {
     expect(find.text('dont 2 prêtés'), findsOneWidget);
   });
 
-  testWidgets('contenu centré, largeur max 900 sur grand écran',
-      (tester) async {
-    await _pump(tester, const StatsDashboardView(data: _data));
-    final box = tester.getSize(find.byType(ListView));
+  testWidgets('contenu borné à 1200 sur grand écran', (tester) async {
+    await _pump(
+      tester,
+      const CenteredContentContainer(
+        maxWidth: StatsDashboardView.maxContentWidth,
+        child: StatsDashboardView(data: _data),
+      ),
+    );
+    final box = tester.getSize(find.byType(StatsDashboardView));
     expect(box.width, StatsDashboardView.maxContentWidth);
+    expect(StatsDashboardView.maxContentWidth, 1200);
   });
 
   testWidgets('KPI en 4 colonnes sur PC, 2 colonnes sur mobile',
