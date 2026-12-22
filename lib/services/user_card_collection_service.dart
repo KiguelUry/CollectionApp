@@ -20,6 +20,10 @@ class UserCardCollectionService {
         CardSubcategory.lorcana => ['lorcast_id'],
         CardSubcategory.riftbound => ['riftscribe_id'],
         CardSubcategory.onepiece => ['onepiece_card_id'],
+        CardSubcategory.altered => ['altered_id', 'catalog_id'],
+        CardSubcategory.swu => ['swu_id', 'catalog_id'],
+        CardSubcategory.dragonball => ['dbs_id', 'catalog_id'],
+        CardSubcategory.digimon => ['digimon_id', 'catalog_id'],
         _ => ['catalog_id'],
       };
 
@@ -67,7 +71,12 @@ class UserCardCollectionService {
         );
         return [
           for (final row in rows)
-            if (row['subcategory']?.toString() == sub.dbValue &&
+            if (sub.matchesStored(
+                  subcategory: row['subcategory']?.toString(),
+                  metadata: row['metadata'] is Map
+                      ? Map<String, dynamic>.from(row['metadata'] as Map)
+                      : null,
+                ) &&
                 (row['is_wishlist'] == true) == wishlist)
               {
                 'id': row['id'],

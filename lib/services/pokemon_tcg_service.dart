@@ -395,43 +395,9 @@ class PokemonTcgService {
     if (q.length < 2) return [];
 
     try {
-      final perLang = await Future.wait(
-        PokemonCardLang.all.map((l) => _searchSingleLang(q, lang: l)),
-      );
-
-      final merged = <String, Map<String, String>>{};
-      for (final list in perLang) {
-        for (final hit in list) {
-          final tcgdexId = hit['tcgdex_id'] ?? '';
-          final cardLang = hit['card_lang'] ?? PokemonCardLang.fr;
-          if (tcgdexId.isEmpty) continue;
-          merged[PokemonCardLang.catalogKey(tcgdexId, lang: cardLang)] = hit;
-        }
-      }
-
-      final ids = merged.values
-          .map((h) => h['tcgdex_id'])
-          .whereType<String>()
-          .where((id) => id.isNotEmpty)
-          .toSet()
-          .take(25);
-
-      for (final id in ids) {
-        for (final l in PokemonCardLang.all) {
-          final key = PokemonCardLang.catalogKey(id, lang: l);
-          if (merged.containsKey(key)) continue;
-          final card = await _fetchCardById(id, lang: l);
-          if (card == null) continue;
-          final enriched = _ensureCardImage(card);
-          merged[key] = {
-            'title': enriched.name,
-            'image_url': enriched.imageUrl ?? '',
-            ...enriched.raw,
-          };
-        }
-      }
-
-      return merged.values.toList();
+      final hits = await _searchSingleLang(q, lang: lang);
+      await _fillSearchSetNames(hits, lang: lang);
+      return hits;
     } catch (e) {
       if (kDebugMode) debugPrint('TCGdex search: $e');
       return [];
@@ -482,6 +448,51 @@ class PokemonTcgService {
     } catch (e) {
       if (kDebugMode) debugPrint('TCGdex search ($lang): $e');
       return [];
+    }
+  }
+
+  static final Map<String, Map<String, String>> _setMetaCache = {};
+
+  static Future<void> _fillSearchSetNames(
+    List<Map<String, String>> hits, {
+    required String lang,
+  }) async {
+    final missing = hits
+        .where((h) => (h['set_name'] ?? '').trim().isEmpty)
+        .map((h) => h['set_id'] ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    for (final setId in missing) {
+      final key = '$lang:$setId';
+      if (_setMetaCache.containsKey(key)) continue;
+      try {
+        final response = await http.get(_uri(lang, '/sets/$setId'));
+        if (response.statusCode != 200) continue;
+        final s = jsonDecode(response.body) as Map<String, dynamic>;
+        final serie = s['serie'] as Map<String, dynamic>?;
+        final release = s['releaseDate']?.toString() ?? '';
+        _setMetaCache[key] = {
+          'set_name': s['name']?.toString() ?? '',
+          'block_name': serie?['name']?.toString() ?? '',
+          'series_name': serie?['name']?.toString() ?? '',
+          if (release.length >= 4) 'release_year': release.substring(0, 4),
+        };
+      } catch (_) {}
+    }
+    for (final hit in hits) {
+      final setId = hit['set_id'] ?? '';
+      final meta = _setMetaCache['$lang:$setId'];
+      if (meta == null) continue;
+      if ((hit['set_name'] ?? '').isEmpty && (meta['set_name'] ?? '').isNotEmpty) {
+        hit['set_name'] = meta['set_name']!;
+      }
+      if ((hit['block_name'] ?? '').isEmpty &&
+          (meta['block_name'] ?? '').isNotEmpty) {
+        hit['block_name'] = meta['block_name']!;
+      }
+      if ((meta['release_year'] ?? '').isNotEmpty) {
+        hit['release_year'] = meta['release_year']!;
+      }
     }
   }
 

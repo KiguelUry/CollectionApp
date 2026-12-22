@@ -778,7 +778,7 @@ class _HomeScreenState extends State<HomeScreen>
         imageUrl: card['image_url']?.isNotEmpty == true
             ? card['image_url']
             : null,
-        subcategory: used.dbValue,
+        subcategory: used.storageDbValue,
         metadata: CardCatalogService.metadataFromResult(card, used),
       );
     });
@@ -1133,7 +1133,7 @@ class _HomeScreenState extends State<HomeScreen>
   List<CollectionItem> _filterHubScope(List<CollectionItem> items) {
     final cardSub = widget.fixedCardSubcategory;
     if (cardSub != null) {
-      return items.where((i) => i.subcategory == cardSub.dbValue).toList();
+      return items.where((i) => i.cardSubcategory == cardSub).toList();
     }
     final mediaFmt = widget.fixedMediaFormat;
     if (mediaFmt != null) {
@@ -1388,6 +1388,7 @@ class _HomeScreenState extends State<HomeScreen>
         subcategory: resolvedSub,
         groupId: options.groupId,
         bggId: bggId,
+        cardUniverse: metadata?['card_universe']?.toString(),
       );
       if (!mounted) return;
       var message = '« $title » ajouté';

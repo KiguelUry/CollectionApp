@@ -2,31 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/card_subcategory.dart';
-import '../models/pokemon_card_lang.dart';
 import '../models/collection_category.dart';
+import '../models/collection_item.dart';
+import '../models/pokemon_card_lang.dart';
 import '../services/card_catalog_service.dart';
 import '../services/card_hub_preferences.dart';
-import '../services/lorcast_service.dart';
-import '../services/onepiece_tcg_service.dart';
-import '../services/riftscribe_service.dart';
-import '../services/scryfall_service.dart';
-import '../services/ygoprodeck_service.dart';
+import '../services/collection_refresh.dart';
+import '../services/inventory_service.dart';
 import '../utils/card_quick_add.dart';
+import '../utils/tcg_hub_layout.dart';
 import '../widgets/card_search_dialog.dart';
-import '../widgets/category_type_hub.dart';
+import '../widgets/category_hub_header.dart';
+import '../widgets/centered_content_container.dart';
 import '../widgets/discovery_hub_scaffold.dart';
+import '../widgets/tcg/tcg_binder_cover.dart';
 import '../widgets/tcg_csv_import_sheet.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
-import 'tcg/pokemon_series_blocks_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
 import 'tcg/tcg_global_search_screen.dart';
-import 'tcg/tcg_series_blocks_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
+import 'tcg/tcg_universe_binder_screen.dart';
 
-/// Hub Cartes — même DA que Jeux de société.
+/// Hub Cartes — étagère de classeurs par univers.
 class CardsCollectionScreen extends StatefulWidget {
-  const CardsCollectionScreen({super.key});
+  /// Injection tests : collection locale, sans Supabase.
+  final List<CollectionItem>? debugItems;
+
+  const CardsCollectionScreen({super.key, this.debugItems});
 
   @override
   State<CardsCollectionScreen> createState() => _CardsCollectionScreenState();
@@ -37,81 +40,93 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
   static const _tipKey = 'ux_tip_cards_hub';
 
   CardSubcategory _searchSub = CardSubcategory.pokemon;
-  String _searchLang = PokemonCardLang.fr;
   final _searchController = TextEditingController();
+  List<CollectionItem> _items = [];
+  bool _loading = true;
+  bool _exploreOpen = false;
 
   @override
   void initState() {
     super.initState();
     _loadHubPrefs();
     _maybeShowTip();
+    CollectionRefresh.instance.addListener(_loadItems);
+    _loadItems();
   }
 
   @override
   void dispose() {
+    CollectionRefresh.instance.removeListener(_loadItems);
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadHubPrefs() async {
     final sub = await CardHubPreferences.loadSubcategory();
-    final lang = await CardHubPreferences.loadPokemonLang();
     if (!mounted) return;
-    setState(() {
-      _searchSub = sub;
-      _searchLang = lang;
-    });
+    setState(() => _searchSub = sub);
   }
 
-  Future<void> _persistHubPrefs() {
-    return CardHubPreferences.save(
-      subcategory: _searchSub,
-      pokemonLang: _searchLang,
-    );
-  }
-
-  void _openGlobalSearch(BuildContext context) {
-    final q = _searchController.text.trim();
-    if (q.length < 2) {
-      _openQuickSearch(context);
+  Future<void> _loadItems() async {
+    if (widget.debugItems != null) {
+      if (!mounted) return;
+      setState(() {
+        _items = widget.debugItems!;
+        _loading = false;
+      });
       return;
     }
-    _persistHubPrefs();
+    try {
+      final rows = await InventoryService().fetchRows(
+        category: CollectionCategory.card.dbValue,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = [for (final row in rows) CollectionItem.fromJson(row)];
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openGlobalSearch() {
+    final q = _searchController.text.trim();
+    if (q.length < 2) {
+      _openQuickSearch();
+      return;
+    }
+    CardHubPreferences.save(
+      subcategory: _searchSub,
+      pokemonLang: PokemonCardLang.fr,
+    );
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (ctx) => TcgGlobalSearchScreen(
+        builder: (_) => TcgGlobalSearchScreen(
           subcategory: _searchSub,
           query: q,
-          pokemonLang:
-              _searchSub == CardSubcategory.pokemon ? _searchLang : null,
+          pokemonLang: PokemonCardLang.fr,
         ),
       ),
     );
   }
 
-  Future<void> _openQuickSearch(BuildContext context) async {
+  Future<void> _openQuickSearch() async {
     final card = await showCardSearch(
       context,
       subcategory: _searchSub,
-      pokemonLang: _searchLang,
+      pokemonLang: PokemonCardLang.fr,
       lockUniverse: false,
     );
     if (!mounted) return;
     final sub = await CardHubPreferences.loadSubcategory();
-    final lang = await CardHubPreferences.loadPokemonLang();
     if (!mounted) return;
-    setState(() {
-      _searchSub = sub;
-      _searchLang = lang;
-    });
+    setState(() => _searchSub = sub);
     if (card == null) return;
     final rawSub = card['subcategory'] ?? _searchSub.dbValue;
-    final used = CardSubcategory.values.firstWhere(
-      (s) => s.dbValue == rawSub,
-      orElse: () => _searchSub,
-    );
-    if (!context.mounted) return;
+    final used = CardSubcategory.fromDbValue(rawSub);
+    if (!mounted) return;
     await quickAddCardFromCatalog(
       context,
       subcategory: used,
@@ -119,6 +134,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       imageUrl: card['image_url'],
       metadata: CardCatalogService.metadataFromResult(card, used),
     );
+    if (mounted) _loadItems();
   }
 
   Future<void> _maybeShowTip() async {
@@ -131,10 +147,9 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           content: const Text(
-            'Astuce : Collection, Wishlist, recherche, complétion et import CSV sont accessibles d’ici.',
+            'Astuce : ouvre un classeur, ou utilise la barre d’outils pour ta collection.',
           ),
           duration: const Duration(seconds: 5),
         ),
@@ -142,247 +157,270 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     });
   }
 
-  void _openSubcategory(BuildContext context, CardSubcategory sub) {
-    if (sub.hasSetBrowser) {
-      _openCatalogBrowser(context, sub);
-    } else {
-      _openMyCollection(context, sub);
-    }
+  Future<void> _openBinder(TcgUniverseCounts counts) async {
+    await openTcgBinderWithAnimation(
+      context: context,
+      subcategory: counts.subcategory,
+      page: TcgUniverseBinderScreen(
+        subcategory: counts.subcategory,
+        debugItems: widget.debugItems,
+      ),
+    );
+    if (mounted) _loadItems();
   }
 
-  void _openMyCollection(BuildContext context, CardSubcategory sub) {
+  void _openAllCards({bool wishlist = false}) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (ctx) => HomeScreen(
+        builder: (_) => HomeScreen(
           category: CollectionCategory.card,
-          screenTitle: sub.label,
-          fixedCardSubcategory: sub,
+          screenTitle: wishlist ? 'Wishlist cartes' : 'Toutes les cartes',
           accentOverride: _accent,
+          initialWishlistTab: wishlist,
         ),
       ),
-    );
-  }
-
-  void _openCatalogBrowser(BuildContext context, CardSubcategory sub) {
-    if (sub == CardSubcategory.pokemon) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (ctx) => const PokemonSeriesBlocksScreen()),
-      );
-      return;
-    }
-
-    final loadBlocks = switch (sub) {
-      CardSubcategory.magic => ScryfallService.fetchBlocks,
-      CardSubcategory.yugioh => YgoprodeckService.fetchBlocks,
-      CardSubcategory.onepiece => OnepieceTcgService.fetchBlocks,
-      CardSubcategory.lorcana => LorcastService.fetchBlocks,
-      CardSubcategory.riftbound => RiftscribeService.fetchBlocks,
-      _ => null,
-    };
-    if (loadBlocks == null) {
-      _openMyCollection(context, sub);
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (ctx) => TcgSeriesBlocksScreen(
-          subcategory: sub,
-          loadBlocks: loadBlocks,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final sub in CardSubcategory.hubOrder.where(
-                (s) => s.supportsCatalogSearch,
-              ))
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(
-                      sub.label,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    selected: _searchSub == sub,
-                    onSelected: (_) {
-                      setState(() => _searchSub = sub);
-                      _persistHubPrefs();
-                    },
-                    avatar: Icon(sub.icon, size: 16, color: sub.color),
-                    showCheckmark: false,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (_searchSub == CardSubcategory.pokemon) ...[
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 32,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final lang in PokemonCardLang.all)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(
-                        PokemonCardLang.shortLabel(lang),
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      selected: _searchLang == lang,
-                      onSelected: (_) {
-                        setState(() => _searchLang = lang);
-                        _persistHubPrefs();
-                      },
-                      showCheckmark: false,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 8),
-        DiscoveryHubSearchField(
-          controller: _searchController,
-          hint: _searchSub == CardSubcategory.pokemon
-              ? 'Rechercher « dracaufeu » dans Pokémon…'
-              : 'Rechercher une carte dans ${_searchSub.label}…',
-          onSubmit: () => _openGlobalSearch(context),
-        ),
-      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return DiscoveryHubScaffold(
-      title: 'Cartes',
-      accent: _accent,
-      watermark: Icons.style_rounded,
-      subtitle:
-          'Parcours les séries, cherche une carte et ajoute-la en un tap.',
-      searchBar: _buildSearchBar(context),
-      onClassicList: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (ctx) => const HomeScreen(
-              category: CollectionCategory.card,
-              screenTitle: 'Toutes les cartes',
-              accentOverride: _accent,
-            ),
-          ),
-        );
-      },
-      featuredItem: CategoryTypeHubItem(
-        label: 'Toutes mes cartes',
-        description: 'Ta collection et ta wishlist',
-        icon: Icons.view_module_rounded,
-        color: _accent,
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (ctx) => const HomeScreen(
-                category: CollectionCategory.card,
-                screenTitle: 'Toutes les cartes',
-                accentOverride: _accent,
+    final partition = partitionTcgHub(_items);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF121214) : null,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const CategoryHubHeader(title: 'Cartes', accentColor: _accent),
+          Expanded(
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-            ),
-          );
-        },
-      ),
-      items: [
-        CategoryTypeHubItem(
-          label: 'Rechercher',
-          description: 'Catalogue multi-univers',
-          icon: Icons.search_rounded,
-          color: _accent,
-          onTap: () => _openQuickSearch(context),
-        ),
-        CategoryTypeHubItem(
-          label: 'Wishlist',
-          description: 'Cartes à choper',
-          icon: Icons.favorite_outline_rounded,
-          color: Colors.pink.shade400,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (ctx) => const HomeScreen(
-                  category: CollectionCategory.card,
-                  screenTitle: 'Wishlist cartes',
-                  accentOverride: _accent,
-                  initialWishlistTab: true,
+              children: [
+                CenteredContentContainer(
+                  maxWidth: 1200,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Tes classeurs par univers, sans mélanger les TCG.',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        DiscoveryHubSearchField(
+                          controller: _searchController,
+                          hint: 'Rechercher une carte…',
+                          onSubmit: _openGlobalSearch,
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Mes classeurs',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (partition.active.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'Ajoute une carte pour voir apparaître son classeur.',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        else
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final w = constraints.maxWidth;
+                              final cols = w >= 980
+                                  ? 4
+                                  : w >= 640
+                                      ? 3
+                                      : 2;
+                              return GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: partition.active.length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: cols,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 12,
+                                  childAspectRatio: 0.78,
+                                ),
+                                itemBuilder: (context, i) {
+                                  final counts = partition.active[i];
+                                  return TcgBinderCover(
+                                    key: ValueKey(
+                                      'binder_${counts.subcategory.dbValue}',
+                                    ),
+                                    subcategory: counts.subcategory,
+                                    owned: counts.owned,
+                                    wishlist: counts.wishlist,
+                                    featuredImageUrls: counts.featuredImageUrls,
+                                    onTap: () => _openBinder(counts),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        const SizedBox(height: 18),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _ToolChip(
+                              label: 'Toutes mes cartes',
+                              icon: Icons.view_module_rounded,
+                              onTap: () => _openAllCards(),
+                            ),
+                            _ToolChip(
+                              label: 'Wishlist',
+                              icon: Icons.favorite_outline,
+                              onTap: () => _openAllCards(wishlist: true),
+                            ),
+                            _ToolChip(
+                              label: 'Complétion',
+                              icon: Icons.pie_chart_outline,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const TcgCompletionScreen(),
+                                ),
+                              ),
+                            ),
+                            _ToolChip(
+                              label: 'Desiderata',
+                              icon: Icons.swap_horiz,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const TcgTradeDeskScreen(),
+                                ),
+                              ),
+                            ),
+                            _ToolChip(
+                              label: 'Import CSV',
+                              icon: Icons.upload_file_rounded,
+                              onTap: () => showTcgCsvImportSheet(context),
+                            ),
+                            _ToolChip(
+                              label: 'Modifs',
+                              icon: Icons.restore_rounded,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const CollectionChangeHistoryScreen(
+                                    category: CollectionCategory.card,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Material(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Column(
+                            children: [
+                              ListTile(
+                                key: const ValueKey('explore_tcg_drawer'),
+                                title: Text(
+                                  'Explorer d’autres TCG (${partition.explore.length})',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                trailing: Icon(
+                                  _exploreOpen
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                ),
+                                onTap: () => setState(
+                                  () => _exploreOpen = !_exploreOpen,
+                                ),
+                              ),
+                              if (_exploreOpen)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    0,
+                                    8,
+                                    8,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      for (final counts in partition.explore)
+                                        ListTile(
+                                          leading: Icon(
+                                            counts.subcategory.icon,
+                                            color: counts.subcategory.color,
+                                          ),
+                                          title: Text(counts.subcategory.label),
+                                          subtitle: Text(
+                                            counts.subcategory.description,
+                                          ),
+                                          onTap: () => _openBinder(counts),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-        CategoryTypeHubItem(
-          label: 'Complétion',
-          description: 'Progression par séries',
-          icon: Icons.pie_chart_outline_rounded,
-          color: Colors.deepOrange.shade700,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
-          ),
-        ),
-        CategoryTypeHubItem(
-          label: 'Desiderata',
-          description: 'Chase & prêts entre amis',
-          icon: Icons.swap_horiz_rounded,
-          color: Colors.teal.shade700,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
-          ),
-        ),
-        CategoryTypeHubItem(
-          label: 'Import CSV',
-          description: 'Dragon Shield / TCGPlayer…',
-          icon: Icons.upload_file_rounded,
-          color: Colors.indigo.shade600,
-          onTap: () => showTcgCsvImportSheet(context),
-        ),
-        for (final sub in CardSubcategory.hubOrder)
-          CategoryTypeHubItem(
-            label: sub.label,
-            description: sub.description,
-            icon: sub.icon,
-            color: sub.color,
-            onTap: () => _openSubcategory(context, sub),
-          ),
-        CategoryTypeHubItem(
-          label: 'Modifs',
-          description: 'Historiques ajouts / lieux',
-          icon: Icons.restore_rounded,
-          color: Colors.blueGrey.shade700,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const CollectionChangeHistoryScreen(
-                category: CollectionCategory.card,
-              ),
+              ],
             ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ToolChip({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: Icon(icon, size: 16),
+      label: Text(label),
+      onPressed: onTap,
     );
   }
 }

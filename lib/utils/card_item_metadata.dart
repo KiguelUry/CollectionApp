@@ -43,9 +43,9 @@ List<CardSubcategory> distinctCardSubcategories(Iterable<CollectionItem> items) 
   final seen = <String>{};
   final out = <CardSubcategory>[];
   for (final item in items) {
-    final sub = item.subcategory;
-    if (sub == null || sub.isEmpty || !seen.add(sub)) continue;
-    out.add(CardSubcategory.fromDbValue(sub));
+    final sub = item.cardSubcategory;
+    if (sub == null || !seen.add(sub.dbValue)) continue;
+    out.add(sub);
   }
   out.sort((a, b) {
     if (a == CardSubcategory.other) return 1;

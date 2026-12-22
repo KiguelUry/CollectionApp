@@ -5,7 +5,7 @@ import '../../models/tcg_set_info.dart';
 import '../../services/user_card_collection_service.dart';
 import '../../utils/collection_grid_layout.dart';
 import '../../widgets/app_app_bar.dart';
-import '../../widgets/tcg/tcg_set_logo.dart';
+import '../../widgets/tcg/tcg_set_cover_card.dart';
 import 'tcg_set_cards_screen.dart';
 
 /// Séries d'un bloc (logos + codes type BLK, SVI…).
@@ -176,14 +176,9 @@ class _TcgSetsBlockScreenState extends State<TcgSetsBlockScreen> {
                               child: Column(
                                 children: [
                                   Expanded(
-                                    child: TcgSetLogo.forSet(
+                                    child: TcgSetCoverCard(
                                       subcategory: widget.subcategory,
                                       set: set,
-                                      fallbackColor: widget.subcategory.color,
-                                      fallbackLabel: set.code?.toUpperCase() ??
-                                          (set.id.length > 3
-                                              ? set.id.substring(0, 3)
-                                              : set.id),
                                     ),
                                   ),
                                   const SizedBox(height: 8),

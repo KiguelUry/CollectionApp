@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/card_physical_lang.dart';
 import '../models/book_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
@@ -496,6 +497,36 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Future<void> _customize() async {
     final saved = await showItemCustomizeSheet(context, item: _item);
     if (saved == true) await _reloadItem();
+  }
+
+  Future<void> _editCardPhysicalLang() async {
+    final current = CardPhysicalLang.normalize(
+      _item.metadata?['card_lang']?.toString(),
+    );
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Langue de la carte physique')),
+            for (final lang in CardPhysicalLang.all)
+              ListTile(
+                title: Text(
+                  '${CardPhysicalLang.shortLabel(lang)} · ${CardPhysicalLang.label(lang)}',
+                ),
+                trailing: current == lang ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, lang),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final meta = Map<String, dynamic>.from(_item.metadata ?? {});
+    meta['card_lang'] = picked;
+    await _persistItemMetadata(meta);
   }
 
   Future<void> _reloadItem() async {
@@ -1522,6 +1553,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             Chip(label: Text(_item.bookSubcategory!.label)),
                           if (_item.cardSubcategory != null)
                             Chip(label: Text(_item.cardSubcategory!.label)),
+                          if (isCard)
+                            ActionChip(
+                              label: Text(
+                                CardPhysicalLang.shortLabel(
+                                      _item.metadata?['card_lang']?.toString(),
+                                    ).isEmpty
+                                    ? 'Langue'
+                                    : CardPhysicalLang.shortLabel(
+                                        _item.metadata?['card_lang']?.toString(),
+                                      ),
+                              ),
+                              onPressed: ro ? null : _editCardPhysicalLang,
+                            ),
                           if (isBook && _item.isRead)
                             const Chip(
                               avatar: Icon(Icons.menu_book, size: 16),

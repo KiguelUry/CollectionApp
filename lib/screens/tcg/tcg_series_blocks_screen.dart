@@ -4,6 +4,7 @@ import '../../models/card_subcategory.dart';
 import '../../models/tcg_set_info.dart';
 import '../../services/user_card_collection_service.dart';
 import '../../utils/app_haptics.dart';
+import '../../utils/tcg_catalog_nav.dart';
 import '../../utils/collection_grid_layout.dart';
 import '../../models/collection_category.dart';
 import '../home_screen.dart';
@@ -54,6 +55,10 @@ class _TcgSeriesBlocksScreenState extends State<TcgSeriesBlocksScreen> {
         _blocks = blocks;
         _ownedSetIds = owned;
         _loading = false;
+        if (blocks.isEmpty) {
+          _error = tcgCatalogLastError(widget.subcategory) ??
+              'Catalogue indisponible. Tu peux ajouter une carte en saisie manuelle.';
+        }
       });
     } catch (e) {
       if (mounted) {

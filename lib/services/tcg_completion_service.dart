@@ -24,7 +24,13 @@ class TcgCompletionService {
 
     for (final map in rows) {
       if (map['is_wishlist'] == true) continue;
-      final sub = map['subcategory']?.toString() ?? '';
+      final metaEarly = map['metadata'] is Map
+          ? Map<String, dynamic>.from(map['metadata'] as Map)
+          : null;
+      final sub = CardSubcategory.resolve(
+        subcategory: map['subcategory']?.toString(),
+        metadata: metaEarly,
+      ).dbValue;
       if (sub.isEmpty) continue;
 
       ownedBySub[sub] = (ownedBySub[sub] ?? 0) + 1;

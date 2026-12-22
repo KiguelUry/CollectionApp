@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/card_subcategory.dart';
 import '../models/collection_item.dart';
 import '../services/collection_change_history_service.dart';
 import '../services/collection_refresh.dart';
@@ -67,6 +68,7 @@ Future<Map<String, dynamic>?> findWishlistDuplicate({
   String? bggId,
   String? subcategory,
   String? groupId,
+  String? cardUniverse,
 }) async {
   final client = Supabase.instance.client;
   final userId = client.auth.currentUser?.id;
@@ -77,7 +79,8 @@ Future<Map<String, dynamic>?> findWishlistDuplicate({
   var base = client
       .from('collection_items')
       .select(
-        'id, quantity, is_wishlist, title, bgg_id:metadata->>bgg_id, '
+        'id, quantity, is_wishlist, title, subcategory, metadata, '
+        'bgg_id:metadata->>bgg_id, '
         'original_title:metadata->>original_title',
       )
       .eq('category', categoryDb)
@@ -95,9 +98,23 @@ Future<Map<String, dynamic>?> findWishlistDuplicate({
   }
 
   final rows = await base.limit(200);
-  final list = (rows as List)
+  var list = (rows as List)
       .map((e) => Map<String, dynamic>.from(e as Map))
       .toList();
+  if (categoryDb == 'card' &&
+      cardUniverse != null &&
+      cardUniverse.isNotEmpty) {
+    list = list.where((row) {
+      final meta = row['metadata'] is Map
+          ? Map<String, dynamic>.from(row['metadata'] as Map)
+          : null;
+      return CardSubcategory.resolve(
+            subcategory: row['subcategory']?.toString(),
+            metadata: meta,
+          ).dbValue ==
+          cardUniverse;
+    }).toList();
+  }
 
   return matchCatalogDuplicate(list, title: normalizedTitle, bggId: bggId);
 }
@@ -199,6 +216,7 @@ Future<Map<String, dynamic>?> findDuplicateRow({
   String? subcategory,
   String? groupId,
   String? bggId,
+  String? cardUniverse,
 }) async {
   if (isWishlist) {
     return findWishlistDuplicate(
@@ -207,6 +225,7 @@ Future<Map<String, dynamic>?> findDuplicateRow({
       bggId: bggId,
       subcategory: subcategory,
       groupId: groupId,
+      cardUniverse: cardUniverse,
     );
   }
 
@@ -216,7 +235,7 @@ Future<Map<String, dynamic>?> findDuplicateRow({
 
   var query = client
       .from('collection_items')
-      .select('id, quantity, is_wishlist, title')
+      .select('id, quantity, is_wishlist, title, subcategory, metadata')
       .eq('category', categoryDb)
       .eq('title', title.trim())
       .eq('is_wishlist', isWishlist);
@@ -231,6 +250,23 @@ Future<Map<String, dynamic>?> findDuplicateRow({
     query = query
         .filter('group_id', 'is', null)
         .or(CollectionItemScope.personalOrFilter(userId));
+  }
+
+  if (categoryDb == 'card' &&
+      (cardUniverse != null && cardUniverse.isNotEmpty)) {
+    final rows = await query.limit(40);
+    for (final raw in rows as List) {
+      final row = Map<String, dynamic>.from(raw as Map);
+      final meta = row['metadata'] is Map
+          ? Map<String, dynamic>.from(row['metadata'] as Map)
+          : null;
+      final resolved = CardSubcategory.resolve(
+        subcategory: row['subcategory']?.toString(),
+        metadata: meta,
+      );
+      if (resolved.dbValue == cardUniverse) return row;
+    }
+    return null;
   }
 
   final row = await query.maybeSingle();

@@ -40,6 +40,11 @@ Set<String> overlapKeysFor({
   addId('lorcast', meta['lorcast_id']?.toString());
   addId('riftscribe', meta['riftscribe_id']?.toString());
   addId('onepiece', meta['onepiece_card_id']?.toString());
+  addId('altered', meta['altered_id']?.toString());
+  addId('swu', meta['swu_id']?.toString());
+  addId('dbs', meta['dbs_id']?.toString());
+  addId('digimon', meta['digimon_id']?.toString());
+  addId('catalog', meta['catalog_id']?.toString());
   final pokemonKey = PokemonCardLang.catalogKeyFromMetadata(meta);
   if (pokemonKey.isNotEmpty) addId('pokemon_key', pokemonKey);
 

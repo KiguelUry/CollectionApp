@@ -4,12 +4,8 @@ import '../../models/card_subcategory.dart';
 import '../../models/pokemon_card_lang.dart';
 import '../../models/tcg_completion_summary.dart';
 import '../../models/tcg_set_info.dart';
-import '../../services/lorcast_service.dart';
-import '../../services/onepiece_tcg_service.dart';
-import '../../services/riftscribe_service.dart';
-import '../../services/scryfall_service.dart';
 import '../../services/tcg_completion_service.dart';
-import '../../services/ygoprodeck_service.dart';
+import '../../utils/tcg_catalog_nav.dart';
 import '../../widgets/app_app_bar.dart';
 import 'pokemon_series_blocks_screen.dart';
 import 'tcg_series_blocks_screen.dart';
@@ -58,14 +54,7 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
       );
       return;
     }
-    final loadBlocks = switch (sub) {
-      CardSubcategory.magic => ScryfallService.fetchBlocks,
-      CardSubcategory.yugioh => YgoprodeckService.fetchBlocks,
-      CardSubcategory.onepiece => OnepieceTcgService.fetchBlocks,
-      CardSubcategory.lorcana => LorcastService.fetchBlocks,
-      CardSubcategory.riftbound => RiftscribeService.fetchBlocks,
-      _ => null,
-    };
+    final loadBlocks = tcgLoadBlocksFor(sub);
     if (loadBlocks == null) return;
     Navigator.push(
       context,

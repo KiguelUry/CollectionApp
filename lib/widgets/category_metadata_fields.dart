@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/tech_subcategory.dart';
+import '../models/card_physical_lang.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
 import '../models/discogs_grade.dart';
@@ -70,6 +71,7 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   late CardSubcategory _cardType =
       widget.initialCardSubcategory ?? CardSubcategory.pokemon;
   CardCondition _condition = CardCondition.nearMint;
+  String _cardLang = 'fr';
   bool _isGraded = false;
   GradingCompany _gradingCompany = GradingCompany.psa;
   final _gradeController = TextEditingController();
@@ -224,7 +226,9 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
   }
 
   String? get subcategory {
-    if (widget.category == CollectionCategory.card) return _cardType.dbValue;
+    if (widget.category == CollectionCategory.card) {
+      return _cardType.storageDbValue;
+    }
     if (widget.category == CollectionCategory.tech) return _techSub.dbValue;
     if (widget.category == CollectionCategory.miniature) {
       return _miniSystem.dbValue;
@@ -250,6 +254,8 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
         return {
           'condition': _condition.dbValue,
           'is_graded': _isGraded,
+          'card_universe': _cardType.dbValue,
+          'card_lang': _cardLang,
           if (_isGraded) ...{
             'grading_company': _gradingCompany.dbValue,
             'grade': _gradeController.text.trim(),
@@ -457,6 +463,19 @@ class CategoryMetadataFieldsState extends State<CategoryMetadataFields> {
                 .toList(),
             onChanged: (v) => setState(() => _cardType = v ?? _cardType),
           ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _cardLang,
+          decoration: const InputDecoration(labelText: 'Langue de la carte'),
+          items: [
+            for (final lang in CardPhysicalLang.all)
+              DropdownMenuItem(
+                value: lang,
+                child: Text(CardPhysicalLang.label(lang)),
+              ),
+          ],
+          onChanged: (v) => setState(() => _cardLang = v ?? _cardLang),
+        ),
         const SizedBox(height: 12),
         DropdownButtonFormField<CardCondition>(
           initialValue: _condition,

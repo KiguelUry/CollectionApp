@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../bgg_network_image.dart';
 
-/// Tuile catalogue : image + bandeau compact (nom + sous-titre optionnel).
-class TcgCatalogCardTile extends StatelessWidget {
+/// Tuile catalogue sombre (même DA que Mes cartes).
+class TcgCatalogCardTile extends StatefulWidget {
   final String name;
   final String? imageUrl;
   final String? subtitle;
@@ -34,180 +34,194 @@ class TcgCatalogCardTile extends StatelessWidget {
   });
 
   @override
+  State<TcgCatalogCardTile> createState() => _TcgCatalogCardTileState();
+}
+
+class _TcgCatalogCardTileState extends State<TcgCatalogCardTile> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(6),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: selected ? accent : Colors.grey.shade300,
-              width: selected ? 2 : 0.8,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            decoration: BoxDecoration(
+              color: _hover ? const Color(0xFF1C1C22) : const Color(0xFF16161B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: widget.selected
+                    ? widget.accent
+                    : _hover
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : Colors.white.withValues(alpha: 0.08),
+                width: widget.selected || _hover ? 1.3 : 1,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 5, 4, 0),
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: AspectRatio(
-                          aspectRatio: 63 / 88,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Align(
+                          alignment: Alignment.center,
+                          child: AspectRatio(
+                            aspectRatio: 63 / 88,
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: imageUrl != null && imageUrl!.isNotEmpty
+                              borderRadius: BorderRadius.circular(8),
+                              child: widget.imageUrl != null &&
+                                      widget.imageUrl!.isNotEmpty
                                   ? BggNetworkImage(
-                                      url: imageUrl!,
+                                      url: widget.imageUrl!,
                                       fit: BoxFit.contain,
                                     )
-                                  : Icon(
-                                      Icons.style,
-                                      color: accent.withValues(alpha: 0.35),
+                                  : ColoredBox(
+                                      color: const Color(0xFF1C1C22),
+                                      child: Icon(
+                                        Icons.style,
+                                        color: widget.accent
+                                            .withValues(alpha: 0.45),
+                                      ),
                                     ),
                             ),
                           ),
                         ),
-                      ),
+                        if (widget.selectionMode)
+                          Positioned(
+                            top: 4,
+                            left: 4,
+                            child: Icon(
+                              widget.selected
+                                  ? Icons.check_circle
+                                  : Icons.circle_outlined,
+                              color: widget.selected
+                                  ? widget.accent
+                                  : Colors.white54,
+                              size: 20,
+                            ),
+                          ),
+                        if (widget.onQuickWishlist != null &&
+                            !widget.selectionMode)
+                          Positioned(
+                            top: 2,
+                            left: 2,
+                            child: Material(
+                              color: widget.inWishlist
+                                  ? Colors.red.shade600
+                                  : Colors.black.withValues(alpha: 0.45),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                onTap: widget.onQuickWishlist,
+                                customBorder: const CircleBorder(),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    widget.inWishlist
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!widget.selectionMode &&
+                            (widget.onQuickAdd != null || widget.owned))
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: widget.owned && widget.onQuickAdd == null
+                                ? Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.shade700,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      '✓ Possédée',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  )
+                                : Material(
+                                    color: widget.owned
+                                        ? Colors.green.shade700
+                                        : widget.accent,
+                                    shape: const CircleBorder(),
+                                    child: InkWell(
+                                      onTap: widget.onQuickAdd,
+                                      customBorder: const CircleBorder(),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: Icon(
+                                          widget.owned
+                                              ? Icons.check
+                                              : Icons.add,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                      ],
                     ),
-                    if (selectionMode)
-                      Positioned(
-                        top: 6,
-                        left: 6,
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.circle_outlined,
-                          color: selected ? accent : Colors.grey.shade500,
-                          size: 20,
-                        ),
-                      ),
-                    if (owned && !selectionMode)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade600,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.check,
-                            color: Colors.white,
-                            size: 11,
-                          ),
-                        ),
-                      ),
-                    if (onQuickWishlist != null && !selectionMode)
-                      Positioned(
-                        top: 2,
-                        left: 2,
-                        child: Material(
-                          color: inWishlist
-                              ? Colors.red.shade600
-                              : Colors.white.withValues(alpha: 0.92),
-                          shape: const CircleBorder(),
-                          elevation: 2,
-                          child: InkWell(
-                            onTap: onQuickWishlist,
-                            customBorder: const CircleBorder(),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: Icon(
-                                inWishlist
-                                    ? Icons.favorite
-                                    : Icons.favorite_border,
-                                size: 14,
-                                color: inWishlist
-                                    ? Colors.white
-                                    : Colors.red.shade600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (onQuickAdd != null && !selectionMode)
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: Material(
-                          color: owned ? Colors.green.shade600 : accent,
-                          shape: const CircleBorder(),
-                          elevation: 2,
-                          child: InkWell(
-                            onTap: onQuickAdd,
-                            customBorder: const CircleBorder(),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: Icon(
-                                owned ? Icons.remove : Icons.add,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(5),
                   ),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitle!,
-                        maxLines: 2,
+                        widget.name,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 7.5,
-                          height: 1.1,
-                          color: Colors.grey.shade800,
+                          fontSize: 12,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: 0.94),
                         ),
                       ),
+                      if (widget.subtitle != null &&
+                          widget.subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.15,
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

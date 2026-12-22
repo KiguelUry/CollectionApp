@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_group.dart';
+import '../models/card_physical_lang.dart';
 import '../models/collection_item.dart';
 import '../models/discogs_grade.dart';
 import '../models/media_format_ui.dart';
@@ -1476,6 +1477,58 @@ class _TcgCardTileChromeState extends State<_TcgCardTileChrome> {
                         size: 14,
                       ),
                     ),
+                  if (tcgCardFoilLabel(widget.item) != null)
+                    Positioned(
+                      left: 4,
+                      bottom: 4,
+                      child: Container(
+                        key: const ValueKey('tcg_foil_pill'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          tcgCardFoilLabel(widget.item)!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if ((widget.item.metadata?['card_lang']?.toString() ?? '')
+                      .trim()
+                      .isNotEmpty)
+                    Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: Container(
+                        key: const ValueKey('tcg_lang_pill'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          CardPhysicalLang.shortLabel(
+                            widget.item.metadata?['card_lang']?.toString(),
+                          ),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (widget.showDuplicateBadge && widget.ownedQty > 1)
                     Positioned(
                       top: 4,
@@ -1589,7 +1642,6 @@ class _TcgCardTileChromeState extends State<_TcgCardTileChrome> {
     final out = <Widget>[];
     final condition = tcgCardConditionLabel(widget.item);
     final grade = tcgCardGradeLabel(widget.item);
-    final foil = tcgCardFoilLabel(widget.item);
     final value = tcgCardValueLabel(widget.item);
 
     if (condition != null) {
@@ -1615,10 +1667,7 @@ class _TcgCardTileChromeState extends State<_TcgCardTileChrome> {
         ),
       );
     }
-    if (foil != null) {
-      out.add(_metaChip(foil));
-    }
-    return out.take(4).toList();
+    return out.take(3).toList();
   }
 
   Widget _metaChip(String label, {VoidCallback? onTap}) {

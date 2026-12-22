@@ -433,7 +433,10 @@ class CollectionItem {
 
   CardSubcategory? get cardSubcategory {
     if (category != CollectionCategory.card) return null;
-    return CardSubcategory.fromDbValue(subcategory);
+    return CardSubcategory.resolve(
+      subcategory: subcategory,
+      metadata: metadata,
+    );
   }
 
   ItemCondition? get itemCondition => ItemCondition.fromDbValue(condition);

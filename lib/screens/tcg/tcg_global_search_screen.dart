@@ -98,6 +98,12 @@ class _TcgGlobalSearchScreenState extends State<TcgGlobalSearchScreen> {
         subcategory: widget.subcategory,
         pokemonLang: _pokemonLang,
       );
+      hits.sort((a, b) {
+        final ai = (a['image_url'] ?? '').trim().isNotEmpty;
+        final bi = (b['image_url'] ?? '').trim().isNotEmpty;
+        if (ai == bi) return 0;
+        return ai ? -1 : 1;
+      });
       final cards = CardCatalogService.catalogCardsFromSearchHits(
         hits,
         widget.subcategory,

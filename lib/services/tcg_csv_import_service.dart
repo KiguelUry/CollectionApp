@@ -173,7 +173,7 @@ abstract final class TcgCsvImportService {
           id: '',
           title: card.name.trim().isEmpty ? row.name : card.name.trim(),
           category: CollectionCategory.card,
-          subcategory: subcategory.dbValue,
+          subcategory: subcategory.storageDbValue,
           metadata: meta,
           imageUrl: card.imageUrl,
           isWishlist: row.wishlist,

@@ -664,7 +664,9 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
         ? CardSubcategory.fromDbValue(selectedUniverse)
         : null;
     final universeScoped = selectedUniverse != null
-        ? items.where((i) => i.subcategory == selectedUniverse).toList()
+        ? items
+            .where((i) => i.cardSubcategory?.dbValue == selectedUniverse)
+            .toList()
         : items;
     final cardRarityOptions =
         widget.category == CollectionCategory.card && universeSub != null
@@ -776,6 +778,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
           WishlistSuggestionsBanner(category: widget.category),
         if (widget.category == CollectionCategory.media)
           _mediaFormatFilterBar(),
+        if (widget.category == CollectionCategory.card &&
+            widget.fixedCardSubcategory == null &&
+            cardSubcategoryOptions.isNotEmpty)
+          _cardUniverseFilterBar(cardSubcategoryOptions, items),
         ?_buildBulkSelectionBar(filtered),
         Expanded(
           child: RefreshIndicator(
@@ -1032,6 +1038,58 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
       ),
       if (remaining > 0) _loadMoreSliver(remaining),
     ];
+  }
+
+  Widget _cardUniverseFilterBar(
+    List<CardSubcategory> options,
+    List<CollectionItem> items,
+  ) {
+    final selected = _filters.cardSubcategories.length == 1
+        ? _filters.cardSubcategories.first
+        : null;
+    int countFor(CardSubcategory? sub) {
+      if (sub == null) return items.length;
+      return items.where((i) => i.cardSubcategory == sub).length;
+    }
+
+    final chips = <Widget>[
+      FilterChip(
+        label: Text('Tous (${countFor(null)})'),
+        selected: selected == null,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) {
+          setState(() {
+            _filters = _filters.copyWith(
+              cardSubcategories: <String>{},
+              clearCardFilters: true,
+            );
+            _invalidateFilterCache();
+          });
+        },
+      ),
+      for (final sub in options)
+        FilterChip(
+          avatar: Icon(sub.icon, size: 16, color: sub.color),
+          label: Text('${sub.label} (${countFor(sub)})'),
+          selected: selected == sub.dbValue,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          onSelected: (_) {
+            setState(() {
+              _filters = _filters.copyWith(
+                cardSubcategories: {sub.dbValue},
+              );
+              _invalidateFilterCache();
+            });
+          },
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Wrap(spacing: 8, runSpacing: 4, children: chips),
+    );
   }
 
   Widget _mediaFormatFilterBar() {

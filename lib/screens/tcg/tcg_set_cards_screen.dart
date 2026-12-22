@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../../models/card_subcategory.dart';
 import '../../models/tcg_set_info.dart';
+import '../../services/altered_tcg_service.dart';
+import '../../services/dbs_tcg_service.dart';
+import '../../services/digimon_tcg_service.dart';
 import '../../services/lorcast_service.dart';
 import '../../services/onepiece_tcg_service.dart';
 import '../../services/pokemon_tcg_service.dart';
 import '../../services/riftscribe_service.dart';
 import '../../services/scryfall_service.dart';
+import '../../services/swu_db_service.dart';
 import '../../services/ygoprodeck_service.dart';
 import '../../services/user_card_collection_service.dart';
 import '../../utils/collection_grid_layout.dart';
 import '../../utils/card_quick_add.dart';
 import '../../utils/tcg_bulk_add.dart';
 import '../../utils/tcg_card_display.dart';
+import '../../utils/tcg_catalog_nav.dart';
 import '../../utils/tcg_rarity_order.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/cover_preview_sheet.dart';
@@ -223,6 +228,10 @@ class _TcgSetCardsScreenState extends State<TcgSetCardsScreen> {
           widget.set.id,
           setInfo: widget.set,
         ),
+      CardSubcategory.altered => AlteredTcgService.fetchCardsInSet(widget.set.id),
+      CardSubcategory.swu => SwuDbService.fetchCardsInSet(widget.set.id),
+      CardSubcategory.dragonball => DbsTcgService.fetchCardsInSet(widget.set.id),
+      CardSubcategory.digimon => DigimonTcgService.fetchCardsInSet(widget.set.id),
       _ => [],
     };
   }
@@ -471,7 +480,8 @@ class _TcgSetCardsScreenState extends State<TcgSetCardsScreen> {
                         title: _ownedOnly ? 'Aucune possédée' : 'Aucune carte',
                         message: _query.isNotEmpty
                             ? 'Essaie un autre filtre.'
-                            : 'Ce set est vide ou le catalogue a échoué.',
+                            : (tcgCatalogLastError(widget.subcategory) ??
+                                'Ce set est vide ou le catalogue a échoué. Saisie manuelle possible.'),
                         iconColor: widget.subcategory.color,
                       )
                     : GridView.builder(

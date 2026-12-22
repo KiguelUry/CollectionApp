@@ -48,8 +48,11 @@ Future<void> quickAddCardFromCatalog(
           id: '',
           title: title.trim(),
           category: CollectionCategory.card,
-          subcategory: subcategory.dbValue,
-          metadata: meta,
+          subcategory: subcategory.storageDbValue,
+          metadata: {
+            ...meta,
+            'card_universe': subcategory.dbValue,
+          },
           imageUrl: imageUrl,
           isWishlist: options.isWishlist,
           quantity: options.quantity,

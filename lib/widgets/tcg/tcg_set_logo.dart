@@ -85,12 +85,15 @@ class _TcgSetLogoState extends State<TcgSetLogo> {
             : proxyImageUrl(raw, width: 240));
 
     if (u.toLowerCase().endsWith('.svg')) {
-      return _SvgLogo(
-        key: ValueKey('svg-$u'),
-        url: u,
-        headers: tcgHttpHeaders,
-        onFailed: _tryNext,
-        fallback: _fallback(),
+      return ColorFiltered(
+        colorFilter: const ColorFilter.mode(Colors.white70, BlendMode.srcIn),
+        child: _SvgLogo(
+          key: ValueKey('svg-$u'),
+          url: u,
+          headers: tcgHttpHeaders,
+          onFailed: _tryNext,
+          fallback: _fallback(),
+        ),
       );
     }
 
@@ -110,16 +113,26 @@ class _TcgSetLogoState extends State<TcgSetLogo> {
 
   Widget _fallback() {
     final label = widget.fallbackLabel?.trim();
-    return ColoredBox(
-      color: widget.fallbackColor.withValues(alpha: 0.12),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            widget.fallbackColor.withValues(alpha: 0.5),
+            const Color(0xFF16161B),
+          ],
+        ),
+      ),
       child: Center(
         child: label != null && label.isNotEmpty
             ? Text(
                 label,
-                style: TextStyle(
+                style: const TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 22,
-                  color: widget.fallbackColor,
+                  fontSize: 20,
+                  color: Colors.white,
                 ),
               )
             : Icon(Icons.layers, color: widget.fallbackColor, size: 40),

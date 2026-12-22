@@ -3,6 +3,7 @@ import '../utils/lego_build_progress.dart';
 import 'collection_category.dart';
 import '../utils/tech_warranty.dart';
 import 'book_subcategory.dart';
+import 'card_physical_lang.dart';
 import 'card_subcategory.dart';
 import 'figure_line.dart';
 import 'movie_watch_status.dart';
@@ -10,7 +11,6 @@ import 'sneaker_wear.dart';
 import '../utils/videogame_metadata.dart';
 import 'miniature_system.dart';
 import 'paint_status.dart';
-import 'pokemon_card_lang.dart';
 import 'spirit_kind.dart';
 import 'tech_subcategory.dart';
 import 'collection_item.dart';
@@ -368,7 +368,7 @@ class CategoryMetadata {
         if (item.subcategory != null) {
           rows.add(MapEntry(
             'Univers',
-            CardSubcategory.fromDbValue(item.subcategory).label,
+            (item.cardSubcategory ?? CardSubcategory.other).label,
           ));
         }
         final block = m['block_name'] ?? m['series_name'];
@@ -392,7 +392,9 @@ class CategoryMetadata {
         if (m['card_lang'] != null && m['card_lang'].toString().isNotEmpty) {
           rows.add(MapEntry(
             'Langue',
-            PokemonCardLang.label(m['card_lang'].toString()),
+            CardPhysicalLang.label(
+              CardPhysicalLang.normalize(m['card_lang'].toString()),
+            ),
           ));
         }
         if (m['condition'] != null) {

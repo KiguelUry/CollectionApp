@@ -552,8 +552,8 @@ class CollectionListFilters {
       result = result
           .where(
             (i) =>
-                i.subcategory != null &&
-                cardSubcategories.contains(i.subcategory),
+                i.cardSubcategory != null &&
+                cardSubcategories.contains(i.cardSubcategory!.dbValue),
           )
           .toList();
     }

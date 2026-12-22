@@ -6,7 +6,9 @@ import '../models/pokemon_card_lang.dart';
 import '../services/card_catalog_service.dart';
 import '../services/card_hub_preferences.dart';
 import '../services/card_search_history.dart';
+import '../utils/tcg_search_ranking.dart';
 import 'bgg_network_image.dart';
+import 'cover_preview_sheet.dart';
 import 'ui/empty_state.dart';
 
 /// Recherche rapide carte : univers + résultats (bottom sheet).
@@ -112,7 +114,9 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
     final res = await CardCatalogService.search(
       q,
       subcategory: _sub,
-      pokemonLang: _pokemonLang,
+      pokemonLang: _sub.hasCatalogLanguageFilter
+          ? _pokemonLang
+          : PokemonCardLang.fr,
     );
     final history = await CardSearchHistory.add(q);
 
@@ -176,13 +180,19 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
               ],
             ),
           ),
-          if (_sub == CardSubcategory.pokemon)
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          if (_sub.hasCatalogLanguageFilter)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Row(
                 children: [
+                  Text(
+                    'Langue du catalogue',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   for (final lang in PokemonCardLang.all)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
@@ -192,6 +202,7 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
                           style: const TextStyle(fontSize: 11),
                         ),
                         selected: _pokemonLang == lang,
+                        visualDensity: VisualDensity.compact,
                         onSelected: (_) {
                           setState(() => _pokemonLang = lang);
                           _persistHubChoice();
@@ -234,10 +245,12 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
             child: Text(
-              catalog,
+              CardCatalogService.lastSearchError ?? catalog,
               style: TextStyle(
                 fontSize: 11,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: CardCatalogService.lastSearchError != null
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -368,11 +381,9 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          [
-                            if ((c['set_name'] ?? '').isNotEmpty) c['set_name'],
-                            if ((c['card_number'] ?? '').isNotEmpty)
-                              '#${c['card_number']}',
-                          ].whereType<String>().join(' · '),
+                          tcgSearchHitSubtitle(c).isEmpty
+                              ? 'Série inconnue'
+                              : tcgSearchHitSubtitle(c),
                           style: TextStyle(
                             fontSize: 12,
                             color: Theme.of(context)
@@ -381,6 +392,15 @@ class _CardQuickSearchSheetState extends State<_CardQuickSearchSheet> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Aperçu',
+                    icon: const Icon(Icons.zoom_in),
+                    onPressed: () => showCoverPreview(
+                      context,
+                      imageUrl: img,
+                      title: c['title'],
                     ),
                   ),
                   Icon(
