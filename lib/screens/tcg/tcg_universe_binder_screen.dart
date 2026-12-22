@@ -48,6 +48,8 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
   bool _arrange = false;
   bool _loading = true;
   bool _dense = false;
+  bool _densityResolved = false;
+  Map<String, int> _quantityById = {};
   List<CollectionItem> _items = [];
   List<String> _slots = [];
   int _page = 0;
@@ -66,8 +68,17 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
       duration: const Duration(milliseconds: 420),
     );
     CollectionRefresh.instance.addListener(_reload);
-    _loadDensity();
     _reload();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_densityResolved) return;
+    _densityResolved = true;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    _dense = wide;
+    _loadDensity(wideDefault: wide);
   }
 
   @override
@@ -78,11 +89,11 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
     super.dispose();
   }
 
-  Future<void> _loadDensity() async {
+  Future<void> _loadDensity({required bool wideDefault}) async {
     final prefs = await SharedPreferences.getInstance();
     final dense = prefs.getBool('$_densePrefPrefix${widget.subcategory.dbValue}');
-    if (!mounted || dense == null) return;
-    setState(() => _dense = dense);
+    if (!mounted) return;
+    setState(() => _dense = dense ?? wideDefault);
   }
 
   Future<void> _setDense(bool dense) async {
@@ -127,14 +138,33 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
   int get _pocketsPerPage => TcgBinderPaging.pocketsPerPage(dense: _dense);
 
   Future<void> _applyItems(List<CollectionItem> items) async {
-    final ids = items.map((i) => i.id).where((id) => id.isNotEmpty).toList();
-    final slots = await TcgBinderLayoutService.loadMerged(
-      sub: widget.subcategory,
-      currentIds: ids,
+    final grouped = CollectionGridGrouper.group(items);
+    final representativeById = <String, String>{};
+    final quantityById = <String, int>{};
+    final representativeIds = <String>[];
+    for (final group in grouped) {
+      representativeIds.add(group.item.id);
+      quantityById[group.item.id] = group.totalQuantity;
+      for (final id in group.itemIds) {
+        representativeById[id] = group.item.id;
+      }
+    }
+    final saved = await TcgBinderLayoutService.load(widget.subcategory);
+    final remapped = <String>[
+      for (final slot in saved)
+        if (slot.isEmpty)
+          ''
+        else
+          representativeById[slot] ?? slot,
+    ];
+    final slots = TcgBinderLayout.mergeSlots(
+      savedSlots: remapped,
+      currentIds: representativeIds,
     );
     if (!mounted) return;
     setState(() {
       _items = items;
+      _quantityById = quantityById;
       _slots = slots;
       _loading = false;
       final pages = TcgBinderLayout.pageCount(
@@ -310,7 +340,7 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
         body: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              padding: const EdgeInsets.fromLTRB(28, 8, 28, 4),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -371,7 +401,7 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
                 height: 40,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
@@ -447,7 +477,10 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
                   if (v < -240) _turn(1);
                   if (v > 240) _turn(-1);
                 },
-                child: AnimatedBuilder(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedBuilder(
                   animation: _flip,
                   builder: (context, _) {
                     final showing = _flipToPage != null && _flip.value >= 0.5
@@ -461,6 +494,7 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
                       pageCount: _pageCount,
                       slots: _visibleSlots,
                       itemById: _itemById,
+                      quantityById: _quantityById,
                       pickedSlot: _pickedSlot,
                       setFilter: _setFilter,
                       indexInSlots: _indexInSlots,
@@ -496,6 +530,7 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
                                 pageCount: _pageCount,
                                 slots: _visibleSlots,
                                 itemById: _itemById,
+                                quantityById: _quantityById,
                                 pickedSlot: _pickedSlot,
                                 setFilter: _setFilter,
                                 indexInSlots: _indexInSlots,
@@ -509,40 +544,42 @@ class _TcgUniverseBinderScreenState extends State<TcgUniverseBinderScreen>
                       ],
                     );
                   },
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _BinderPagerButton(
+                        tooltip: 'Page précédente',
+                        icon: Icons.chevron_left_rounded,
+                        onPressed: canPrev ? () => _turn(-1) : null,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _BinderPagerButton(
+                        tooltip: 'Page suivante',
+                        icon: Icons.chevron_right_rounded,
+                        onPressed: canNext ? () => _turn(1) : null,
+                      ),
+                    ),
+                  ],
                 ),
               );
             },
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Page précédente',
-                onPressed: canPrev ? () => _turn(-1) : null,
-                icon: const Icon(Icons.chevron_left),
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
+          child: TextButton(
+            key: const ValueKey('binder_page_indicator'),
+            onPressed: _openPagePicker,
+            child: Text(
+              indicator,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontWeight: FontWeight.w700,
               ),
-              Expanded(
-                child: TextButton(
-                  key: const ValueKey('binder_page_indicator'),
-                  onPressed: _openPagePicker,
-                  child: Text(
-                    indicator,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Page suivante',
-                onPressed: canNext ? () => _turn(1) : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -641,6 +678,7 @@ class _Spread extends StatelessWidget {
   final int pageCount;
   final List<String> slots;
   final CollectionItem? Function(String? id) itemById;
+  final Map<String, int> quantityById;
   final int? pickedSlot;
   final String? setFilter;
   final int Function(String? id, int fallback) indexInSlots;
@@ -656,6 +694,7 @@ class _Spread extends StatelessWidget {
     required this.pageCount,
     required this.slots,
     required this.itemById,
+    required this.quantityById,
     required this.pickedSlot,
     required this.setFilter,
     required this.indexInSlots,
@@ -756,6 +795,7 @@ class _Spread extends StatelessWidget {
     final picked = pickedSlot == global;
     return _Pocket(
       item: item,
+      quantity: id == null ? 1 : (quantityById[id] ?? item?.quantity ?? 1),
       picked: picked,
       onTap: () => onSlotTap(
         setFilter == null ? global : indexInSlots(id, global),
@@ -804,13 +844,57 @@ class _SpineRings extends StatelessWidget {
   }
 }
 
+class _BinderPagerButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  const _BinderPagerButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Material(
+        color: const Color(0xFF1C1C22),
+        shape: const CircleBorder(),
+        elevation: enabled ? 2 : 0,
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          iconSize: 28,
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            side: BorderSide(
+              color: enabled
+                  ? Colors.white.withValues(alpha: 0.35)
+                  : Colors.white.withValues(alpha: 0.12),
+            ),
+          ),
+          icon: Icon(
+            icon,
+            color: enabled ? Colors.white : Colors.white24,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Pocket extends StatelessWidget {
   final CollectionItem? item;
+  final int quantity;
   final bool picked;
   final VoidCallback onTap;
 
   const _Pocket({
     required this.item,
+    required this.quantity,
     required this.picked,
     required this.onTap,
   });
@@ -855,23 +939,51 @@ class _Pocket extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(7),
-            child: item!.imageUrl != null && item!.imageUrl!.isNotEmpty
-                ? BggNetworkImage(url: item!.imageUrl!, fit: BoxFit.cover)
-                : ColoredBox(
-                    color: const Color(0xFF16161B),
-                    child: Center(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                item!.imageUrl != null && item!.imageUrl!.isNotEmpty
+                    ? BggNetworkImage(url: item!.imageUrl!, fit: BoxFit.cover)
+                    : ColoredBox(
+                        color: const Color(0xFF16161B),
+                        child: Center(
+                          child: Text(
+                            item!.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ),
+                if (quantity > 1)
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Text(
-                        item!.title,
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+                        '×$quantity',
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Colors.white,
                           fontSize: 11,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
+              ],
+            ),
           ),
         ),
       ),

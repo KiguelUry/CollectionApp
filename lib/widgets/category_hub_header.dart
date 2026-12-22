@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../navigation/app_navigation.dart';
@@ -10,7 +9,8 @@ class CategoryHubHeader extends StatelessWidget {
   final Color accentColor;
   final TabBar? tabBar;
   final List<Widget>? trailingActions;
-  /// Affiche toujours retour + titre + accueil (hub Cartes).
+
+  /// Affiche toujours retour + titre + accueil (hub Cartes, hub Jeux).
   final bool alwaysShowNavigation;
 
   const CategoryHubHeader({
@@ -22,6 +22,8 @@ class CategoryHubHeader extends StatelessWidget {
     this.alwaysShowNavigation = false,
   });
 
+  static const double toolbarHeight = 56;
+
   @override
   Widget build(BuildContext context) {
     final onAccent = CategoryAccentTheme.onHeader(accentColor);
@@ -32,19 +34,18 @@ class CategoryHubHeader extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
-      child: Container(
+      child: DecoratedBox(
         decoration: CategoryAccentTheme.headerDecoration(accentColor),
         child: SafeArea(
-          top: !kIsWeb,
           bottom: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                child: SizedBox(
-                  height: 48,
+              SizedBox(
+                height: toolbarHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(
                     children: [
                       if (showBack)
@@ -60,7 +61,7 @@ class CategoryHubHeader extends StatelessWidget {
                           },
                         )
                       else
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           title,
@@ -68,6 +69,7 @@ class CategoryHubHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 18,
+                            height: 1.2,
                             fontWeight: FontWeight.w800,
                             color: onAccent,
                           ),

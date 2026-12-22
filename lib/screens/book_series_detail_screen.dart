@@ -1159,7 +1159,9 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
             onTap: () => _openCover(series.coverUrl),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
@@ -1176,6 +1178,7 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                       height: 140,
                     ),
             ),
+          ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -2441,50 +2444,21 @@ class _BookSeriesDetailScreenState extends State<BookSeriesDetailScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: GestureDetector(
+                          child: BookVolumeActionChip(
+                            label: owned ? '✓ Possédé' : '+ Possédé',
+                            color: owned
+                                ? const Color(0xFF26A69A)
+                                : Colors.white12,
                             onTap: () => _toggleOwned(slot),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              decoration: BoxDecoration(
-                                color: owned
-                                    ? const Color(0xFF26A69A)
-                                    : Colors.white12,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                owned ? '✓ Possédé' : '+ Possédé',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
                         Expanded(
-                          child: GestureDetector(
+                          child: BookVolumeActionChip(
+                            label: read ? '👁 Lu' : '👁 Non lu',
+                            color:
+                                read ? Colors.amber.shade800 : Colors.white12,
                             onTap: () => _toggleRead(slot),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              decoration: BoxDecoration(
-                                color: read
-                                    ? Colors.amber.shade800
-                                    : Colors.white12,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                read ? '👁 Lu' : '👁 Non lu',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       ],
@@ -3089,4 +3063,58 @@ class _BubbleTailPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BubbleTailPainter oldDelegate) =>
       oldDelegate.fill != fill || oldDelegate.border != border;
+}
+
+/// Puce tome (Possédé / Lu) — curseur main et survol sur Web.
+class BookVolumeActionChip extends StatefulWidget {
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const BookVolumeActionChip({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  State<BookVolumeActionChip> createState() => _BookVolumeActionChipState();
+}
+
+class _BookVolumeActionChipState extends State<BookVolumeActionChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Material(
+        color: Color.lerp(
+          widget.color,
+          Colors.white,
+          _hover ? 0.12 : 0,
+        ),
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(
+              widget.label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

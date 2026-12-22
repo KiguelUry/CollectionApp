@@ -159,7 +159,9 @@ class _BookVolumeDetailSheetState extends State<_BookVolumeDetailSheet> {
               const SizedBox(height: 16),
               if (cover != null && cover.isNotEmpty)
                 Center(
-                  child: GestureDetector(
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
                     onTap: () => showCoverPreview(
                       context,
                       imageUrl: cover,
@@ -174,6 +176,7 @@ class _BookVolumeDetailSheetState extends State<_BookVolumeDetailSheet> {
                       bookCover: true,
                       largeSource: true,
                     ),
+                  ),
                   ),
                 ),
               if (desc != null) ...[

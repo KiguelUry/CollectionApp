@@ -69,6 +69,24 @@ class OnepieceTcgService {
     }
   }
 
+  static final Map<String, int> _setCountCache = {};
+
+  /// Nombre de cartes catalogue d’un set (l’API des sets ne donne pas le total).
+  static Future<int?> fetchSetCardCount(String setId) async {
+    if (setId.isEmpty) return null;
+    final cached = _setCountCache[setId];
+    if (cached != null) return cached;
+    final cards = await fetchCardsInSet(setId);
+    if (cards.isEmpty) return null;
+    final unique = <String>{
+      for (final card in cards)
+        if (card.id.isNotEmpty) card.id else card.name,
+    };
+    final total = unique.isEmpty ? cards.length : unique.length;
+    _setCountCache[setId] = total;
+    return total;
+  }
+
   static Future<List<TcgCatalogCard>> fetchCardsInSet(String setId) async {
     if (setId.isEmpty) return [];
     try {

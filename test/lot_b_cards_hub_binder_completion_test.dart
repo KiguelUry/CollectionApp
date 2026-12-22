@@ -222,14 +222,14 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text('Extensions & Séries'), findsOneWidget);
-          if (size.width >= 720) {
+          if (size.width >= 900) {
+            expect(find.text('9 / page'), findsWidgets);
+            expect(find.textContaining('Pages 1–2'), findsOneWidget);
+          } else if (size.width >= 720) {
             expect(find.text('4 / page'), findsWidgets);
+            expect(find.text('Page 1 / 3'), findsOneWidget);
           } else {
             expect(find.text('4'), findsWidgets);
-          }
-          if (size.width >= 900) {
-            expect(find.textContaining('Pages 1–2'), findsOneWidget);
-          } else {
             expect(find.text('Page 1 / 3'), findsOneWidget);
           }
           expect(tester.takeException(), isNull);

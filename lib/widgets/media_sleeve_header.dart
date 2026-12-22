@@ -109,7 +109,9 @@ class _MediaSleeveHeaderState extends State<MediaSleeveHeader>
                   Positioned(
                     left: 0,
                     top: 0,
-                    child: GestureDetector(
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
                       onTap: widget.onCoverTap,
                       child: Hero(
                         tag: widget.heroTag,
@@ -139,6 +141,7 @@ class _MediaSleeveHeaderState extends State<MediaSleeveHeader>
                           ),
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ],

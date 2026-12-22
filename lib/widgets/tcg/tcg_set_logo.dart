@@ -116,26 +116,38 @@ class _TcgSetLogoState extends State<TcgSetLogo> {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            widget.fallbackColor.withValues(alpha: 0.5),
-            const Color(0xFF16161B),
-          ],
-        ),
+        color: const Color(0xFF1A1A20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Center(
-        child: label != null && label.isNotEmpty
-            ? Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 20,
-                  color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.style_outlined,
+                color: widget.fallbackColor.withValues(alpha: 0.9),
+                size: 28,
+              ),
+              if (label != null && label.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    height: 1.15,
+                    color: Colors.white,
+                  ),
                 ),
-              )
-            : Icon(Icons.layers, color: widget.fallbackColor, size: 40),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

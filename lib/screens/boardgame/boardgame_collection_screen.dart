@@ -155,6 +155,7 @@ class _BoardgameCollectionScreenState extends State<BoardgameCollectionScreen> {
           CategoryHubHeader(
             title: 'Jeux de société',
             accentColor: _accent,
+            alwaysShowNavigation: true,
           ),
           Expanded(
             child: _loading && _owned.isEmpty

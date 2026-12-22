@@ -37,6 +37,13 @@ class TcgSetProgressRow {
     return (r * 100).round();
   }
 
+  /// `1 %` arrondi à 0 alors qu’au moins une carte est possédée → `< 1 %`.
+  String? get percentLabel {
+    if (!hasCatalogTotal) return null;
+    if (owned >= 1 && (percent ?? 0) == 0) return '< 1 %';
+    return '${percent ?? 0} %';
+  }
+
   TcgSetProgressRow copyWith({
     String? setName,
     String? setCode,

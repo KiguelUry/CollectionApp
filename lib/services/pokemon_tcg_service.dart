@@ -47,15 +47,27 @@ class PokemonTcgService {
 
         sortSetsByReleaseNewest(sets);
 
-        final blockLogo = normalizeTcgSetLogoUrl(
-              tcgdexAssetUrl(
-                s['logo'],
-                kind: 'series',
-                id: serieId,
-                lang: lang,
-              ),
-            ) ??
-            normalizeTcgSetLogoUrl(sets.firstOrNull?.imageUrl);
+        final oldest = List.of(sets)
+          ..sort((a, b) {
+            final da = a.releaseDate ?? '';
+            final db = b.releaseDate ?? '';
+            if (da.isNotEmpty && db.isNotEmpty && da != db) {
+              return da.compareTo(db);
+            }
+            return a.id.compareTo(b.id);
+          });
+        final apiLogo = tcgdexAssetUrl(
+          s['logo'],
+          kind: 'series',
+          id: serieId,
+          lang: lang,
+        );
+        final blockLogo = pokemonBlockLogoUrl(
+          seriesId: serieId,
+          lang: lang,
+          apiLogo: apiLogo,
+          canonicalSetId: oldest.first.id,
+        );
 
         return TcgSeriesBlock(
           id: serieId,
@@ -72,7 +84,7 @@ class PokemonTcgService {
           .whereType<TcgSeriesBlock>()
           .toList();
 
-      sortBlocksByReleaseNewest(blocks);
+      sortPokemonBlocks(blocks);
       return blocks;
     } catch (e) {
       if (kDebugMode) debugPrint('TCGdex blocks ($lang): $e');

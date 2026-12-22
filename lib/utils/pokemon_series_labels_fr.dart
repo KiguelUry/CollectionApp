@@ -37,3 +37,48 @@ abstract final class PokemonSeriesLabelsFr {
     return i >= 0 ? i : keys.length;
   }
 }
+
+/// Tri catalogue Pokémon : blocs principaux du plus récent au plus ancien,
+/// puis hors-séries (Pocket, McDonald’s, kits, POP, Autre).
+abstract final class PokemonBlockOrder {
+  static const mainIds = [
+    'me',
+    'sv',
+    'swsh',
+    'sm',
+    'xy',
+    'bw',
+    'col',
+    'hgss',
+    'pl',
+    'dp',
+    'ex',
+    'ecard',
+    'neo',
+    'gym',
+    'base',
+  ];
+
+  static const miscIds = ['tcgp', 'mc', 'tk', 'pop', 'misc'];
+
+  static bool isMisc(String id, String name) {
+    if (miscIds.contains(id)) return true;
+    final n = name.toLowerCase();
+    return n.contains('pocket') ||
+        n.contains('mcdonald') ||
+        n.contains('kit') ||
+        n.contains('pop') ||
+        n == 'autre' ||
+        n == 'other';
+  }
+
+  static int rank(String id, String name) {
+    if (isMisc(id, name)) {
+      final i = miscIds.indexOf(id);
+      return 1000 + (i >= 0 ? i : miscIds.length);
+    }
+    final i = mainIds.indexOf(id);
+    if (i >= 0) return i;
+    return 500;
+  }
+}

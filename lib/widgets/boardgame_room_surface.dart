@@ -142,13 +142,35 @@ class TableSurfacePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final topInset = size.width * 0.11;
-    final outer = Path()
-      ..moveTo(topInset, 14)
-      ..lineTo(size.width - topInset, 14)
-      ..lineTo(size.width - 6, size.height - 14)
-      ..lineTo(6, size.height - 14)
-      ..close();
+    // Insets proportionnels : sur la table courte au pied de l'armoire,
+    // des marges fixes faisaient sortir le feutre du cadre en bois.
+    final topY = (size.height * 0.08).clamp(4.0, 14.0);
+    final bottomY = size.height - (size.height * 0.16).clamp(8.0, 14.0);
+    final outerTopInset = size.width * 0.11;
+    final outerBottomInset = (size.width * 0.012).clamp(4.0, 8.0);
+    final feltPadX = (size.width * 0.018).clamp(10.0, 22.0);
+    final feltPadY = (size.height * 0.12).clamp(6.0, 14.0);
+
+    Path trapezoid({
+      required double topInset,
+      required double bottomInset,
+      required double yTop,
+      required double yBottom,
+    }) {
+      return Path()
+        ..moveTo(topInset, yTop)
+        ..lineTo(size.width - topInset, yTop)
+        ..lineTo(size.width - bottomInset, yBottom)
+        ..lineTo(bottomInset, yBottom)
+        ..close();
+    }
+
+    final outer = trapezoid(
+      topInset: outerTopInset,
+      bottomInset: outerBottomInset,
+      yTop: topY,
+      yBottom: bottomY,
+    );
 
     // Soft contact shadow — RadialGradient on mobile (no MaskFilter.offscreen).
     if (softShadows) {
@@ -178,10 +200,10 @@ class TableSurfacePainter extends CustomPainter {
     }
 
     final frontEdge = Path()
-      ..moveTo(6, size.height - 14)
-      ..lineTo(size.width - 6, size.height - 14)
-      ..lineTo(size.width - 14, size.height)
-      ..lineTo(14, size.height)
+      ..moveTo(outerBottomInset, bottomY)
+      ..lineTo(size.width - outerBottomInset, bottomY)
+      ..lineTo(size.width - outerBottomInset - 8, size.height)
+      ..lineTo(outerBottomInset + 8, size.height)
       ..close();
     canvas.drawPath(frontEdge, Paint()..color = frameDark);
 
@@ -195,12 +217,12 @@ class TableSurfacePainter extends CustomPainter {
         ).createShader(Offset.zero & size),
     );
 
-    final felt = Path()
-      ..moveTo(topInset + 18, 28)
-      ..lineTo(size.width - topInset - 18, 28)
-      ..lineTo(size.width - 26, size.height - 28)
-      ..lineTo(26, size.height - 28)
-      ..close();
+    final felt = trapezoid(
+      topInset: outerTopInset + feltPadX,
+      bottomInset: outerBottomInset + feltPadX,
+      yTop: topY + feltPadY,
+      yBottom: bottomY - feltPadY,
+    );
 
     canvas.save();
     canvas.clipPath(felt);

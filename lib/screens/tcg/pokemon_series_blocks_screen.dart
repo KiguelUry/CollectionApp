@@ -8,13 +8,15 @@ import '../../services/pokemon_tcg_service.dart';
 import '../../services/user_card_collection_service.dart';
 import '../../utils/app_haptics.dart';
 import '../../utils/collection_grid_layout.dart';
+import '../../utils/pokemon_series_labels_fr.dart';
+import '../../utils/tcg_set_image_url.dart';
 import '../home_screen.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/tcg/tcg_set_logo.dart';
 import '../../widgets/ui/loading_placeholder.dart';
 import 'tcg_sets_block_screen.dart';
 
-/// Blocs Pokémon regroupés par langue TCGdex (FR / EN / JA).
+/// Blocs Pokémon du catalogue TCGdex, langue choisie dans l’AppBar.
 class PokemonSeriesBlocksScreen extends StatefulWidget {
   const PokemonSeriesBlocksScreen({super.key});
 
@@ -26,12 +28,8 @@ class PokemonSeriesBlocksScreen extends StatefulWidget {
 class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
   static const _sub = CardSubcategory.pokemon;
 
+  String _lang = PokemonCardLang.fr;
   final Map<String, List<TcgSeriesBlock>> _blocksByLang = {};
-  final Map<String, bool> _expanded = {
-    PokemonCardLang.fr: true,
-    PokemonCardLang.en: false,
-    PokemonCardLang.ja: false,
-  };
   final Map<String, bool> _loadingLang = {};
   Set<String> _ownedSetIds = {};
   String _query = '';
@@ -57,6 +55,7 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
     });
     try {
       final blocks = await PokemonTcgService.fetchBlocks(lang: lang);
+      sortPokemonBlocks(blocks);
       if (!mounted) return;
       setState(() {
         _blocksByLang[lang] = blocks;
@@ -71,8 +70,9 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
     }
   }
 
-  List<TcgSeriesBlock> _visibleBlocks(String lang) {
-    final list = _blocksByLang[lang] ?? [];
+  List<TcgSeriesBlock> _visibleBlocks() {
+    final list = List<TcgSeriesBlock>.from(_blocksByLang[_lang] ?? const []);
+    sortPokemonBlocks(list);
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return list;
     return list
@@ -87,12 +87,65 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
     }).length;
   }
 
+  void _openBlock(TcgSeriesBlock block) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => TcgSetsBlockScreen(
+          subcategory: _sub,
+          block: block,
+          tcgLang: _lang,
+        ),
+      ),
+    ).then((_) => _refreshOwned());
+  }
+
   @override
   Widget build(BuildContext context) {
+    final blocks = _visibleBlocks();
+    final loading = _loadingLang[_lang] == true && blocks.isEmpty;
+    final main = [
+      for (final b in blocks)
+        if (!PokemonBlockOrder.isMisc(b.id, b.displayName)) b,
+    ];
+    final misc = [
+      for (final b in blocks)
+        if (PokemonBlockOrder.isMisc(b.id, b.displayName)) b,
+    ];
+
     return Scaffold(
       appBar: AppAppBar(
         title: _sub.label,
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Langue du catalogue',
+            initialValue: _lang,
+            onSelected: (lang) {
+              setState(() => _lang = lang);
+              _loadLang(lang);
+            },
+            itemBuilder: (ctx) => [
+              for (final lang in PokemonCardLang.all)
+                PopupMenuItem(
+                  value: lang,
+                  child: Text(
+                    '${PokemonCardLang.shortLabel(lang)} · ${PokemonCardLang.label(lang)}',
+                  ),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  Text(
+                    PokemonCardLang.shortLabel(_lang),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const Icon(Icons.arrow_drop_down),
+                ],
+              ),
+            ),
+          ),
           TextButton.icon(
             onPressed: () {
               Navigator.push(
@@ -113,10 +166,8 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          _blocksByLang.clear();
-          for (final lang in PokemonCardLang.all) {
-            if (_expanded[lang] == true) await _loadLang(lang);
-          }
+          _blocksByLang.remove(_lang);
+          await _loadLang(_lang);
           await _refreshOwned();
         },
         child: CustomScrollView(
@@ -125,23 +176,13 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Blocs et séries par langue — chaque langue a son propre catalogue TCGdex.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      decoration: const InputDecoration(
-                        hintText: 'Rechercher un bloc…',
-                        isDense: true,
-                        prefixIcon: Icon(Icons.search, size: 20),
-                      ),
-                      onChanged: (v) => setState(() => _query = v),
-                    ),
-                  ],
+                child: TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Rechercher un bloc…',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.search, size: 20),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
               ),
             ),
@@ -155,134 +196,69 @@ class _PokemonSeriesBlocksScreenState extends State<PokemonSeriesBlocksScreen> {
                   ),
                 ),
               ),
-            for (final lang in PokemonCardLang.all)
-              SliverToBoxAdapter(
-                child: _LangSection(
-                  lang: lang,
-                  expanded: _expanded[lang] ?? false,
-                  loading: _loadingLang[lang] == true,
-                  blocks: _visibleBlocks(lang),
-                  ownedInBlock: _ownedInBlock,
-                  onExpansionChanged: (open) {
-                    setState(() => _expanded[lang] = open);
-                    if (open) _loadLang(lang);
-                  },
-                  onBlockTap: (block) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (ctx) => TcgSetsBlockScreen(
-                          subcategory: _sub,
-                          block: block,
-                          tcgLang: lang,
-                        ),
-                      ),
-                    ).then((_) => _refreshOwned());
-                  },
+            if (loading)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: LoadingPlaceholder(grid: false, count: 2),
                 ),
-              ),
+              )
+            else if (blocks.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Catalogue vide pour cette langue.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  ),
+                ),
+              )
+            else ...[
+              _blockGrid(main),
+              if (misc.isNotEmpty) ...[
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(
+                      'Hors-séries',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    ),
+                  ),
+                ),
+                _blockGrid(misc),
+              ],
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
         ),
       ),
     );
   }
-}
 
-class _LangSection extends StatelessWidget {
-  final String lang;
-  final bool expanded;
-  final bool loading;
-  final List<TcgSeriesBlock> blocks;
-  final int Function(TcgSeriesBlock) ownedInBlock;
-  final ValueChanged<bool> onExpansionChanged;
-  final void Function(TcgSeriesBlock block) onBlockTap;
-
-  const _LangSection({
-    required this.lang,
-    required this.expanded,
-    required this.loading,
-    required this.blocks,
-    required this.ownedInBlock,
-    required this.onExpansionChanged,
-    required this.onBlockTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: ExpansionTile(
-          initiallyExpanded: expanded,
-          onExpansionChanged: onExpansionChanged,
-          leading: CircleAvatar(
-            backgroundColor: CardSubcategory.pokemon.color.withValues(alpha: 0.15),
-            child: Text(
-              PokemonCardLang.shortLabel(lang),
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: CardSubcategory.pokemon.color,
-              ),
-            ),
-          ),
-          title: Text(
-            PokemonCardLang.label(lang),
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          subtitle: loading
-              ? const Text('Chargement…', style: TextStyle(fontSize: 11))
-              : Text(
-                  blocks.isEmpty
-                      ? 'Aucun bloc'
-                      : '${blocks.length} bloc${blocks.length > 1 ? 's' : ''}',
-                  style: const TextStyle(fontSize: 11),
-                ),
-          children: [
-            if (loading)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: LoadingPlaceholder(grid: false, count: 2),
-              )
-            else if (blocks.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'Catalogue vide pour cette langue.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: CollectionGridLayout.gridDelegate(
-                    context,
-                    mobileColumns: 2,
-                    childAspectRatio: 0.92,
-                    spacing: 10,
-                  ),
-                  itemCount: blocks.length,
-                  itemBuilder: (context, i) {
-                    final block = blocks[i];
-                    return _BlockCard(
-                      block: block,
-                      ownedCount: ownedInBlock(block),
-                      onTap: () {
-                        AppHaptics.selection();
-                        onBlockTap(block);
-                      },
-                    );
-                  },
-                ),
-              ),
-          ],
+  Widget _blockGrid(List<TcgSeriesBlock> blocks) {
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      sliver: SliverGrid(
+        gridDelegate: CollectionGridLayout.gridDelegate(
+          context,
+          mobileColumns: 2,
+          childAspectRatio: 0.92,
+          spacing: 10,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, i) {
+            final block = blocks[i];
+            return _BlockCard(
+              block: block,
+              ownedCount: _ownedInBlock(block),
+              onTap: () {
+                AppHaptics.selection();
+                _openBlock(block);
+              },
+            );
+          },
+          childCount: blocks.length,
         ),
       ),
     );
@@ -316,9 +292,7 @@ class _BlockCard extends StatelessWidget {
                   subcategory: CardSubcategory.pokemon,
                   block: block,
                   fallbackColor: color,
-                  fallbackLabel: block.displayName.length > 3
-                      ? block.displayName.substring(0, 2).toUpperCase()
-                      : block.displayName,
+                  fallbackLabel: block.displayName,
                 ),
               ),
               const SizedBox(height: 8),

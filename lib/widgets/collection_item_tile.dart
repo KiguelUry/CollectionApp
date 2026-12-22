@@ -455,10 +455,13 @@ class CollectionItemTile extends StatelessWidget {
           Positioned(
             bottom: 4,
             left: 4,
-            child: GestureDetector(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
               onTap: onMediaFormatTap,
               behavior: HitTestBehavior.opaque,
               child: _mediaFormatBadge(),
+            ),
             ),
           ),
       ],
@@ -743,10 +746,13 @@ class CollectionItemTile extends StatelessWidget {
       ),
     );
     if (onTap == null) return child;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: child,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: child,
+      ),
     );
   }
 
@@ -977,7 +983,9 @@ class CollectionItemTile extends StatelessWidget {
     final location = _locationChipLabel;
     final rating = _bggRatingLabel;
 
-    Widget quantityChip() => GestureDetector(
+    Widget quantityChip() => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
           onTap: () => _showQuantitySheet(context),
           behavior: HitTestBehavior.opaque,
           child: _metaChip(
@@ -985,9 +993,12 @@ class CollectionItemTile extends StatelessWidget {
             suffix: '$_ownedQty',
             color: Colors.lightBlue.shade600,
           ),
+        ),
         );
 
-    Widget valueChip() => GestureDetector(
+    Widget valueChip() => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
           onTap: () => _showValueSheet(context),
           behavior: HitTestBehavior.opaque,
           child: _metaChip(
@@ -995,9 +1006,12 @@ class CollectionItemTile extends StatelessWidget {
             color: Colors.teal.shade500,
             textOnly: true,
           ),
+        ),
         );
 
-    Widget expansionChip() => GestureDetector(
+    Widget expansionChip() => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
           onTap: () => _openExpansionContext(context),
           behavior: HitTestBehavior.opaque,
           child: _metaChip(
@@ -1009,9 +1023,12 @@ class CollectionItemTile extends StatelessWidget {
                 ? Colors.blueGrey.shade500
                 : Colors.green.shade600,
           ),
+        ),
         );
 
-    Widget ratingChip() => GestureDetector(
+    Widget ratingChip() => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
           onTap: () => _showRatingSheet(context),
           behavior: HitTestBehavior.opaque,
           child: _metaChip(
@@ -1020,9 +1037,12 @@ class CollectionItemTile extends StatelessWidget {
             color: _ratingChipColor,
             shrinkSuffix: true,
           ),
+        ),
         );
 
-    Widget locationChip() => GestureDetector(
+    Widget locationChip() => MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
           onTap: () => _showLocationSheet(context),
           behavior: HitTestBehavior.opaque,
           child: _metaChip(
@@ -1034,6 +1054,7 @@ class CollectionItemTile extends StatelessWidget {
                 ? Colors.blue.shade600
                 : Colors.deepOrange.shade400,
           ),
+        ),
         );
 
     if (narrow) {
@@ -1122,7 +1143,9 @@ class CollectionItemTile extends StatelessWidget {
         if (qty && (group || expansions || rating != null || location != null))
           const SizedBox(width: 4),
         if (group)
-          GestureDetector(
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
             onTap: () => _showGroupSheet(context),
             behavior: HitTestBehavior.opaque,
             child: _metaChip(
@@ -1131,10 +1154,13 @@ class CollectionItemTile extends StatelessWidget {
               color: Colors.teal.shade500,
             ),
           ),
+          ),
         if (group && (expansions || rating != null || location != null))
           const SizedBox(width: 4),
         if (expansions)
-          GestureDetector(
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
             onTap: () => _openExpansionContext(context),
             behavior: HitTestBehavior.opaque,
             child: _metaChip(
@@ -1146,6 +1172,7 @@ class CollectionItemTile extends StatelessWidget {
                   ? Colors.blueGrey.shade500
                   : Colors.green.shade600,
             ),
+          ),
           ),
         if (expansions && (rating != null || location != null))
           const SizedBox(width: 4),
@@ -1741,10 +1768,13 @@ class _TcgCardTileChromeState extends State<_TcgCardTileChrome> {
       ),
     );
     if (onTap == null) return child;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: child,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: child,
+      ),
     );
   }
 }

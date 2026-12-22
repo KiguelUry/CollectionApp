@@ -5,6 +5,7 @@ import '../../models/collection_item.dart';
 import '../../models/pokemon_card_lang.dart';
 import '../../models/tcg_completion_summary.dart';
 import '../../models/tcg_set_info.dart';
+import '../../services/onepiece_tcg_service.dart';
 import '../../services/pokemon_tcg_service.dart';
 import '../../services/tcg_completion_service.dart';
 import '../../utils/tcg_catalog_nav.dart';
@@ -74,13 +75,58 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
     for (final stat in stats.where((s) => s.hasCards)) {
       try {
         final blocks = await _loadBlocks(stat.subcategory);
-        catalog[stat.subcategory] = [
+        var sets = [
           for (final block in blocks) ...block.sets,
         ];
+        if (stat.subcategory == CardSubcategory.onepiece) {
+          sets = await _withOnePieceTotals(sets, stat);
+        }
+        catalog[stat.subcategory] = sets;
       } catch (_) {}
     }
     if (catalog.isEmpty) return stats;
     return TcgCompletionService.applyCatalog(stats: stats, catalog: catalog);
+  }
+
+  Future<List<TcgSetInfo>> _withOnePieceTotals(
+    List<TcgSetInfo> sets,
+    TcgSubcategoryStats stat,
+  ) async {
+    final ownedKeys = {
+      for (final row in stat.topSets) ...[
+        row.setKey.toLowerCase(),
+        if (row.setCode != null) row.setCode!.toLowerCase(),
+        if (row.setName != null) row.setName!.toLowerCase(),
+        if (row.catalogId != null) row.catalogId!.toLowerCase(),
+      ],
+    };
+    final out = <TcgSetInfo>[];
+    for (final set in sets) {
+      final touched = ownedKeys.contains(set.id.toLowerCase()) ||
+          ownedKeys.contains(set.displayName.toLowerCase()) ||
+          (set.code != null && ownedKeys.contains(set.code!.toLowerCase()));
+      if (!touched || (set.totalCards != null && set.totalCards! > 0)) {
+        out.add(set);
+        continue;
+      }
+      final total = await OnepieceTcgService.fetchSetCardCount(set.id);
+      out.add(
+        total == null
+            ? set
+            : TcgSetInfo(
+                id: set.id,
+                name: set.name,
+                nameFr: set.nameFr,
+                code: set.code,
+                seriesName: set.seriesName,
+                imageUrl: set.imageUrl,
+                symbolUrl: set.symbolUrl,
+                releaseDate: set.releaseDate,
+                totalCards: total,
+              ),
+      );
+    }
+    return out;
   }
 
   Future<List<TcgSeriesBlock>> _loadBlocks(CardSubcategory sub) {
@@ -119,6 +165,10 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
     final totalOwned = _stats.fold<int>(0, (sum, s) => sum + s.ownedCards);
     final active = _stats.where((s) => s.hasCards).toList();
     final empty = _stats.where((s) => !s.hasCards).toList();
+    final setsTouched =
+        active.fold<int>(0, (sum, s) => sum + s.setsTouched);
+    final keyFigures =
+        '$totalOwned carte${totalOwned > 1 ? 's' : ''} · $setsTouched set${setsTouched > 1 ? 's' : ''} touché${setsTouched > 1 ? 's' : ''} · ${active.length} univers';
 
     return Scaffold(
       appBar: AppAppBar(
@@ -156,24 +206,13 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      totalOwned == 1
-                                          ? '1 carte cataloguée'
-                                          : '$totalOwned cartes cataloguées',
+                                      keyFigures,
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium
                                           ?.copyWith(
                                             fontWeight: FontWeight.bold,
                                           ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Progression par set visible dans chaque extension '
-                                      '(badge possédé / total quand le catalogue le fournit).',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
                                     ),
                                     const SizedBox(height: 12),
                                     OutlinedButton.icon(
@@ -389,7 +428,7 @@ class _SetProgressTile extends StatelessWidget {
         code.isNotEmpty &&
         code.toLowerCase() != row.displayName.toLowerCase();
     final trailing = row.hasCatalogTotal
-        ? '${row.owned} / ${row.totalCards} · ${row.percent} %'
+        ? '${row.owned} / ${row.totalCards} · ${row.percentLabel}'
         : (row.owned == 1 ? '1 carte' : '${row.owned} cartes');
 
     return Padding(
