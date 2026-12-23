@@ -27,18 +27,14 @@ abstract final class CollectionGridLayout {
   static int crossAxisCount(BuildContext context, {int mobile = 3}) =>
       columns(context, mobile: mobile);
 
-  /// Vinyles / CD : 2 colonnes sous 640 px pour garder les puces lisibles.
+  /// Vinyles / CD : 3 colonnes par défaut sur GSM, 2 si l'utilisateur l'a choisi.
   static int mediaMobileColumns(BuildContext context, int preferred) {
-    final cols = preferred.clamp(2, 3);
-    if (MediaQuery.sizeOf(context).width < 640) return 2;
-    return cols;
+    return preferred.clamp(2, 3);
   }
 
-  /// Cartes TCG : 2 colonnes sous 640 px pour le nom et les puces.
+  /// Cartes TCG : même densité mobile que les autres collections.
   static int tcgMobileColumns(BuildContext context, int preferred) {
-    final cols = preferred.clamp(2, 3);
-    if (MediaQuery.sizeOf(context).width < 640) return 2;
-    return cols;
+    return preferred.clamp(2, 3);
   }
 
   static int hubColumns(BuildContext context) =>
@@ -63,10 +59,23 @@ abstract final class CollectionGridLayout {
     return w.clamp(1280.0, 1680.0);
   }
 
-  /// Grille des séries livres (Collection et Wishlist) : même densité PC / mobile.
+  /// Grille des séries livres. [mobileColumns] 3 par défaut sur GSM.
+  static SliverGridDelegate bookSeriesDelegateFor(
+    BuildContext context, {
+    int mobileColumns = 3,
+  }) {
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns(context, mobile: mobileColumns.clamp(2, 3)),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 0.58,
+    );
+  }
+
+  /// Conservé pour les appels historiques : densité compacte 3 colonnes mobile.
   static const SliverGridDelegate bookSeriesDelegate =
       SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: 210,
+    maxCrossAxisExtent: 128,
     mainAxisSpacing: 10,
     crossAxisSpacing: 10,
     childAspectRatio: 0.58,
@@ -78,10 +87,10 @@ abstract final class CollectionGridLayout {
   static const double gridMainSpacing = 7;
 
   /// Hauteur max du pied de tuile (titre + stats + 2 rangées d'icônes).
-  static const double boardgameMaxFooterHeight = 94;
+  static const double boardgameMaxFooterHeight = 98;
 
-  /// Pied media : titre + artiste + 2 rangées de puces fixes.
-  static const double mediaMaxFooterHeight = 113;
+  /// Pied media : titre + artiste + puces (lieu sur sa propre ligne en étroit).
+  static const double mediaMaxFooterHeight = 132;
 
   /// Artwork TCG (63×88) + pied nom / set / puces.
   static const double tcgCardArtAspect = 63 / 88;

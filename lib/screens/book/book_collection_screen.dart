@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../constants/book_accent.dart';
 import '../../models/book_author_group.dart';
@@ -14,6 +15,7 @@ import '../../services/book_series_service.dart';
 import '../../services/books_collection_cache.dart';
 import '../../services/books_migration_service.dart';
 import '../../services/collection_refresh.dart';
+import '../../services/image_resume_service.dart';
 import '../../services/group_service.dart';
 import '../../utils/book_collection_visibility.dart';
 import '../../utils/book_series_focus.dart';
@@ -66,7 +68,8 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
   bool _loading = true;
   BookSubcategory? _filterSub;
   _BookCollectionViewMode _viewMode = _BookCollectionViewMode.bySeries;
-  _BookLayoutMode _layout = _BookLayoutMode.grid;
+  _BookLayoutMode _layout = _BookLayoutMode.gridCompact;
+  static const _bookColumnsKey = 'book_collection_mobile_columns_v1';
   _BookSeriesSort _sort = _BookSeriesSort.alpha;
   CollectionListFilters _focusFilters = CollectionListFilters();
   Map<String, String> _groupNamesById = {};
@@ -77,6 +80,7 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
     super.initState();
     CollectionRefresh.instance.addListener(_onCollectionRefresh);
     _loadGroups();
+    unawaited(_loadBookColumns());
     // Cache frais → 0 requête. Sinon charge (ou refresh silencieux si périmé).
     final cached = _cache.entries;
     if (cached != null && cached.isNotEmpty) {
@@ -97,6 +101,20 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
     } else {
       _load();
     }
+  }
+
+  Future<void> _loadBookColumns() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cols = prefs.getInt(_bookColumnsKey);
+    if (!mounted || cols == null) return;
+    setState(() {
+      _layout = cols == 2 ? _BookLayoutMode.grid : _BookLayoutMode.gridCompact;
+    });
+  }
+
+  Future<void> _persistBookColumns(int columns) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_bookColumnsKey, columns);
   }
 
   void _onCollectionRefresh() {
@@ -758,31 +776,18 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
   }
 
   Widget _layoutToggle() {
-    final (icon, tip) = switch (_layout) {
-      _BookLayoutMode.grid => (
-          Icons.grid_view_outlined,
-          'Grille 2 col. → compacte',
-        ),
-      _BookLayoutMode.gridCompact => (
-          Icons.apps_outlined,
-          'Grille compacte → liste',
-        ),
-      _BookLayoutMode.list => (
-          Icons.view_list_outlined,
-          'Liste → grille 2 col.',
-        ),
-    };
+    final compact = _layout != _BookLayoutMode.grid;
     return IconButton(
-      tooltip: tip,
-      icon: Icon(icon),
-      onPressed: () => setState(() {
-        _layout = switch (_layout) {
-          _BookLayoutMode.grid => _BookLayoutMode.gridCompact,
-          _BookLayoutMode.gridCompact => _BookLayoutMode.list,
-          _BookLayoutMode.list => _BookLayoutMode.grid,
-        };
-        _viewMode = _BookCollectionViewMode.bySeries;
-      }),
+      tooltip: compact ? '3 col. → 2 col.' : '2 col. → 3 col.',
+      icon: Icon(compact ? Icons.apps_outlined : Icons.grid_view_outlined),
+      onPressed: () {
+        final next = compact ? _BookLayoutMode.grid : _BookLayoutMode.gridCompact;
+        setState(() {
+          _layout = next;
+          _viewMode = _BookCollectionViewMode.bySeries;
+        });
+        unawaited(_persistBookColumns(next == _BookLayoutMode.grid ? 2 : 3));
+      },
     );
   }
 
@@ -857,7 +862,10 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
     final focusActive = BookSeriesFocus.scopeIsActive(_focusFilters);
 
     final body = RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () async {
+          await ImageResumeService.instance.retryFailedCovers();
+          await _load();
+        },
         color: BookAccent.primary,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -1055,7 +1063,10 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       sliver: SliverGrid(
-        gridDelegate: CollectionGridLayout.bookSeriesDelegate,
+        gridDelegate: CollectionGridLayout.bookSeriesDelegateFor(
+          context,
+          mobileColumns: 2,
+        ),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final entry = visible[index];
@@ -1145,7 +1156,8 @@ class _BookCollectionScreenState extends State<BookCollectionScreen> {
               coverFirst: true,
               showGroupBadge: false,
               onTap: () => _openBook(item),
-              onDelete: () => _confirmDeleteBook(item),
+              onLongPress: () => _confirmDeleteBook(item),
+              onSecondaryTap: () => _confirmDeleteBook(item),
             );
           },
           childCount: books.length,

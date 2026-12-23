@@ -61,10 +61,9 @@ Future<void> _pumpTile(
   required CollectionItem item,
   int ownedQuantity = 1,
   bool showDuplicateBadge = false,
-  VoidCallback? onDelete,
 }) async {
   await _setSize(tester, screen);
-  final columns = screen.width < 640 ? 2 : 7;
+  final columns = screen.width < 640 ? 3 : 7;
   final tileSize = _cardTileSize(screen, columns: columns);
   await tester.pumpWidget(
     MaterialApp(
@@ -79,7 +78,6 @@ Future<void> _pumpTile(
               totalQuantity: ownedQuantity,
               ownedQuantity: ownedQuantity,
               showDuplicateBadge: showDuplicateBadge,
-              onDelete: onDelete,
             ),
           ),
         ),
@@ -188,7 +186,6 @@ void main() {
           tester,
           screen: const Size(360, 800),
           item: _card(),
-          onDelete: () {},
         );
 
         expect(tester.takeException(), isNull);
@@ -222,7 +219,6 @@ void main() {
         item: _card(quantity: 2),
         ownedQuantity: 2,
         showDuplicateBadge: true,
-        onDelete: () {},
       );
       expect(tester.takeException(), isNull);
       expect(find.text('×2'), findsOneWidget);
@@ -249,7 +245,6 @@ void main() {
         ),
         ownedQuantity: 3,
         showDuplicateBadge: true,
-        onDelete: () {},
       );
       expect(tester.takeException(), isNull);
       expect(find.text('×3'), findsOneWidget);

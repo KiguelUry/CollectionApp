@@ -82,6 +82,9 @@ class CoverProxyQueue {
     _failUntil.clear();
   }
 
+  /// Lève le cooldown d'échec sans jeter les octets déjà en session.
+  void clearFailures() => _failUntil.clear();
+
   Future<Uint8List?> load(String url) {
     final cached = _sessionBytes[url];
     if (cached != null) return Future<Uint8List?>.value(cached);

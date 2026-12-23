@@ -327,12 +327,11 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 168,
-                height: 281,
+                height: 320,
                 child: CollectionItemTile(
                   item: _album(),
                   category: CollectionCategory.media,
                   boardgameQuickEditGroups: const [],
-                  onDelete: () {},
                 ),
               ),
             ),
@@ -370,7 +369,7 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 190,
-                height: 303,
+                height: 330,
                 child: CollectionItemTile(
                   item: _album(
                     rating: 4.5,

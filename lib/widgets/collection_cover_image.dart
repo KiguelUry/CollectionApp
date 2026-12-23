@@ -3,6 +3,7 @@ import 'package:cached_network_image_platform_interface/cached_network_image_pla
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../services/cover_image_recovery.dart';
 import '../services/cover_proxy_queue.dart';
 import '../services/image_edge_color_cache.dart';
 import '../services/image_resume_service.dart';
@@ -12,7 +13,11 @@ import 'fail_safe_network_image.dart';
 import 'queued_cover_image.dart';
 
 export 'fail_safe_network_image.dart'
-    show kFailedImageUrls, markImageUrlFailed, clearFailedImageUrls;
+    show
+        kFailedImageUrls,
+        markImageUrlFailed,
+        clearFailedImageUrls,
+        evictNetworkImageKey;
 
 /// Couverture nette (cache disque + mémoire, ratio livre, URLs adaptées).
 ///
@@ -72,6 +77,8 @@ class CollectionCoverImage extends StatelessWidget {
             size: thumbSize.clamp(64, compact ? 300 : 600),
           )
         : url;
+    trackCoverUrl(thumb);
+    trackCoverUrl(url);
 
     if (kFailedImageUrls.contains(thumb) || kFailedImageUrls.contains(url)) {
       return _wrap(padded, _fallback());
@@ -135,6 +142,8 @@ class CollectionCoverImage extends StatelessWidget {
         placeholder: (_, _) => _fallback(child: const SizedBox.shrink()),
         errorWidget: (context, failedUrl, _) {
           // Soft : après resume / 502, on réessaie bientôt (pas un ban 6h).
+          evictNetworkImageKey(failedUrl);
+          evictNetworkImageKey(thumb);
           markImageUrlFailed(failedUrl, soft: true);
           markImageUrlFailed(thumb, soft: true);
           return _fallback();
@@ -198,6 +207,8 @@ class CollectionCoverImage extends StatelessWidget {
         ),
       ),
       errorWidget: (_, failedUrl, _) {
+        evictNetworkImageKey(failedUrl);
+        evictNetworkImageKey(displayUrl);
         markImageUrlFailed(failedUrl, soft: true);
         markImageUrlFailed(displayUrl, soft: true);
         return _fallback();

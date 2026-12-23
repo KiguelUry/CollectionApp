@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Préférences d'affichage communes aux grilles de collection.
@@ -6,13 +7,19 @@ class CollectionDisplayPreferences {
   static final CollectionDisplayPreferences instance =
       CollectionDisplayPreferences._();
 
-  static const _keyGridColumns = 'collection_grid_mobile_columns_v1';
+  static const _keyGridColumns = 'collection_grid_mobile_columns_v2';
 
   int _gridMobileColumns = 3;
   bool _loaded = false;
 
   /// Colonnes sur mobile / web étroit (2 = grandes pochettes, 3 = densité).
   int get gridMobileColumns => _gridMobileColumns.clamp(2, 3);
+
+  @visibleForTesting
+  void resetForTest() {
+    _loaded = false;
+    _gridMobileColumns = 3;
+  }
 
   Future<void> load() async {
     if (_loaded) return;

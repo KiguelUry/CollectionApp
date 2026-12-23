@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../services/cover_proxy_queue.dart';
+import '../services/image_resume_service.dart';
 
 /// Affiche une couverture en passant par [CoverProxyQueue] (plafond + retry).
 class QueuedCoverImage extends StatefulWidget {
@@ -32,11 +33,29 @@ class QueuedCoverImage extends StatefulWidget {
 class _QueuedCoverImageState extends State<QueuedCoverImage> {
   Uint8List? _bytes;
   bool _failed = false;
+  int _seenGeneration = 0;
 
   @override
   void initState() {
     super.initState();
+    _seenGeneration = ImageResumeService.instance.generation;
+    ImageResumeService.instance.addListener(_onResume);
     _load(rebuild: false);
+  }
+
+  @override
+  void dispose() {
+    ImageResumeService.instance.removeListener(_onResume);
+    super.dispose();
+  }
+
+  void _onResume() {
+    final gen = ImageResumeService.instance.generation;
+    if (gen == _seenGeneration) return;
+    _seenGeneration = gen;
+    _bytes = null;
+    _failed = false;
+    _load(rebuild: true);
   }
 
   @override

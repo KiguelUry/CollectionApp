@@ -57,7 +57,7 @@ void main() {
     expect(mediaWishlistSuggestionsTitle(8), 'Suggestions Discogs (8)');
   });
 
-  testWidgets('grille vinyles : 2 colonnes sous 640 px', (tester) async {
+  testWidgets('grille vinyles : 3 colonnes sous 640 px', (tester) async {
     await _setSize(tester, const Size(360, 800));
     late int mobileCols;
     late int desktopCols;
@@ -71,7 +71,7 @@ void main() {
         ),
       ),
     );
-    expect(mobileCols, 2);
+    expect(mobileCols, 3);
 
     await _setSize(tester, const Size(1440, 900));
     await tester.pumpWidget(
@@ -97,12 +97,11 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 168,
-                height: 281,
+                height: 320,
                 child: CollectionItemTile(
                   item: _album(),
                   category: CollectionCategory.media,
                   boardgameQuickEditGroups: const [],
-                  onDelete: () {},
                 ),
               ),
             ),
@@ -142,7 +141,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: 190,
-              height: 303,
+              height: 340,
               child: CollectionItemTile(
                 item: _album(rating: 4.5, location: 'Salon'),
                 category: CollectionCategory.media,
@@ -173,7 +172,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 168,
-            height: 281,
+            height: 320,
             child: CollectionItemTile(
               item: _album(wishlist: true),
               category: CollectionCategory.media,

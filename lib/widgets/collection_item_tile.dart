@@ -49,7 +49,6 @@ class CollectionItemTile extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onSecondaryTap;
-  final VoidCallback? onDelete;
   final FriendOverlapKind? overlapKind;
   final bool coverFirst;
   final Map<String, String>? groupNamesById;
@@ -85,7 +84,6 @@ class CollectionItemTile extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
-    this.onDelete,
     this.overlapKind,
     this.coverFirst = false,
     this.groupNamesById,
@@ -370,12 +368,6 @@ class CollectionItemTile extends StatelessWidget {
               size: 15,
             ),
           ),
-        if (onDelete != null && !_isMedia)
-          Positioned(
-            top: 4,
-            right: 4,
-            child: _quickDeleteButton(),
-          ),
         ?_overlapBadge,
         if (item.isOnLoan && !item.isSold)
           Positioned(
@@ -567,6 +559,48 @@ class CollectionItemTile extends StatelessWidget {
           ),
         );
 
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    Widget placeChip({int flex = 1}) => chip(
+          key: const ValueKey('media_chip_place'),
+          icon: item.isOnLoan
+              ? Icons.handshake_outlined
+              : Icons.place_outlined,
+          label: place,
+          color: item.isOnLoan
+              ? Colors.blue.shade400
+              : Colors.deepOrange.shade300,
+          flex: flex,
+          onTap: () => showBoardgameTileLocationSheet(
+            context,
+            item: item,
+            groups: boardgameQuickEditGroups ?? const [],
+            readOnly: readOnly,
+          ),
+        );
+    Widget ratingChip() => _mediaChip(
+          key: const ValueKey('media_chip_rating'),
+          icon: Icons.star_rounded,
+          label: ratingLabel,
+          color: Colors.amber.shade400,
+          onTap: () => showBoardgameTileRatingSheet(
+            context,
+            item: item,
+            readOnly: readOnly,
+          ),
+        );
+    Widget seenChip() => chip(
+          key: const ValueKey('media_chip_seen'),
+          icon: Icons.euro_rounded,
+          label: seenLabel,
+          color: Colors.teal.shade400,
+          onTap: () => showWishlistBudgetSheet(
+            context,
+            item: item,
+            readOnly: readOnly,
+            onItemUpdated: (_) {},
+          ),
+        );
+
     return SizedBox(
       height: CollectionGridLayout.mediaMaxFooterHeight - 5,
       child: Column(
@@ -599,77 +633,69 @@ class CollectionItemTile extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 4),
-          SizedBox(
-            height: _metaRowHeight,
-            child: Row(
-              children: [
-                chip(
-                  key: const ValueKey('media_chip_place'),
-                  icon: item.isOnLoan
-                      ? Icons.handshake_outlined
-                      : Icons.place_outlined,
-                  label: place,
-                  color: item.isOnLoan
-                      ? Colors.blue.shade400
-                      : Colors.deepOrange.shade300,
-                  flex: 3,
-                  onTap: () => showBoardgameTileLocationSheet(
-                    context,
-                    item: item,
-                    groups: boardgameQuickEditGroups ?? const [],
-                    readOnly: readOnly,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 52,
-                  child: _mediaChip(
-                    key: const ValueKey('media_chip_rating'),
-                    icon: Icons.star_rounded,
-                    label: ratingLabel,
-                    color: Colors.amber.shade400,
-                    onTap: () => showBoardgameTileRatingSheet(
-                      context,
-                      item: item,
-                      readOnly: readOnly,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 2),
-          SizedBox(
-            height: _metaRowHeight,
-            child: Row(
-              children: [
-                if (item.isWishlist) ...[
-                  chip(
-                    key: const ValueKey('media_chip_seen'),
-                    icon: Icons.euro_rounded,
-                    label: seenLabel,
-                    color: Colors.teal.shade400,
-                    onTap: () => showWishlistBudgetSheet(
-                      context,
-                      item: item,
-                      readOnly: readOnly,
-                      onItemUpdated: (_) {},
-                    ),
-                  ),
+          if (narrow) ...[
+            SizedBox(
+              height: _metaRowHeight,
+              child: Row(
+                children: [
+                  if (item.isWishlist) seenChip() else pressingChip(),
                   const SizedBox(width: 4),
                   gradeChip(),
-                  const SizedBox(width: 4),
-                  pressingChip(),
-                ] else ...[
-                  pressingChip(),
-                  const SizedBox(width: 4),
-                  gradeChip(),
-                  const SizedBox(width: 4),
-                  colorChip(),
                 ],
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: _metaRowHeight,
+              child: Row(
+                children: [
+                  if (item.isWishlist)
+                    pressingChip()
+                  else
+                    colorChip(),
+                  const SizedBox(width: 4),
+                  Expanded(child: ratingChip()),
+                ],
+              ),
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: _metaRowHeight,
+              child: Row(children: [placeChip()]),
+            ),
+          ] else ...[
+            SizedBox(
+              height: _metaRowHeight,
+              child: Row(
+                children: [
+                  placeChip(flex: 3),
+                  const SizedBox(width: 4),
+                  SizedBox(width: 52, child: ratingChip()),
+                ],
+              ),
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: _metaRowHeight,
+              child: Row(
+                children: [
+                  if (item.isWishlist) ...[
+                    seenChip(),
+                    const SizedBox(width: 4),
+                    gradeChip(),
+                    const SizedBox(width: 4),
+                    pressingChip(),
+                  ] else ...[
+                    pressingChip(),
+                    const SizedBox(width: 4),
+                    gradeChip(),
+                    const SizedBox(width: 4),
+                    colorChip(),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1243,25 +1269,6 @@ class CollectionItemTile extends StatelessWidget {
     );
   }
 
-  Widget _quickDeleteButton() {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        onTap: onDelete,
-        borderRadius: BorderRadius.circular(8),
-        child: const Padding(
-          padding: EdgeInsets.all(4),
-          child: Icon(
-            Icons.delete_outline,
-            size: 15,
-            color: Colors.white,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildImage() {
     Widget image;
     if (item.imageUrl != null) {
@@ -1341,7 +1348,7 @@ class CollectionItemTile extends StatelessWidget {
     // À droite pour ne pas masquer / confondre avec le cœur favori (lecture seule).
     return Positioned(
       top: 4,
-      right: onDelete != null ? 32 : 4,
+      right: 4,
       child: _badge(label, color),
     );
   }

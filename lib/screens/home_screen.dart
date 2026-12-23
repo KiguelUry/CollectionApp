@@ -43,6 +43,7 @@ import '../services/location_service.dart';
 import '../services/collection_refresh.dart';
 import '../services/tag_service.dart';
 import '../widgets/category_collection_tab_pane.dart';
+import '../navigation/add_flow_navigation.dart';
 import '../navigation/app_navigation.dart';
 import '../widgets/category_collection_header.dart';
 import '../widgets/category_collection_shell.dart';
@@ -1062,22 +1063,26 @@ class _HomeScreenState extends State<HomeScreen>
   }) async {
     if (!mounted) return;
 
+    BuildContext? loaderContext;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => const PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 20),
-              Flexible(child: Text('Chargement des infos BGG…')),
-            ],
+      builder: (ctx) {
+        loaderContext = ctx;
+        return const PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(width: 20),
+                Flexible(child: Text('Chargement des infos BGG…')),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     final bggId = bggGame['id']!;
@@ -1087,7 +1092,10 @@ class _HomeScreenState extends State<HomeScreen>
         : await BggService.fetchCommunityGallery(bggId);
 
     if (!mounted) return;
-    Navigator.pop(context); // ferme le loader
+    final loader = loaderContext;
+    if (loader != null && loader.mounted) {
+      Navigator.pop(loader); // ferme le loader
+    }
 
     final detailTitle = details?['title']?.toString().trim() ?? '';
     final searchTitle = bggGame['title']?.trim() ?? '';
@@ -1103,7 +1111,6 @@ class _HomeScreenState extends State<HomeScreen>
       bggDetails: details,
       photos: photos,
       showBackToSearch: fromSearch,
-      closesTwoDialogs: fromSearch,
     );
   }
 
@@ -1124,7 +1131,6 @@ class _HomeScreenState extends State<HomeScreen>
           imageUrl: filled['image_url']!.isEmpty ? null : filled['image_url'],
           subcategory: subcategory.dbValue,
           metadata: BookCatalogService.metadataFromLookup(filled),
-          closesTwoDialogs: true,
         );
       },
     );
@@ -1253,7 +1259,6 @@ class _HomeScreenState extends State<HomeScreen>
     Map<String, dynamic>? bggDetails,
     List<BggGalleryPhoto>? photos,
     bool showBackToSearch = false,
-    bool closesTwoDialogs = false,
   }) {
     final year = bggDetails?['year_published'] is int
         ? bggDetails!['year_published'] as int
@@ -1301,7 +1306,6 @@ class _HomeScreenState extends State<HomeScreen>
             metadata: metadata,
             bggId: bggId,
             bggDetails: bggDetails,
-            closesTwoDialogs: closesTwoDialogs,
           );
         },
       ),
@@ -1352,7 +1356,6 @@ class _HomeScreenState extends State<HomeScreen>
     Map<String, dynamic>? metadata,
     String? bggId,
     Map<String, dynamic>? bggDetails,
-    bool closesTwoDialogs = false,
   }) async {
     final client = Supabase.instance.client;
     final userId = client.auth.currentUser!.id;
@@ -1524,15 +1527,26 @@ class _HomeScreenState extends State<HomeScreen>
       CollectionRefresh.instance.bump();
 
       if (!mounted) return;
-      if (!dialogContext.mounted) return;
-      Navigator.pop(dialogContext);
-      if (closesTwoDialogs && context.mounted && Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      popBackToHostPage(context);
+      await _reloadItemsFromDb(force: true);
+      if (!mounted) return;
+      final addedToWishlist = options.isWishlist;
+      final viewingWishlist = _tabController.index == 1;
+      final otherTab = addedToWishlist != viewingWishlist;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: otherTab
+              ? SnackBarAction(
+                  label: 'Voir',
+                  onPressed: () {
+                    if (!mounted) return;
+                    _tabController.animateTo(addedToWishlist ? 1 : 0);
+                  },
+                )
+              : null,
+        ),
+      );
     } on PostgrestException catch (e) {
       if (mounted) {
         final msg = ProfileService.isMissingProfileFk(e)

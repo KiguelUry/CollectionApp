@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../widgets/fail_safe_network_image.dart';
+import 'cover_image_recovery.dart';
+import 'image_resume_visibility.dart';
 
-/// Au retour au premier plan : les URLs marquées « failed » restent blanches.
-/// On purge le ban soft/hard et on notifie l'UI — **sans** vider tout le
-/// ImageCache à chaque alt-tab (sinon clignotement permanent sur web).
+/// Au retour au premier plan : les jaquettes en échec restent des carrés
+/// de couleur (fond [EdgeTintedCoverPad]) tant que le widget garde l'erreur.
+/// On lève le ban, on évince les clés ImageCache et on demande un reload.
 class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
   ImageResumeService._();
   static final instance = ImageResumeService._();
@@ -14,6 +15,7 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
   int _generation = 0;
   DateTime? _lastPurge;
   DateTime? _lastBackgroundAt;
+  bool _hadFailures = false;
 
   /// Incrémenté quand on force un rechargement des couvertures.
   int get generation => _generation;
@@ -22,6 +24,7 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
     if (_bound) return;
     _bound = true;
     WidgetsBinding.instance.addObserver(this);
+    bindCoverVisibility(_onBecameVisible);
   }
 
   @override
@@ -33,6 +36,13 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
     super.dispose();
   }
 
+  void noteFailure() => _hadFailures = true;
+
+  /// Pull-to-refresh : vide les échecs et force le rechargement des jaquettes.
+  Future<void> retryFailedCovers() async {
+    _recover(forceReload: true);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
@@ -42,7 +52,10 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
       return;
     }
     if (state != AppLifecycleState.resumed) return;
+    _onBecameVisible();
+  }
 
+  void _onBecameVisible() {
     final now = DateTime.now();
     // Alt-tab / focus web : debounce pour éviter le flash permanent.
     if (_lastPurge != null &&
@@ -57,12 +70,20 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
         : now.difference(_lastBackgroundAt!);
     _lastBackgroundAt = null;
 
-    clearFailedImageUrls();
+    final shouldReload = _hadFailures || away > const Duration(seconds: 2);
+    _recover(forceReload: shouldReload, away: away);
+  }
+
+  void _recover({required bool forceReload, Duration away = Duration.zero}) {
+    evictFailedCoverImages();
+    _hadFailures = false;
 
     try {
       final cache = PaintingBinding.instance.imageCache;
-      // Pause courte (alt-tab) : pas de clear cache → pas de clignotement.
-      if (away > const Duration(seconds: 45)) {
+      // Les textures Web décodées peuvent rester blanches après veille PWA.
+      if (kIsWeb && (forceReload || away > const Duration(seconds: 2))) {
+        cache.clearLiveImages();
+      } else if (away > const Duration(seconds: 45)) {
         cache.clearLiveImages();
       }
       if (kIsWeb && away > const Duration(minutes: 3)) {
@@ -70,9 +91,7 @@ class ImageResumeService with WidgetsBindingObserver, ChangeNotifier {
       }
     } catch (_) {}
 
-    // Rebuild couvertures seulement si on a vraiment quitté un moment
-    // ou s'il y avait des URLs en échec (déjà purgées).
-    if (away > const Duration(seconds: 8)) {
+    if (forceReload) {
       _generation++;
       notifyListeners();
     }

@@ -231,7 +231,8 @@ class _UserListDetailScreenState extends State<UserListDetailScreen> {
                                           ItemDetailScreen(item: item),
                                     ),
                                   ),
-                                  onDelete: () => _removeItem(item),
+                                  onLongPress: () => _removeItem(item),
+                                  onSecondaryTap: () => _removeItem(item),
                                 );
                               },
                               childCount: bundle.items.length,

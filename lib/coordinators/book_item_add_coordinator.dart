@@ -7,7 +7,7 @@ import '../models/book_subcategory.dart';
 import '../models/book_volume.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
-import '../screens/book_series_detail_screen.dart';
+import '../navigation/add_flow_navigation.dart';
 import '../services/book_series_service.dart';
 import '../services/books_collection_cache.dart';
 import '../services/collection_refresh.dart';
@@ -138,12 +138,7 @@ class BookItemAddCoordinator {
         ),
       ),
     );
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BookSeriesDetailScreen(seriesId: series.id),
-      ),
-    );
+    if (context.mounted) popBackToHostPage(context);
   }
 
   /// Ajout série depuis la recherche : popup possession immédiat, reste sur la page.
@@ -894,12 +889,7 @@ class BookItemAddCoordinator {
               const SnackBar(content: Text('Série ajoutée à ta Wishlist')),
             );
           }
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => BookSeriesDetailScreen(seriesId: resolved.seriesId),
-            ),
-          );
+          if (context.mounted) popBackToHostPage(context);
           CollectionRefresh.instance.bump();
           return;
         }
@@ -1030,19 +1020,10 @@ class BookItemAddCoordinator {
 
       CollectionRefresh.instance.bump();
       if (context.mounted) {
-        Navigator.pop(dialogContext);
+        popBackToHostPage(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
         );
-        if (seriesId != null) {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (ctx) => BookSeriesDetailScreen(seriesId: seriesId),
-            ),
-          );
-          CollectionRefresh.instance.bump();
-        }
       }
     } on PostgrestException catch (e) {
       if (context.mounted) {

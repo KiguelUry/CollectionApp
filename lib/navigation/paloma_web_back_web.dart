@@ -26,7 +26,7 @@ class PalomaWebBack {
 
   static bool _installed = false;
   static bool _rootArmed = false;
-  static bool _ignoreNextPopState = false;
+  static int _ignorePopStates = 0;
   static bool _handlingBrowserPop = false;
   static int _extraDepth = 0;
 
@@ -41,7 +41,10 @@ class PalomaWebBack {
   static void noteUiPop() {
     if (_extraDepth <= 0) return;
     _extraDepth -= 1;
-    _ignoreNextPopState = true;
+    // Plusieurs dialogues peuvent se fermer avant le premier popstate.
+    // Un booléen n'ignorerait que le premier Retour et le suivant
+    // dépilerait l'écran Collection / Wishlist.
+    _ignorePopStates += 1;
     web.window.history.back();
   }
 
@@ -63,8 +66,8 @@ class PalomaWebBack {
 
   static void _onPopState(web.Event event) {
     event.stopImmediatePropagation();
-    if (_ignoreNextPopState) {
-      _ignoreNextPopState = false;
+    if (_ignorePopStates > 0) {
+      _ignorePopStates -= 1;
       return;
     }
     if (_extraDepth > 0) {

@@ -27,6 +27,7 @@ import '../utils/holder_filter.dart';
 import '../utils/owned_quantity_index.dart';
 import '../utils/tcg_rarity_order.dart';
 import '../services/friend_loan_lookup.dart';
+import '../services/image_resume_service.dart';
 import '../utils/friend_catalog_match.dart';
 import '../utils/media_friend_ownership.dart';
 import '../utils/app_page_route.dart';
@@ -34,7 +35,6 @@ import 'media_friends_who_have.dart';
 import 'collection_filter_bar.dart';
 import 'collection_item_list_tile.dart';
 import 'collection_item_tile.dart';
-import 'cover_preview_sheet.dart';
 import 'wishlist_suggestions_banner.dart';
 import 'bulk_selection_actions_sheet.dart';
 
@@ -580,11 +580,6 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                     );
                   }
                 : null,
-            onDelete: _selectionMode ||
-                    isMedia ||
-                    widget.category == CollectionCategory.card
-                ? null
-                : () => widget.onDeleteItem(item),
             onTap: _selectionMode
                 ? () => _toggleSelection(item.id)
                 : () => Navigator.push(
@@ -598,22 +593,9 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
                   ),
             onLongPress: _selectionMode
                 ? null
-                : widget.category == CollectionCategory.card
-                ? () => _showCardTileMenu(item)
-                : widget.enableBulkSelection
-                ? () => _enterSelectionWith(item.id)
-                : item.imageUrl != null && item.imageUrl!.trim().isNotEmpty
-                ? () => showCoverPreview(
-                    context,
-                    imageUrl: item.imageUrl,
-                    title: item.title,
-                    bookCover: widget.category == CollectionCategory.book,
-                  )
-                : null,
-            onSecondaryTap: !_selectionMode &&
-                    widget.category == CollectionCategory.card
-                ? () => _showCardTileMenu(item)
-                : null,
+                : () => _showCardTileMenu(item),
+            onSecondaryTap:
+                _selectionMode ? null : () => _showCardTileMenu(item),
           )
         : CollectionItemListTile(
             key: ValueKey(item.id),
@@ -821,7 +803,10 @@ class _CategoryCollectionTabPaneState extends State<CategoryCollectionTabPane>
         ?_buildBulkSelectionBar(filtered),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: widget.onReload,
+            onRefresh: () async {
+              await ImageResumeService.instance.retryFailedCovers();
+              await widget.onReload();
+            },
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: ClampingScrollPhysics(),

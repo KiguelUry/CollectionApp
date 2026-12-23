@@ -9,6 +9,7 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../services/book_series_service.dart';
 import '../services/collection_refresh.dart';
+import '../services/image_resume_service.dart';
 import '../services/friend_loan_lookup.dart';
 import '../utils/book_friend_ownership.dart';
 import '../utils/book_series_normalizer.dart';
@@ -200,7 +201,10 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
     }
     final empty = _series.isEmpty && _discover.isEmpty && _electrons.isEmpty;
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () async {
+        await ImageResumeService.instance.retryFailedCovers();
+        await _load();
+      },
       color: BookAccent.primary,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -227,7 +231,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _series.length,
-              gridDelegate: CollectionGridLayout.bookSeriesDelegate,
+              gridDelegate: CollectionGridLayout.bookSeriesDelegateFor(context),
               itemBuilder: (ctx, i) {
                 final e = _series[i];
                 final friends = _friendsForSeries(e.series.name);
@@ -276,7 +280,7 @@ class _BookWishlistTabState extends State<BookWishlistTab> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _discover.length,
-              gridDelegate: CollectionGridLayout.bookSeriesDelegate,
+              gridDelegate: CollectionGridLayout.bookSeriesDelegateFor(context),
               itemBuilder: (ctx, i) {
                 final e = _discover[i];
                 final friends = _friendsForSeries(e.series.name);
