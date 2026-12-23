@@ -117,7 +117,9 @@ void main() {
       expect(find.byKey(const ValueKey('binder_pokemon')), findsOneWidget);
       expect(find.text('Altered'), findsNothing);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -700));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('explore_tcg_drawer')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('explore_tcg_drawer')));
       await tester.pumpAndSettle();
@@ -145,11 +147,12 @@ void main() {
         savedSlots: ['b', '', 'gone', 'a'],
         currentIds: ['a', 'b', 'c'],
       );
-      expect(merged, ['b', '', 'a', 'c']);
+      // La carte disparue laisse sa pochette vide.
+      expect(merged, ['b', '', '', 'a', 'c']);
       expect(TcgBinderLayout.pageCount(10, slots: 9), 2);
       expect(
         TcgBinderLayout.pageSlots(orderedSlots: merged, pageIndex: 0, slots: 9),
-        ['b', null, 'a', 'c', null, null, null, null, null],
+        ['b', null, null, 'a', 'c', null, null, null, null],
       );
       final swapped = TcgBinderLayout.swapSlots(['a', 'b', 'c'], 0, 2);
       expect(swapped, ['c', 'b', 'a']);

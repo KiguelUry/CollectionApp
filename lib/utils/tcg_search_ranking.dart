@@ -1,7 +1,7 @@
 /// Helpers purs pour la recherche catalogue TCG (tests + UI).
 bool tcgHitHasImage(Map<String, String> hit) {
   final url = hit['image_url']?.trim() ?? '';
-  return url.isNotEmpty;
+  return url.isNotEmpty && hit['image_guessed'] == null;
 }
 
 /// Pousse les hits sans image en fin de liste, ordre stable sinon.

@@ -5,23 +5,28 @@ import '../models/card_subcategory.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/pokemon_card_lang.dart';
-import '../services/card_catalog_service.dart';
-import '../services/card_hub_preferences.dart';
+import '../models/tcg_completion_summary.dart';
+import '../models/tcg_set_info.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
-import '../utils/card_quick_add.dart';
+import '../services/tcg_completion_catalog.dart';
+import '../services/tcg_completion_service.dart';
+import '../services/tcg_cover_pin_service.dart';
 import '../utils/tcg_catalog_nav.dart';
+import '../utils/tcg_hub_home.dart';
 import '../utils/tcg_hub_layout.dart';
-import '../widgets/card_search_dialog.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/centered_content_container.dart';
-import '../widgets/discovery_hub_scaffold.dart';
 import '../widgets/tcg/tcg_binder_cover.dart';
+import '../widgets/tcg/tcg_cover_picker_sheet.dart';
+import '../widgets/tcg/tcg_hub_search.dart';
+import '../widgets/tcg/tcg_hub_sections.dart';
 import '../widgets/tcg_csv_import_sheet.dart';
 import 'collection_change_history_screen.dart';
 import 'home_screen.dart';
+import 'item_detail_screen.dart';
 import 'tcg/tcg_completion_screen.dart';
-import 'tcg/tcg_global_search_screen.dart';
+import 'tcg/tcg_set_cards_screen.dart';
 import 'tcg/tcg_trade_desk_screen.dart';
 import 'tcg/tcg_universe_binder_screen.dart';
 
@@ -30,7 +35,18 @@ class CardsCollectionScreen extends StatefulWidget {
   /// Injection tests : collection locale, sans Supabase.
   final List<CollectionItem>? debugItems;
 
-  const CardsCollectionScreen({super.key, this.debugItems});
+  /// Injection tests : noms et totaux de sets, sans réseau.
+  final Map<CardSubcategory, List<TcgSetInfo>>? debugCatalog;
+
+  /// Injection tests : recherche catalogue sans réseau.
+  final TcgHubSearchFn? debugSearch;
+
+  const CardsCollectionScreen({
+    super.key,
+    this.debugItems,
+    this.debugCatalog,
+    this.debugSearch,
+  });
 
   @override
   State<CardsCollectionScreen> createState() => _CardsCollectionScreenState();
@@ -40,16 +56,17 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
   static const _accent = Color(0xFFE65100);
   static const _tipKey = 'ux_tip_cards_hub';
 
-  CardSubcategory _searchSub = CardSubcategory.pokemon;
-  final _searchController = TextEditingController();
   List<CollectionItem> _items = [];
+  List<TcgSubcategoryStats> _completion = [];
+  Map<CardSubcategory, String> _pins = {};
+  int _completionRequest = 0;
   bool _loading = true;
   bool _exploreOpen = false;
 
   @override
   void initState() {
     super.initState();
-    _loadHubPrefs();
+    _loadPins();
     _maybeShowTip();
     CollectionRefresh.instance.addListener(_loadItems);
     _loadItems();
@@ -58,14 +75,12 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
   @override
   void dispose() {
     CollectionRefresh.instance.removeListener(_loadItems);
-    _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadHubPrefs() async {
-    final sub = await CardHubPreferences.loadSubcategory();
-    if (!mounted) return;
-    setState(() => _searchSub = sub);
+  Future<void> _loadPins() async {
+    final pins = await TcgCoverPinService.loadAll();
+    if (mounted) setState(() => _pins = pins);
   }
 
   Future<void> _loadItems() async {
@@ -75,6 +90,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
         _items = widget.debugItems!;
         _loading = false;
       });
+      await _loadCompletion();
       return;
     }
     try {
@@ -86,56 +102,26 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
         _items = [for (final row in rows) CollectionItem.fromJson(row)];
         _loading = false;
       });
+      await _loadCompletion();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _openGlobalSearch() {
-    final q = _searchController.text.trim();
-    if (q.length < 2) {
-      _openQuickSearch();
-      return;
+  /// Progression immédiate depuis la collection, puis totaux catalogue.
+  Future<void> _loadCompletion() async {
+    final request = ++_completionRequest;
+    var stats = TcgCompletionService.computeFromItems(_items);
+    final catalog = widget.debugCatalog;
+    if (catalog != null) {
+      stats = TcgCompletionService.applyCatalog(stats: stats, catalog: catalog);
     }
-    CardHubPreferences.save(
-      subcategory: _searchSub,
-      pokemonLang: PokemonCardLang.fr,
-    );
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TcgGlobalSearchScreen(
-          subcategory: _searchSub,
-          query: q,
-          pokemonLang: PokemonCardLang.fr,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openQuickSearch() async {
-    final card = await showCardSearch(
-      context,
-      subcategory: _searchSub,
-      pokemonLang: PokemonCardLang.fr,
-      lockUniverse: false,
-    );
     if (!mounted) return;
-    final sub = await CardHubPreferences.loadSubcategory();
-    if (!mounted) return;
-    setState(() => _searchSub = sub);
-    if (card == null) return;
-    final rawSub = card['subcategory'] ?? _searchSub.dbValue;
-    final used = CardSubcategory.fromDbValue(rawSub);
-    if (!mounted) return;
-    await quickAddCardFromCatalog(
-      context,
-      subcategory: used,
-      title: card['title'] ?? '',
-      imageUrl: card['image_url'],
-      metadata: CardCatalogService.metadataFromResult(card, used),
-    );
-    if (mounted) _loadItems();
+    setState(() => _completion = stats);
+    if (widget.debugItems != null) return;
+    final enriched = await TcgCompletionCatalog.enrich(stats);
+    if (!mounted || request != _completionRequest) return;
+    setState(() => _completion = enriched);
   }
 
   Future<void> _maybeShowTip() async {
@@ -170,6 +156,55 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     if (mounted) _loadItems();
   }
 
+  Future<void> _pickCover(CardSubcategory sub) async {
+    final chosen = await showTcgCoverPicker(
+      context,
+      subcategory: sub,
+      items: _items,
+      pinnedId: _pins[sub],
+    );
+    if (chosen == null || !mounted) return;
+    await TcgCoverPinService.save(sub, chosen);
+    await _loadPins();
+  }
+
+  Future<void> _openCard(CollectionItem item) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
+    );
+    if (mounted) _loadItems();
+  }
+
+  Future<void> _openSet(TcgHubSetProgress entry) async {
+    final row = entry.row;
+    final sub = entry.subcategory;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TcgSetCardsScreen(
+          subcategory: sub,
+          set: TcgSetInfo(
+            id: row.catalogId ?? row.setKey,
+            name: row.displayName,
+            code: row.setCode ?? row.setKey,
+            seriesName: '',
+            totalCards: row.totalCards,
+          ),
+          tcgLang: sub == CardSubcategory.pokemon ? PokemonCardLang.fr : null,
+        ),
+      ),
+    );
+    if (mounted) _loadItems();
+  }
+
+  void _openCompletion() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const TcgCompletionScreen()),
+    );
+  }
+
   void _openAllCards({bool wishlist = false}) {
     Navigator.push(
       context,
@@ -186,7 +221,14 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final partition = partitionTcgHub(_items);
+    final partition = partitionTcgHub(_items, pinnedIds: _pins);
+    final stats = computeTcgHubStats(
+      items: _items,
+      binders: partition.active.length,
+      completion: _completion,
+    );
+    final showcase = pickShowcaseCards(_items);
+    final setsInProgress = pickSetsInProgress(_completion);
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -221,10 +263,12 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        DiscoveryHubSearchField(
-                          controller: _searchController,
-                          hint: 'Rechercher une carte…',
-                          onSubmit: _openGlobalSearch,
+                        TcgHubSearch(
+                          activeUniverses: [
+                            for (final c in partition.active) c.subcategory,
+                          ],
+                          items: _items,
+                          search: widget.debugSearch,
                         ),
                         const SizedBox(height: 18),
                         Text(
@@ -283,6 +327,12 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                                     wishlist: counts.wishlist,
                                     featuredImageUrls: counts.featuredImageUrls,
                                     onTap: () => _openBinder(counts),
+                                    pinned: _items.any(
+                                      (i) =>
+                                          i.id == _pins[counts.subcategory],
+                                    ),
+                                    onPin: () =>
+                                        _pickCover(counts.subcategory),
                                   );
                                 },
                               );
@@ -312,12 +362,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                             _ToolChip(
                               label: 'Complétion',
                               icon: Icons.pie_chart_outline,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const TcgCompletionScreen(),
-                                ),
-                              ),
+                              onTap: _openCompletion,
                             ),
                             _ToolChip(
                               label: 'Desiderata',
@@ -349,6 +394,36 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                             ),
                           ],
                         ),
+                        if (!_loading && partition.active.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          TcgHubStatsBanner(stats: stats),
+                        ],
+                        if (showcase.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          const TcgHubSectionTitle('Mes cartes vedettes'),
+                          TcgHubShowcase(cards: showcase, onOpen: _openCard),
+                        ],
+                        if (setsInProgress.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          TcgHubSectionTitle(
+                            'Sets en cours',
+                            trailing: TextButton(
+                              key: const ValueKey('hub_sets_see_all'),
+                              onPressed: _openCompletion,
+                              style: const ButtonStyle(
+                                mouseCursor: WidgetStatePropertyAll(
+                                  SystemMouseCursors.click,
+                                ),
+                              ),
+                              child: const Text('Tout voir'),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TcgHubSetsInProgress(
+                            sets: setsInProgress,
+                            onOpen: _openSet,
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         Material(
                           color: Theme.of(context)
@@ -359,6 +434,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                             children: [
                               ListTile(
                                 key: const ValueKey('explore_tcg_drawer'),
+                                mouseCursor: SystemMouseCursors.click,
                                 title: Text(
                                   'Explorer d’autres TCG (${partition.explore.length})',
                                   style: const TextStyle(
@@ -386,6 +462,8 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                                     children: [
                                       for (final counts in partition.explore)
                                         ListTile(
+                                          mouseCursor:
+                                              SystemMouseCursors.click,
                                           leading: Icon(
                                             counts.subcategory.icon,
                                             color: counts.subcategory.color,
@@ -430,6 +508,7 @@ class _ToolChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ActionChip(
+      mouseCursor: SystemMouseCursors.click,
       avatar: Icon(icon, size: 16),
       label: Text(label),
       onPressed: onTap,

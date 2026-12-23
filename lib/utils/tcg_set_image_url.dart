@@ -1,5 +1,6 @@
 import '../models/card_subcategory.dart';
 import '../models/tcg_set_info.dart';
+import 'pokemon_block_logos.dart';
 import 'pokemon_series_labels_fr.dart';
 
 /// Normalise les logos TCGdex (souvent sans extension).
@@ -79,21 +80,6 @@ List<String> tcgSetLogoCandidates({
   return out;
 }
 
-/// Set le plus ancien d’un bloc (identité visuelle du bloc, ex. Set de Base).
-TcgSetInfo? oldestSetInBlock(TcgSeriesBlock block) {
-  if (block.sets.isEmpty) return null;
-  final copy = List<TcgSetInfo>.from(block.sets)
-    ..sort((a, b) {
-      final da = a.releaseDate ?? '';
-      final db = b.releaseDate ?? '';
-      if (da.isNotEmpty && db.isNotEmpty && da != db) return da.compareTo(db);
-      if (da.isNotEmpty && db.isEmpty) return -1;
-      if (db.isNotEmpty && da.isEmpty) return 1;
-      return a.id.compareTo(b.id);
-    });
-  return copy.first;
-}
-
 /// Id de set contenu dans une URL logo TCGdex (`…/base/base2/logo`).
 String? tcgdexLogoSetId(String? url) {
   if (url == null || url.isEmpty) return null;
@@ -131,24 +117,12 @@ List<String> tcgBlockLogoCandidates({
   required CardSubcategory subcategory,
   required TcgSeriesBlock block,
 }) {
-  final canonical = oldestSetInBlock(block);
   if (subcategory == CardSubcategory.pokemon) {
-    final out = <String>[];
-    void add(String? raw) {
-      final n = normalizeTcgSetLogoUrl(raw);
-      if (n == null || n.isEmpty || out.contains(n)) return;
-      final setId = tcgdexLogoSetId(n);
-      if (canonical != null && setId != null && setId != canonical.id) return;
-      out.add(n);
-    }
-
-    add(block.imageUrl);
-    if (canonical != null) {
-      add(tcgdexSetLogoUrl(canonical.id, seriesId: block.id, lang: 'fr'));
-      add(tcgdexSetLogoUrl(canonical.id, seriesId: block.id, lang: 'en'));
-      add('https://images.pokemontcg.io/${canonical.id}/logo.png');
-    }
-    return out;
+    return PokemonBlockLogos.candidates(
+      seriesId: block.id,
+      sets: block.sets,
+      blockImageUrl: block.imageUrl,
+    );
   }
 
   final first = block.sets.isNotEmpty ? block.sets.first : null;

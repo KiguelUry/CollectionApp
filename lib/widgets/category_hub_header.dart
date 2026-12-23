@@ -49,9 +49,10 @@ class CategoryHubHeader extends StatelessWidget {
                   child: Row(
                     children: [
                       if (showBack)
-                        IconButton(
+                        _HeaderButton(
                           tooltip: 'Retour',
-                          icon: Icon(Icons.arrow_back_rounded, color: onAccent),
+                          icon: Icons.arrow_back_rounded,
+                          color: onAccent,
                           onPressed: () {
                             if (canPop) {
                               Navigator.maybePop(context);
@@ -76,9 +77,10 @@ class CategoryHubHeader extends StatelessWidget {
                         ),
                       ),
                       if (showHome)
-                        IconButton(
+                        _HeaderButton(
                           tooltip: 'Accueil',
-                          icon: Icon(Icons.home_rounded, color: onAccent),
+                          icon: Icons.home_rounded,
+                          color: onAccent,
                           onPressed: () =>
                               AppNavigation.openCollections(context),
                         ),
@@ -100,6 +102,36 @@ class CategoryHubHeader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Bouton d'en-tête : couleur et curseur fixés, indépendants du thème.
+class _HeaderButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _HeaderButton({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      mouseCursor: SystemMouseCursors.click,
+      color: color,
+      style: IconButton.styleFrom(
+        foregroundColor: color,
+        minimumSize: const Size(44, 44),
+      ),
+      icon: Icon(icon, color: color, size: 24),
     );
   }
 }

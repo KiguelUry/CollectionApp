@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/pokemon_card_lang.dart';
 import '../models/tcg_set_info.dart';
+import '../utils/pokemon_block_logos.dart';
 import '../utils/pokemon_series_labels_fr.dart';
 import '../utils/pokemon_set_labels_fr.dart';
 import '../utils/tcg_set_image_url.dart';
@@ -47,26 +48,17 @@ class PokemonTcgService {
 
         sortSetsByReleaseNewest(sets);
 
-        final oldest = List.of(sets)
-          ..sort((a, b) {
-            final da = a.releaseDate ?? '';
-            final db = b.releaseDate ?? '';
-            if (da.isNotEmpty && db.isNotEmpty && da != db) {
-              return da.compareTo(db);
-            }
-            return a.id.compareTo(b.id);
-          });
         final apiLogo = tcgdexAssetUrl(
           s['logo'],
           kind: 'series',
           id: serieId,
           lang: lang,
         );
-        final blockLogo = pokemonBlockLogoUrl(
+        final blockLogo = PokemonBlockLogos.primaryUrl(
           seriesId: serieId,
+          sets: sets,
           lang: lang,
-          apiLogo: apiLogo,
-          canonicalSetId: oldest.first.id,
+          apiSeriesLogo: apiLogo,
         );
 
         return TcgSeriesBlock(
@@ -449,6 +441,8 @@ class PokemonTcgService {
           hits.add({
             'title': enriched.name,
             'image_url': enriched.imageUrl ?? '',
+            // URL construite faute d'image au catalogue (souvent introuvable).
+            if (card.imageUrl?.isEmpty ?? true) 'image_guessed': '1',
             ...enriched.raw,
           });
         }

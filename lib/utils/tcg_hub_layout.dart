@@ -1,5 +1,6 @@
 import '../models/card_subcategory.dart';
 import '../models/collection_item.dart';
+import 'tcg_hub_home.dart';
 
 class TcgUniverseCounts {
   final CardSubcategory subcategory;
@@ -26,10 +27,16 @@ class TcgHubPartition {
 }
 
 /// Répartit les univers : classeurs actifs vs tiroir « Explorer ».
-TcgHubPartition partitionTcgHub(Iterable<CollectionItem> items) {
+///
+/// [TcgUniverseCounts.featuredImageUrls] est trié par priorité : la première
+/// image est la couverture (carte épinglée, sinon visuel sans « SAMPLE »).
+TcgHubPartition partitionTcgHub(
+  Iterable<CollectionItem> items, {
+  Map<CardSubcategory, String> pinnedIds = const {},
+}) {
   final owned = <CardSubcategory, int>{};
   final wish = <CardSubcategory, int>{};
-  final images = <CardSubcategory, List<String>>{};
+  final images = <CardSubcategory, Map<String, int>>{};
 
   for (final item in items) {
     final sub = item.cardSubcategory;
@@ -41,9 +48,25 @@ TcgHubPartition partitionTcgHub(Iterable<CollectionItem> items) {
     }
     final url = item.imageUrl?.trim() ?? '';
     if (url.isNotEmpty) {
-      final list = images.putIfAbsent(sub, () => <String>[]);
-      if (list.length < 3 && !list.contains(url)) list.add(url);
+      // Rang : épinglée, puis propre avant SAMPLE, possédée avant wishlist.
+      final rank = pinnedIds[sub] == item.id
+          ? 0
+          : 1 + (isSampleArtworkUrl(url) ? 2 : 0) + (item.isWishlist ? 1 : 0);
+      final ranked = images.putIfAbsent(sub, () => <String, int>{});
+      final previous = ranked[url];
+      if (previous == null || rank < previous) ranked[url] = rank;
     }
+  }
+
+  List<String> featured(CardSubcategory sub) {
+    final entries = (images[sub] ?? const <String, int>{}).entries.toList();
+    // Tri stable : à rang égal, l'ordre de la collection est conservé.
+    final indexed = entries.asMap().entries.toList()
+      ..sort((a, b) {
+        final byRank = a.value.value.compareTo(b.value.value);
+        return byRank != 0 ? byRank : a.key.compareTo(b.key);
+      });
+    return [for (final e in indexed.take(3)) e.value.key];
   }
 
   final active = <TcgUniverseCounts>[];
@@ -53,7 +76,7 @@ TcgHubPartition partitionTcgHub(Iterable<CollectionItem> items) {
       subcategory: sub,
       owned: owned[sub] ?? 0,
       wishlist: wish[sub] ?? 0,
-      featuredImageUrls: images[sub] ?? const [],
+      featuredImageUrls: featured(sub),
     );
     if (counts.isActive) {
       active.add(counts);

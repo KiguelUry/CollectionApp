@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -67,6 +68,12 @@ class _TcgSetLogoState extends State<TcgSetLogo> {
   int _index = 0;
 
   List<String> get _urls => widget.urls;
+
+  @override
+  void didUpdateWidget(covariant TcgSetLogo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.urls, widget.urls)) _index = 0;
+  }
 
   void _tryNext() {
     if (!mounted || _index + 1 >= _urls.length) return;

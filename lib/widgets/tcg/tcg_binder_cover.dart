@@ -1,17 +1,24 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/card_subcategory.dart';
 import '../bgg_network_image.dart';
 
 /// Couverture de classeur TCG (tranche, éventail de cartes, compteurs).
-class TcgBinderCover extends StatelessWidget {
+class TcgBinderCover extends StatefulWidget {
   final CardSubcategory subcategory;
   final int owned;
   final int wishlist;
+
+  /// Par priorité : la première image est mise en avant.
   final List<String> featuredImageUrls;
   final VoidCallback onTap;
+
+  /// Choix de la carte de couverture (`null` : bouton masqué).
+  final VoidCallback? onPin;
+  final bool pinned;
 
   const TcgBinderCover({
     super.key,
@@ -20,90 +27,181 @@ class TcgBinderCover extends StatelessWidget {
     required this.wishlist,
     required this.featuredImageUrls,
     required this.onTap,
+    this.onPin,
+    this.pinned = false,
   });
 
   @override
+  State<TcgBinderCover> createState() => _TcgBinderCoverState();
+}
+
+class _TcgBinderCoverState extends State<TcgBinderCover> {
+  bool _hover = false;
+
+  /// Pas de survol au doigt : le bouton épingle reste visible.
+  bool get _touch =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
   Widget build(BuildContext context) {
+    final subcategory = widget.subcategory;
+    final owned = widget.owned;
+    final wishlist = widget.wishlist;
     final color = subcategory.color;
     final deep = Color.lerp(color, Colors.black, 0.42)!;
     final mid = Color.lerp(color, const Color(0xFF1A1A20), 0.18)!;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.32),
-                blurRadius: 14,
-                offset: const Offset(0, 7),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Row(
-              children: [
-                _BinderSpine(color: deep),
-                Expanded(
-                  child: CustomPaint(
-                    painter: _CoverTexturePainter(
-                      base: mid,
-                      accent: color,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final showPin =
+        widget.onPin != null && (_hover || _touch || widget.pinned);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.32),
+                  blurRadius: 14,
+                  offset: const Offset(0, 7),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Row(
+                children: [
+                  _BinderSpine(color: deep),
+                  Expanded(
+                    child: CustomPaint(
+                      painter: _CoverTexturePainter(
+                        base: mid,
+                        accent: color,
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Row(
-                            children: [
-                              Icon(
-                                subcategory.icon,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 10, 30),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    right: showPin ? 26 : 0,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        subcategory.icon,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          subcategory.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Expanded(
+                                  child: _Fan(urls: widget.featuredImageUrls),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Voile sombre : compteurs lisibles sur tout visuel.
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: Container(
+                                key: const ValueKey('binder_cover_scrim'),
+                                padding:
+                                    const EdgeInsets.fromLTRB(8, 24, 8, 9),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0),
+                                      Colors.black.withValues(alpha: 0.72),
+                                      Colors.black.withValues(alpha: 0.86),
+                                    ],
+                                    stops: const [0, 0.55, 1],
+                                  ),
+                                ),
                                 child: Text(
-                                  subcategory.label,
+                                  '$owned carte${owned == 1 ? '' : 's'}'
+                                  '${wishlist > 0 ? ' · $wishlist en wishlist' : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: _Fan(urls: featuredImageUrls),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '$owned carte${owned == 1 ? '' : 's'}'
-                            '${wishlist > 0 ? ' · $wishlist en wishlist' : ''}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                          if (showPin)
+                            Positioned(
+                              right: 4,
+                              top: 4,
+                              child: IconButton(
+                                key: ValueKey(
+                                  'binder_pin_${subcategory.dbValue}',
+                                ),
+                                tooltip: 'Épingler en couverture',
+                                mouseCursor: SystemMouseCursors.click,
+                                onPressed: widget.onPin,
+                                iconSize: 16,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 30,
+                                  height: 30,
+                                ),
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.45),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: Icon(
+                                  widget.pinned
+                                      ? Icons.push_pin
+                                      : Icons.push_pin_outlined,
+                                  color: widget.pinned
+                                      ? Colors.amber
+                                      : Colors.white,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -218,7 +316,14 @@ class _Fan extends StatelessWidget {
         ),
       );
     }
-    final shown = urls.take(3).toList();
+    // La couverture (première) est dessinée au centre, par-dessus les autres.
+    final shown = switch (urls.length) {
+      1 => [urls[0]],
+      2 => [urls[1], urls[0]],
+      _ => [urls[1], urls[0], urls[2]],
+    };
+    final paintOrder =
+        shown.length == 3 ? const [0, 2, 1] : [for (var i = 0; i < shown.length; i++) i];
     return LayoutBuilder(
       builder: (context, constraints) {
         final n = shown.length;
@@ -247,7 +352,7 @@ class _Fan extends StatelessWidget {
               alignment: Alignment.center,
               clipBehavior: Clip.hardEdge,
               children: [
-                for (var i = 0; i < n; i++)
+                for (final i in paintOrder)
                   Transform.translate(
                     offset: Offset((i - (n - 1) / 2) * spread, 0),
                     child: Transform.rotate(

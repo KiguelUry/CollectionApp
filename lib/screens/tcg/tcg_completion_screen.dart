@@ -5,8 +5,7 @@ import '../../models/collection_item.dart';
 import '../../models/pokemon_card_lang.dart';
 import '../../models/tcg_completion_summary.dart';
 import '../../models/tcg_set_info.dart';
-import '../../services/onepiece_tcg_service.dart';
-import '../../services/pokemon_tcg_service.dart';
+import '../../services/tcg_completion_catalog.dart';
 import '../../services/tcg_completion_service.dart';
 import '../../utils/tcg_catalog_nav.dart';
 import '../../widgets/app_app_bar.dart';
@@ -55,7 +54,7 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
           catalog: widget.debugCatalog!,
         );
       } else if (widget.debugItems == null) {
-        stats = await _enrichWithCatalog(stats);
+        stats = await TcgCompletionCatalog.enrich(stats);
       }
       if (mounted) {
         setState(() {
@@ -66,76 +65,6 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<List<TcgSubcategoryStats>> _enrichWithCatalog(
-    List<TcgSubcategoryStats> stats,
-  ) async {
-    final catalog = <CardSubcategory, List<TcgSetInfo>>{};
-    for (final stat in stats.where((s) => s.hasCards)) {
-      try {
-        final blocks = await _loadBlocks(stat.subcategory);
-        var sets = [
-          for (final block in blocks) ...block.sets,
-        ];
-        if (stat.subcategory == CardSubcategory.onepiece) {
-          sets = await _withOnePieceTotals(sets, stat);
-        }
-        catalog[stat.subcategory] = sets;
-      } catch (_) {}
-    }
-    if (catalog.isEmpty) return stats;
-    return TcgCompletionService.applyCatalog(stats: stats, catalog: catalog);
-  }
-
-  Future<List<TcgSetInfo>> _withOnePieceTotals(
-    List<TcgSetInfo> sets,
-    TcgSubcategoryStats stat,
-  ) async {
-    final ownedKeys = {
-      for (final row in stat.topSets) ...[
-        row.setKey.toLowerCase(),
-        if (row.setCode != null) row.setCode!.toLowerCase(),
-        if (row.setName != null) row.setName!.toLowerCase(),
-        if (row.catalogId != null) row.catalogId!.toLowerCase(),
-      ],
-    };
-    final out = <TcgSetInfo>[];
-    for (final set in sets) {
-      final touched = ownedKeys.contains(set.id.toLowerCase()) ||
-          ownedKeys.contains(set.displayName.toLowerCase()) ||
-          (set.code != null && ownedKeys.contains(set.code!.toLowerCase()));
-      if (!touched || (set.totalCards != null && set.totalCards! > 0)) {
-        out.add(set);
-        continue;
-      }
-      final total = await OnepieceTcgService.fetchSetCardCount(set.id);
-      out.add(
-        total == null
-            ? set
-            : TcgSetInfo(
-                id: set.id,
-                name: set.name,
-                nameFr: set.nameFr,
-                code: set.code,
-                seriesName: set.seriesName,
-                imageUrl: set.imageUrl,
-                symbolUrl: set.symbolUrl,
-                releaseDate: set.releaseDate,
-                totalCards: total,
-              ),
-      );
-    }
-    return out;
-  }
-
-  Future<List<TcgSeriesBlock>> _loadBlocks(CardSubcategory sub) {
-    if (sub == CardSubcategory.pokemon) {
-      return PokemonTcgService.fetchBlocks(lang: PokemonCardLang.fr);
-    }
-    final load = tcgLoadBlocksFor(sub);
-    if (load == null) return Future.value(const []);
-    return load();
   }
 
   void _openCatalogBrowser(CardSubcategory sub) {

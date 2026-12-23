@@ -6,6 +6,9 @@ const tcgBinderPocketsDense = 9;
 
 class TcgBinderLayout {
   /// Fusionne les pochettes sauvegardées ('' = vide) avec les ids actuels.
+  ///
+  /// Une carte disparue libère sa pochette sans décaler les suivantes, pour
+  /// préserver le rangement des pages. Les nouvelles cartes vont à la fin.
   static List<String> mergeSlots({
     required List<String> savedSlots,
     required List<String> currentIds,
@@ -14,11 +17,8 @@ class TcgBinderLayout {
     final out = <String>[];
     final seen = <String>{};
     for (final slot in savedSlots) {
-      if (slot.isEmpty) {
-        out.add('');
-        continue;
-      }
-      if (current.contains(slot) && seen.add(slot)) out.add(slot);
+      final keep = current.contains(slot) && seen.add(slot);
+      out.add(keep ? slot : '');
     }
     for (final id in currentIds) {
       if (id.isEmpty) continue;

@@ -85,9 +85,9 @@ enum CardSubcategory {
 
   Color get color => switch (this) {
         CardSubcategory.pokemon => Colors.amber.shade800,
-        CardSubcategory.magic => Colors.blueGrey,
-        CardSubcategory.yugioh => Colors.blueGrey,
-        CardSubcategory.onepiece => Colors.red.shade700,
+        CardSubcategory.magic => const Color(0xFF283593),
+        CardSubcategory.yugioh => const Color(0xFF4527A0),
+        CardSubcategory.onepiece => const Color(0xFFB3143C),
         CardSubcategory.lorcana => Colors.lightBlue,
         CardSubcategory.riftbound => const Color(0xFF455A64),
         CardSubcategory.altered => const Color(0xFF6A1B9A),
