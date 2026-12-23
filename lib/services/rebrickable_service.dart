@@ -5,6 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
 import '../utils/catalog_http.dart';
+import '../utils/keyed_catalog_proxy.dart';
 
 /// Sets Lego — [Rebrickable](https://rebrickable.com/api/v3/docs/)
 /// Clé : `REBRICKABLE_API_KEY` dans `.env`
@@ -19,23 +20,27 @@ class RebrickableService {
     }
   }
 
-  static bool get isConfigured => _apiKey != null;
+  /// Web : le Worker injecte `REBRICKABLE_API_KEY`. Hors Web : clé locale.
+  static bool get isConfigured => _apiKey != null || catalogUsesServerSecret();
 
   static Map<String, String> get _headers => {
-        ...catalogHttpHeaders,
-        if (_apiKey != null) 'Authorization': 'key $_apiKey',
-      };
+    ...catalogHttpHeaders,
+    if (!kIsWeb && _apiKey != null) 'Authorization': 'key $_apiKey',
+  };
+
+  static Future<http.Response> _get(Uri url) =>
+      http.get(catalogApiUri(url), headers: _headers);
 
   static Future<List<Map<String, String>>> search(String query) async {
     final q = query.trim();
-    if (_apiKey == null || q.length < 2) return [];
+    if (!isConfigured || q.length < 2) return [];
 
     try {
       final uri = Uri.https('rebrickable.com', '/api/v3/lego/sets/', {
         'search': q,
         'page_size': '20',
       });
-      final response = await http.get(uri, headers: _headers);
+      final response = await _get(uri);
       if (response.statusCode != 200) {
         if (kDebugMode) {
           debugPrint('Rebrickable search ${response.statusCode}');
@@ -58,14 +63,11 @@ class RebrickableService {
 
   static Future<Map<String, String>?> lookupSetNumber(String setNumber) async {
     final num = setNumber.trim();
-    if (_apiKey == null || num.isEmpty) return null;
+    if (!isConfigured || num.isEmpty) return null;
 
     try {
-      final uri = Uri.https(
-        'rebrickable.com',
-        '/api/v3/lego/sets/$num/',
-      );
-      final response = await http.get(uri, headers: _headers);
+      final uri = Uri.https('rebrickable.com', '/api/v3/lego/sets/$num/');
+      final response = await _get(uri);
       if (response.statusCode != 200) return null;
       return _mapSet(jsonDecode(response.body) as Map<String, dynamic>);
     } catch (e) {

@@ -18,7 +18,10 @@ String? tcgdexAssetUrl(
   if (kind == 'series') {
     return 'https://assets.tcgdex.net/$lang/$id/${id}1/logo.webp';
   }
-  final serie = id.replaceAll(RegExp(r'[^a-z].*', caseSensitive: false), '');
+  final lower = id.toLowerCase();
+  final serie = (lower == '30th' || lower == '30th-c')
+      ? 'me'
+      : id.replaceAll(RegExp(r'[^a-z].*', caseSensitive: false), '');
   if (serie.isEmpty) return null;
   return 'https://assets.tcgdex.net/$lang/$serie/$id/logo.webp';
 }

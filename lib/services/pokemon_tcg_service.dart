@@ -103,9 +103,11 @@ class PokemonTcgService {
           : null,
       code: code,
       seriesName: serieName,
-      imageUrl: normalizeTcgSetLogoUrl(
-        tcgdexAssetUrl(s['logo'], kind: 'set', id: id, lang: lang),
-      ),
+      imageUrl: (s['logo'] is String && (s['logo'] as String).trim().isNotEmpty)
+          ? normalizeTcgSetLogoUrl(
+              tcgdexAssetUrl(s['logo'], kind: 'set', id: id, lang: lang),
+            )
+          : null,
       symbolUrl: tcgdexAssetUrl(s['symbol'], kind: 'set', id: id, lang: lang),
       releaseDate: s['releaseDate']?.toString(),
       totalCards: cardCount?['official'] as int? ?? cardCount?['total'] as int?,

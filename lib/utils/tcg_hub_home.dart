@@ -15,8 +15,7 @@ bool isSampleArtworkUrl(String? url) {
       u.contains('onepiece-cardgame.com');
 }
 
-bool _isOwned(CollectionItem i) =>
-    !i.isWishlist && !i.isSold && i.quantity > 0;
+bool _isOwned(CollectionItem i) => !i.isWishlist && !i.isSold && i.quantity > 0;
 
 /// Valeur unitaire : prix payé, sinon cote moyenne, sinon occasion.
 double? tcgItemValue(CollectionItem item) {
@@ -34,6 +33,7 @@ class TcgHubStats {
   final int cards;
   final int binders;
   final int sets;
+  final int wishlist;
 
   /// `null` quand aucun prix n'est renseigné.
   final double? estimatedValue;
@@ -42,10 +42,12 @@ class TcgHubStats {
     required this.cards,
     required this.binders,
     required this.sets,
+    this.wishlist = 0,
     this.estimatedValue,
   });
 
-  String get summary => '$cards carte${cards > 1 ? 's' : ''} · '
+  String get summary =>
+      '$cards carte${cards > 1 ? 's' : ''} · '
       '$binders classeur${binders > 1 ? 's' : ''} · '
       '$sets set${sets > 1 ? 's' : ''} touché${sets > 1 ? 's' : ''}';
 }
@@ -56,8 +58,10 @@ TcgHubStats computeTcgHubStats({
   required Iterable<TcgSubcategoryStats> completion,
 }) {
   var cards = 0;
+  var wishlist = 0;
   var value = 0.0;
   for (final item in items) {
+    if (item.isWishlist && !item.isSold) wishlist++;
     if (!_isOwned(item)) continue;
     cards++;
     value += (tcgItemValue(item) ?? 0) * item.quantity;
@@ -66,6 +70,7 @@ TcgHubStats computeTcgHubStats({
     cards: cards,
     binders: binders,
     sets: completion.fold(0, (sum, s) => sum + s.setsTouched),
+    wishlist: wishlist,
     estimatedValue: value > 0 ? value : null,
   );
 }
@@ -86,12 +91,14 @@ bool tcgCardMatches(CollectionItem item, String query) {
   final words = _fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
   if (words.isEmpty) return true;
   final meta = item.metadata ?? const {};
-  final haystack = _fold([
-    item.title,
-    meta['set_name'],
-    meta['set_code'],
-    meta['card_number'],
-  ].whereType<Object>().join(' '));
+  final haystack = _fold(
+    [
+      item.title,
+      meta['set_name'],
+      meta['set_code'],
+      meta['card_number'],
+    ].whereType<Object>().join(' '),
+  );
   return words.every(haystack.contains);
 }
 

@@ -7,7 +7,10 @@
  * 3. Copier l'URL https://paloma-catalog-proxy.<ton-compte>.workers.dev
  * 4. La coller dans lib/config/catalog_proxy_config.dart (kCloudflareCatalogProxyUrl)
  *
- * Secret optionnel (Settings → Variables) : GOOGLE_BOOKS_API_KEY
+ * Secrets (Settings → Variables, jamais dans wrangler) :
+ *   GOOGLE_BOOKS_API_KEY (optionnel), BGG_APPLICATION_TOKEN,
+ *   DISCOGS_TOKEN, TMDB_API_KEY, REBRICKABLE_API_KEY.
+ * Le client Web appelle GET /?url=… sans ces clés ; le Worker les injecte.
  *
  * Appel client : GET /?url=<urlencoded>  (PAS d'apikey → pas de preflight)
  * Lightbox MangaDex .512 : l'URL cible doit déjà finir par .512.jpg
@@ -29,6 +32,13 @@ const ALLOWED_JSON_HOSTS = new Set([
   "www.boardgamegeek.com",
   // Galerie photos matériel (ajout rapide / fiche jeu).
   "api.geekdo.com",
+  // Catalogues dont le secret reste côté Worker.
+  "api.discogs.com",
+  "api.themoviedb.org",
+  "rebrickable.com",
+  "www.rebrickable.com",
+  // SWU-DB n'envoie pas d'en-tête CORS : relais sans secret.
+  "api.swu-db.com",
 ]);
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|svg)(\?|$)/i;
@@ -253,17 +263,42 @@ export default {
       const isBggXml =
         host === "boardgamegeek.com" || host === "www.boardgamegeek.com";
       const isBggApi = host === "api.geekdo.com";
+      const isDiscogs = host === "api.discogs.com";
+      const isTmdb = host === "api.themoviedb.org";
+      const isRebrickable =
+        host === "rebrickable.com" || host === "www.rebrickable.com";
       const upstreamHeaders = {
         Accept: isBggXml
           ? "application/xml, text/xml, */*"
           : "application/json",
-        "User-Agent": "Paloma/1.3-cf",
+        "User-Agent": isDiscogs
+          ? "Paloma/1.3 +https://github.com/KiguelUry/CollectionApp"
+          : "Paloma/1.3-cf",
       };
-      // Token BGG injecté côté Worker (jamais exposé au navigateur / pas de preflight).
+      // Secrets injectés côté Worker (jamais exposés au navigateur / pas de preflight).
       if (isBggXml || isBggApi) {
         const bggToken = (env.BGG_APPLICATION_TOKEN || "").trim();
         if (bggToken) {
           upstreamHeaders.Authorization = `Bearer ${bggToken}`;
+        }
+      }
+      if (isDiscogs) {
+        target.searchParams.delete("token");
+        const discogsToken = (env.DISCOGS_TOKEN || "").trim();
+        if (discogsToken) {
+          upstreamHeaders.Authorization = `Discogs token=${discogsToken}`;
+        }
+      }
+      if (isTmdb) {
+        target.searchParams.delete("api_key");
+        const tmdbKey = (env.TMDB_API_KEY || "").trim();
+        if (tmdbKey) target.searchParams.set("api_key", tmdbKey);
+      }
+      if (isRebrickable) {
+        target.searchParams.delete("key");
+        const rebrickableKey = (env.REBRICKABLE_API_KEY || "").trim();
+        if (rebrickableKey) {
+          upstreamHeaders.Authorization = `key ${rebrickableKey}`;
         }
       }
       const upstream = await fetch(target.toString(), {
@@ -273,14 +308,15 @@ export default {
       const body = await upstream.arrayBuffer();
       const contentType =
         upstream.headers.get("Content-Type") ??
-        (isBgg ? "application/xml" : "application/json");
+        (isBggXml ? "application/xml" : "application/json");
       const headers = new Headers({
         ...corsHeaders,
         "Content-Type": contentType,
-        // BGG change souvent (hot) → cache court ; APIs livres → 1 jour.
-        "Cache-Control": isBggXml || isBggApi
-          ? "public, max-age=900, s-maxage=900"
-          : "public, max-age=86400, s-maxage=86400",
+        // BGG et prix Discogs bougent souvent → cache court ; APIs livres → 1 jour.
+        "Cache-Control":
+          isBggXml || isBggApi || isDiscogs
+            ? "public, max-age=900, s-maxage=900"
+            : "public, max-age=86400, s-maxage=86400",
       });
       headers.delete("set-cookie");
       headers.delete("set-cookie2");

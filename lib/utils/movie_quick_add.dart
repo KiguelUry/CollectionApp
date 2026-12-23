@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/collection_refresh.dart';
 import '../services/profile_service.dart';
 import '../services/tmdb_service.dart';
 import '../utils/catalog_hit_metadata.dart';
@@ -16,7 +17,8 @@ Future<bool> quickAddMovieFromHit(
   MoviePhysicalFormat? preferredFormat,
 }) async {
   var meta = metadataFromCatalogHit(hit, CollectionCategory.movie);
-  var format = preferredFormat ??
+  var format =
+      preferredFormat ??
       MoviePhysicalFormat.fromDbValue(hit['physical_format']);
 
   final tmdbId = hit['tmdb_id']?.trim();
@@ -43,9 +45,9 @@ Future<bool> quickAddMovieFromHit(
             children: [
               Text(
                 'Support physique',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -80,8 +82,9 @@ Future<bool> quickAddMovieFromHit(
     context: context,
     builder: (dialogContext) => AddItemOptionsDialog(
       itemTitle: hit['title'] ?? 'Film',
-      itemImageUrl:
-          hit['image_url']?.isNotEmpty == true ? hit['image_url'] : null,
+      itemImageUrl: hit['image_url']?.isNotEmpty == true
+          ? hit['image_url']
+          : null,
       onConfirm: (options) async {
         final client = Supabase.instance.client;
         final userId = client.auth.currentUser!.id;
@@ -108,8 +111,9 @@ Future<bool> quickAddMovieFromHit(
           title: (hit['title'] ?? '').trim(),
           category: CollectionCategory.movie,
           metadata: meta.isEmpty ? null : meta,
-          imageUrl:
-              hit['image_url']?.isNotEmpty == true ? hit['image_url'] : null,
+          imageUrl: hit['image_url']?.isNotEmpty == true
+              ? hit['image_url']
+              : null,
           isWishlist: options.isWishlist,
           quantity: options.quantity,
           locationId: options.locationId,
@@ -117,7 +121,9 @@ Future<bool> quickAddMovieFromHit(
         );
 
         try {
-          await client.from('collection_items').insert(
+          await client
+              .from('collection_items')
+              .insert(
                 item.toInsertJson(
                   isWishlist: options.isWishlist,
                   locationUserId: options.isWishlist
@@ -127,12 +133,13 @@ Future<bool> quickAddMovieFromHit(
                 ),
               );
           added = true;
+          CollectionRefresh.instance.bump();
           if (dialogContext.mounted) Navigator.pop(dialogContext);
         } catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Échec ajout: $e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Échec ajout: $e')));
           }
         }
       },

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_brand.dart';
 import '../models/category_metadata.dart';
+import '../utils/keyed_catalog_proxy.dart';
 import '../utils/media_catalog_clean.dart';
 
 /// API Discogs — idéal pour vinyles (pochettes, pressages, catalogues).
@@ -18,22 +19,26 @@ class DiscogsService {
     return (t != null && t.isNotEmpty) ? t : null;
   }
 
-  static bool get isConfigured => _token != null;
+  /// Web : le Worker injecte `DISCOGS_TOKEN`. Hors Web : jeton local.
+  static bool get isConfigured => _token != null || catalogUsesServerSecret();
 
   static Map<String, String> get _headers {
     final headers = <String, String>{
       'Accept': 'application/json',
-      if (_token != null) 'Authorization': 'Discogs token=$_token',
+      if (!kIsWeb && _token != null) 'Authorization': 'Discogs token=$_token',
     };
     if (!kIsWeb) headers['User-Agent'] = _userAgent;
     return headers;
   }
 
+  static Future<http.Response> _get(Uri url) =>
+      http.get(catalogApiUri(url), headers: _headers);
+
   static String? _formatParam(MediaFormat format) => switch (format) {
-        MediaFormat.vinyl => 'Vinyl',
-        MediaFormat.cd => 'CD',
-        MediaFormat.cassette => 'Cassette',
-      };
+    MediaFormat.vinyl => 'Vinyl',
+    MediaFormat.cd => 'CD',
+    MediaFormat.cassette => 'Cassette',
+  };
 
   static Future<List<Map<String, String>>> searchReleases(
     String query, {
@@ -52,7 +57,7 @@ class DiscogsService {
         'format': ?fmt,
         'per_page': '${limit.clamp(1, 50)}',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -83,8 +88,8 @@ class DiscogsService {
     try {
       final fmt = _formatParam(format);
       final sorts = const ['want', 'hot', 'have'];
-      final resolvedSort = sort ??
-          sorts[DateTime.now().millisecondsSinceEpoch % sorts.length];
+      final resolvedSort =
+          sort ?? sorts[DateTime.now().millisecondsSinceEpoch % sorts.length];
       final resolvedPage =
           page ?? (DateTime.now().millisecondsSinceEpoch % 10) + 1;
       final url = Uri.https('api.discogs.com', '/database/search', {
@@ -96,7 +101,7 @@ class DiscogsService {
         'page': '$resolvedPage',
         'per_page': '${limit.clamp(1, 50)}',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final results = data['results'] as List<dynamic>? ?? [];
@@ -146,7 +151,7 @@ class DiscogsService {
         'format': ?fmt,
         'per_page': '8',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final results = data['results'] as List<dynamic>? ?? [];
@@ -174,7 +179,7 @@ class DiscogsService {
         'format': ?fmt,
         'per_page': '8',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return null;
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -200,7 +205,7 @@ class DiscogsService {
     if (id == null || id.isEmpty) return mapped;
     try {
       final url = Uri.https('api.discogs.com', '/releases/$id');
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return mapped;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final images = data['images'] as List<dynamic>? ?? const [];
@@ -251,13 +256,15 @@ class DiscogsService {
   }
 
   /// Pistes d’un release Discogs (`position`, `title`, `duration`).
-  static Future<List<DiscogsTrack>> fetchReleaseTracklist(String releaseId) async {
+  static Future<List<DiscogsTrack>> fetchReleaseTracklist(
+    String releaseId,
+  ) async {
     if (!isConfigured) return [];
     final id = releaseId.trim();
     if (id.isEmpty) return [];
     try {
       final url = Uri.https('api.discogs.com', '/releases/$id');
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       return _parseTracklist(data['tracklist'] as List<dynamic>?);
@@ -268,13 +275,15 @@ class DiscogsService {
   }
 
   /// Master → main_release puis tracklist.
-  static Future<List<DiscogsTrack>> fetchMasterTracklist(String masterId) async {
+  static Future<List<DiscogsTrack>> fetchMasterTracklist(
+    String masterId,
+  ) async {
     if (!isConfigured) return [];
     final id = masterId.trim();
     if (id.isEmpty) return [];
     try {
       final url = Uri.https('api.discogs.com', '/masters/$id');
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final mainId = data['main_release']?.toString() ?? '';
@@ -403,7 +412,7 @@ class DiscogsService {
         'sort_order': 'desc',
         'per_page': '${limit.clamp(1, 100)}',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final results = data['results'] as List<dynamic>? ?? [];
@@ -432,8 +441,7 @@ class DiscogsService {
           'title': albumTitle,
           'artist': artist.isNotEmpty ? artist : cleanDiscogsArtistName(q),
           'year': raw['year']?.toString() ?? '',
-          'image_url':
-              (raw['cover_image'] ?? raw['thumb'])?.toString() ?? '',
+          'image_url': (raw['cover_image'] ?? raw['thumb'])?.toString() ?? '',
           'discogs_master_id': id,
           if (want.isNotEmpty) 'discogs_want': want,
           if (have.isNotEmpty) 'discogs_have': have,
@@ -456,7 +464,7 @@ class DiscogsService {
     if (id.isEmpty) return null;
     try {
       final url = Uri.https('api.discogs.com', '/masters/$id');
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final community = data['community'];
@@ -501,7 +509,7 @@ class DiscogsService {
             'sort_order': 'desc',
           },
         );
-        final response = await http.get(url, headers: _headers);
+        final response = await _get(url);
         if (response.statusCode != 200) break;
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final releases = data['releases'] as List<dynamic>? ?? [];
@@ -568,11 +576,8 @@ class DiscogsService {
   static Future<DiscogsMarketStats?> fetchMarketStats(int releaseId) async {
     if (!isConfigured) return null;
     try {
-      final url = Uri.https(
-        'api.discogs.com',
-        '/marketplace/stats/$releaseId',
-      );
-      final response = await http.get(url, headers: _headers);
+      final url = Uri.https('api.discogs.com', '/marketplace/stats/$releaseId');
+      final response = await _get(url);
       if (response.statusCode != 200) return null;
 
       final prices = _parseMarketStats(response.body);
@@ -580,10 +585,10 @@ class DiscogsService {
       if (prices == null && community == null) return null;
       return (prices ?? DiscogsMarketStats.empty(resolvedReleaseId: releaseId))
           .copyWith(
-        resolvedReleaseId: releaseId,
-        have: community?.$1,
-        want: community?.$2,
-      );
+            resolvedReleaseId: releaseId,
+            have: community?.$1,
+            want: community?.$2,
+          );
     } catch (e) {
       if (kDebugMode) debugPrint('Discogs market stats: $e');
       return null;
@@ -595,7 +600,7 @@ class DiscogsService {
     if (!isConfigured) return null;
     try {
       final url = Uri.https('api.discogs.com', '/releases/$releaseId');
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final community = data['community'];
@@ -630,7 +635,7 @@ class DiscogsService {
         'type': 'artist',
         'per_page': '${limit.clamp(1, 25)}',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final results = data['results'] as List<dynamic>? ?? [];
@@ -668,7 +673,7 @@ class DiscogsService {
         'sort_order': 'desc',
         'per_page': '${limit.clamp(1, 100)}',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final releases = data['releases'] as List<dynamic>? ?? [];
@@ -679,9 +684,7 @@ class DiscogsService {
         final title = raw['title']?.toString() ?? '';
         if (title.isEmpty) continue;
         final role = raw['role']?.toString().toLowerCase() ?? '';
-        if (role.isNotEmpty &&
-            role != 'main' &&
-            !role.contains('main')) {
+        if (role.isNotEmpty && role != 'main' && !role.contains('main')) {
           // Garde Main ; ignore Appearance trop bruités.
           if (role == 'appearance' || role == 'unofficial') continue;
         }
@@ -716,12 +719,10 @@ class DiscogsService {
     final id = masterId.trim();
     if (id.isEmpty) return [];
     try {
-      final url = Uri.https(
-        'api.discogs.com',
-        '/masters/$id/versions',
-        {'per_page': '${limit.clamp(1, 100)}'},
-      );
-      final response = await http.get(url, headers: _headers);
+      final url = Uri.https('api.discogs.com', '/masters/$id/versions', {
+        'per_page': '${limit.clamp(1, 100)}',
+      });
+      final response = await _get(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final versions = data['versions'] as List<dynamic>? ?? [];
@@ -780,7 +781,6 @@ class DiscogsService {
     return groups;
   }
 
-
   /// ID exact puis recherche artiste + titre (plusieurs éditions).
   static Future<DiscogsMarketStats?> fetchMarketStatsWithFallback({
     int? releaseId,
@@ -808,10 +808,7 @@ class DiscogsService {
     }
 
     // 1) même format si fourni, 2) tous formats.
-    final queries = <MediaFormat?>[
-      ?format,
-      null,
-    ];
+    final queries = <MediaFormat?>[?format, null];
     for (final fmt in queries) {
       final results = await searchReleases(
         parts.join(' '),
@@ -839,27 +836,43 @@ class DiscogsService {
   static DiscogsMarketStats? _parseMarketStats(String body) {
     try {
       final data = jsonDecode(body) as Map<String, dynamic>;
-      double? parsePrice(dynamic v) {
-        if (v == null) return null;
-        if (v is num) return v.toDouble();
-        return double.tryParse('$v');
-      }
-
-      final lowest = parsePrice(data['lowest_price']);
-      final median = parsePrice(data['median_price']);
-      final highest = parsePrice(data['highest_price']);
+      final lowest = parseDiscogsPrice(data['lowest_price']);
+      final median = parseDiscogsPrice(data['median_price']);
+      final highest = parseDiscogsPrice(data['highest_price']);
       if (lowest == null && median == null && highest == null) return null;
 
       return DiscogsMarketStats(
         lowest: lowest,
         median: median,
         highest: highest,
-        currency: data['currency'] as String? ?? 'EUR',
+        currency:
+            discogsPriceCurrency(data['lowest_price']) ??
+            discogsPriceCurrency(data['median_price']) ??
+            data['currency'] as String? ??
+            'EUR',
       );
     } catch (_) {
       return null;
     }
   }
+}
+
+/// Prix Discogs : nombre, texte, ou objet `{value, currency}`.
+double? parseDiscogsPrice(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is Map) return parseDiscogsPrice(value['value']);
+  final raw = value.toString().trim().replaceAll(',', '.');
+  if (raw.isEmpty) return null;
+  return double.tryParse(raw);
+}
+
+String? discogsPriceCurrency(dynamic value) {
+  if (value is Map) {
+    final currency = value['currency']?.toString().trim();
+    if (currency != null && currency.isNotEmpty) return currency;
+  }
+  return null;
 }
 
 class DiscogsMarketStats {
@@ -887,8 +900,7 @@ class DiscogsMarketStats {
     return DiscogsMarketStats(resolvedReleaseId: resolvedReleaseId);
   }
 
-  bool get hasPrices =>
-      lowest != null || median != null || highest != null;
+  bool get hasPrices => lowest != null || median != null || highest != null;
 
   bool get hasCommunity =>
       (have != null && have! > 0) || (want != null && want! > 0);
@@ -934,10 +946,7 @@ class MediaAlbumGroup {
   final Map<String, String> representative;
   final List<Map<String, String>> variants;
 
-  const MediaAlbumGroup({
-    required this.representative,
-    required this.variants,
-  });
+  const MediaAlbumGroup({required this.representative, required this.variants});
 
   int get pressingCount => variants.length;
 }

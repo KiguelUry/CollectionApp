@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/videogame_platform.dart';
+import '../services/collection_refresh.dart';
 import '../services/profile_service.dart';
 import '../utils/catalog_hit_metadata.dart';
 import '../utils/videogame_metadata.dart';
@@ -31,8 +32,9 @@ Future<bool> quickAddVideogameFromHit(
     context: context,
     builder: (dialogContext) => AddItemOptionsDialog(
       itemTitle: hit['title'] ?? 'Jeu',
-      itemImageUrl:
-          hit['image_url']?.isNotEmpty == true ? hit['image_url'] : null,
+      itemImageUrl: hit['image_url']?.isNotEmpty == true
+          ? hit['image_url']
+          : null,
       onConfirm: (options) async {
         final client = Supabase.instance.client;
         final userId = client.auth.currentUser!.id;
@@ -59,8 +61,9 @@ Future<bool> quickAddVideogameFromHit(
           title: (hit['title'] ?? '').trim(),
           category: CollectionCategory.videogame,
           metadata: meta.isEmpty ? null : meta,
-          imageUrl:
-              hit['image_url']?.isNotEmpty == true ? hit['image_url'] : null,
+          imageUrl: hit['image_url']?.isNotEmpty == true
+              ? hit['image_url']
+              : null,
           isWishlist: options.isWishlist,
           quantity: options.quantity,
           locationId: options.locationId,
@@ -68,7 +71,9 @@ Future<bool> quickAddVideogameFromHit(
         );
 
         try {
-          await client.from('collection_items').insert(
+          await client
+              .from('collection_items')
+              .insert(
                 item.toInsertJson(
                   isWishlist: options.isWishlist,
                   locationUserId: options.isWishlist
@@ -78,17 +83,18 @@ Future<bool> quickAddVideogameFromHit(
                 ),
               );
           added = true;
+          CollectionRefresh.instance.bump();
           if (dialogContext.mounted) Navigator.pop(dialogContext);
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('« ${item.title} » ajouté')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('« ${item.title} » ajouté')));
           }
         } on PostgrestException catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('$e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('$e')));
           }
         }
       },

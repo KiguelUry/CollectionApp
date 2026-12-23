@@ -16,9 +16,25 @@ String? normalizeTcgSetLogoUrl(String? url) {
 
 /// Préfixe série Pokémon / TCGdex à partir de l'id set (ex. sv03 → sv).
 String? inferTcgdexSeriesId(String setId) {
-  final m = RegExp(r'^([a-z]+)', caseSensitive: false).firstMatch(setId.trim());
+  final id = setId.trim().toLowerCase();
+  // Sets dont l'id ne commence pas par le préfixe de série.
+  const aliases = <String, String>{'30th': 'me', '30th-c': 'me'};
+  if (aliases.containsKey(id)) return aliases[id];
+  final m = RegExp(r'^([a-z]+)', caseSensitive: false).firstMatch(id);
   return m?.group(1);
 }
+
+/// Sets Pokémon sans logo officiel TCGdex : tuile sombre, pas d'URL inventée.
+const pokemonSetsWithoutOfficialLogo = <String>{
+  'mep',
+  'mee',
+  'me06',
+  '30th',
+  '30th-c',
+};
+
+bool pokemonSetHasOfficialLogo(String setId) =>
+    !pokemonSetsWithoutOfficialLogo.contains(setId.trim().toLowerCase());
 
 String? tcgdexSetLogoUrl(String setId, {String? seriesId, String lang = 'fr'}) {
   if (setId.isEmpty) return null;
@@ -65,8 +81,16 @@ List<String> tcgSetLogoCandidates({
 
   switch (subcategory) {
     case CardSubcategory.pokemon:
-      if (setId != null) add(tcgdexSetLogoUrl(setId, seriesId: seriesId));
-      if (seriesId != null) add(tcgdexSeriesLogoUrl(seriesId));
+      final id = setId?.trim() ?? '';
+      if (id.isNotEmpty && pokemonSetHasOfficialLogo(id)) {
+        final serie = seriesId ?? inferTcgdexSeriesId(id);
+        add(tcgdexSetLogoUrl(id, seriesId: serie, lang: 'fr'));
+        add(tcgdexSetLogoUrl(id, seriesId: serie, lang: 'en'));
+      } else if (id.isNotEmpty) {
+        // Pas de logo : ne pas retomber sur le logo d'un autre set.
+        final needle = '/${id.toLowerCase()}/logo';
+        out.removeWhere((url) => url.toLowerCase().contains(needle));
+      }
     case CardSubcategory.magic:
       add(scryfallSetSvgUrl(setCode ?? setId));
     case CardSubcategory.onepiece:

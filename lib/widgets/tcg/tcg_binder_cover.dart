@@ -51,8 +51,7 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
     final color = subcategory.color;
     final deep = Color.lerp(color, Colors.black, 0.42)!;
     final mid = Color.lerp(color, const Color(0xFF1A1A20), 0.18)!;
-    final showPin =
-        widget.onPin != null && (_hover || _touch || widget.pinned);
+    final showPin = widget.onPin != null && (_hover || _touch || widget.pinned);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -75,17 +74,16 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.none,
               child: Row(
                 children: [
                   _BinderSpine(color: deep),
                   Expanded(
                     child: CustomPaint(
-                      painter: _CoverTexturePainter(
-                        base: mid,
-                        accent: color,
-                      ),
+                      painter: _CoverTexturePainter(base: mid, accent: color),
                       child: Stack(
                         fit: StackFit.expand,
+                        clipBehavior: Clip.none,
                         children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(10, 10, 10, 30),
@@ -137,8 +135,7 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
                             child: IgnorePointer(
                               child: Container(
                                 key: const ValueKey('binder_cover_scrim'),
-                                padding:
-                                    const EdgeInsets.fromLTRB(8, 24, 8, 9),
+                                padding: const EdgeInsets.fromLTRB(8, 24, 8, 9),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topCenter,
@@ -184,8 +181,9 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
                                   height: 30,
                                 ),
                                 style: IconButton.styleFrom(
-                                  backgroundColor:
-                                      Colors.black.withValues(alpha: 0.45),
+                                  backgroundColor: Colors.black.withValues(
+                                    alpha: 0.45,
+                                  ),
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
@@ -294,7 +292,11 @@ class _CoverTexturePainter extends CustomPainter {
       ..color = Colors.black.withValues(alpha: 0.06)
       ..strokeWidth = 1;
     for (var x = -size.height; x < size.width; x += 9) {
-      canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), hatch);
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x + size.height, size.height),
+        hatch,
+      );
     }
   }
 
@@ -312,10 +314,12 @@ Future<void> openTcgBinderWithAnimation({
   final reduce = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration:
-          reduce ? Duration.zero : const Duration(milliseconds: 320),
-      reverseTransitionDuration:
-          reduce ? Duration.zero : const Duration(milliseconds: 220),
+      transitionDuration: reduce
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
+      reverseTransitionDuration: reduce
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       pageBuilder: (_, _, _) => page,
       transitionsBuilder: (context, animation, _, child) {
         if (reduce || MediaQuery.disableAnimationsOf(context)) return child;

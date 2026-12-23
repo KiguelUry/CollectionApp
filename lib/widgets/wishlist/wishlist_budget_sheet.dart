@@ -67,7 +67,10 @@ class _WishlistBudgetSheetState extends State<_WishlistBudgetSheet> {
 
   @override
   void dispose() {
-    _saveDebounce?.cancel();
+    if (_saveDebounce?.isActive ?? false) {
+      _saveDebounce!.cancel();
+      unawaited(_persistPrice());
+    }
     _priceController.dispose();
     super.dispose();
   }

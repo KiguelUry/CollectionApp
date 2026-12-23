@@ -27,10 +27,9 @@ class TcgHubSectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
         ),
         ?trailing,
@@ -51,7 +50,10 @@ class TcgHubStatsBanner extends StatelessWidget {
       ('${stats.cards}', stats.cards > 1 ? 'cartes' : 'carte'),
       ('${stats.binders}', stats.binders > 1 ? 'classeurs' : 'classeur'),
       ('${stats.sets}', stats.sets > 1 ? 'sets commencés' : 'set commencé'),
-      if (value != null) ('≈ ${formatEuroAmount(value)}', 'valeur estimée'),
+      if (value != null)
+        ('≈ ${formatEuroAmount(value)}', 'valeur estimée')
+      else
+        ('${stats.wishlist}', 'en wishlist'),
     ];
     return LayoutBuilder(
       key: const ValueKey('hub_stats_banner'),
@@ -133,8 +135,8 @@ class TcgHubExtensions extends StatelessWidget {
         final cols = w >= 900
             ? math.min(total, 5)
             : w >= 560
-                ? 3
-                : 2;
+            ? 3
+            : 2;
         final width = (w - gap * (cols - 1)) / cols;
         return Wrap(
           spacing: gap,
@@ -230,15 +232,30 @@ class TcgHubExtensions extends StatelessWidget {
                           fontSize: 16,
                         ),
                       ),
-                      Text(
-                        '$subtitle →',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Text(
+                            '→',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -251,6 +268,7 @@ class TcgHubExtensions extends StatelessWidget {
     );
   }
 }
+
 class TcgHubShowcase extends StatelessWidget {
   final List<CollectionItem> cards;
   final ValueChanged<CollectionItem> onOpen;
@@ -268,9 +286,9 @@ class TcgHubShowcase extends StatelessWidget {
             ? ((constraints.maxWidth - gap * 5) / 6).clamp(96.0, 180.0)
             : 124.0;
         return ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(
-            dragDevices: PointerDeviceKind.values.toSet(),
-          ),
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -454,8 +472,8 @@ class TcgHubSetsInProgress extends StatelessWidget {
         final cols = constraints.maxWidth >= 980
             ? 4
             : constraints.maxWidth >= 600
-                ? 2
-                : 1;
+            ? 2
+            : 1;
         final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
         return Wrap(
           spacing: gap,

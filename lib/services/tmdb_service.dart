@@ -5,6 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
 import '../utils/catalog_http.dart';
+import '../utils/keyed_catalog_proxy.dart';
 
 /// Films — [TMDB](https://www.themoviedb.org/settings/api)
 /// Clé : `TMDB_API_KEY` dans `.env`
@@ -19,17 +20,25 @@ class TmdbService {
     }
   }
 
-  static bool get isConfigured => _apiKey != null;
+  /// Web : le Worker injecte `TMDB_API_KEY`. Hors Web : clé locale.
+  static bool get isConfigured => _apiKey != null || catalogUsesServerSecret();
+
+  static Uri _uri(String path, Map<String, String> query) {
+    final params = Map<String, String>.from(query);
+    if (!kIsWeb) {
+      final key = _apiKey;
+      if (key != null) params['api_key'] = key;
+    }
+    return catalogApiUri(Uri.https('api.themoviedb.org', path, params));
+  }
 
   /// Films cinéma uniquement (pas les séries TV).
   static Future<List<Map<String, String>>> searchMovies(String query) async {
     final q = query.trim();
-    final key = _apiKey;
-    if (key == null || q.length < 2) return [];
+    if (!isConfigured || q.length < 2) return [];
 
     try {
-      final uri = Uri.https('api.themoviedb.org', '/3/search/movie', {
-        'api_key': key,
+      final uri = _uri('/3/search/movie', {
         'query': q,
         'language': 'fr-FR',
         'page': '1',
@@ -71,14 +80,9 @@ class TmdbService {
     String path, {
     int page = 1,
   }) async {
-    final key = _apiKey;
-    if (key == null) return [];
+    if (!isConfigured) return [];
     try {
-      final uri = Uri.https('api.themoviedb.org', path, {
-        'api_key': key,
-        'language': 'fr-FR',
-        'page': '$page',
-      });
+      final uri = _uri(path, {'language': 'fr-FR', 'page': '$page'});
       final response = await http.get(uri, headers: catalogHttpHeaders);
       if (response.statusCode != 200) {
         if (kDebugMode) {
@@ -107,7 +111,9 @@ class TmdbService {
     final vote = m['vote_average'];
     return {
       'title': title,
-      'image_url': poster != null ? 'https://image.tmdb.org/t/p/w342$poster' : '',
+      'image_url': poster != null
+          ? 'https://image.tmdb.org/t/p/w342$poster'
+          : '',
       'year': year,
       'media_kind': 'movie',
       'physical_format': 'bluray',
@@ -119,13 +125,10 @@ class TmdbService {
 
   /// Réalisateur principal (credits crew job=Director).
   static Future<String?> fetchDirector(String tmdbId) async {
-    final key = _apiKey;
     final id = tmdbId.trim();
-    if (key == null || id.isEmpty) return null;
+    if (!isConfigured || id.isEmpty) return null;
     try {
-      final uri = Uri.https('api.themoviedb.org', '/3/movie/$id/credits', {
-        'api_key': key,
-      });
+      final uri = _uri('/3/movie/$id/credits', const {});
       final response = await http.get(uri, headers: catalogHttpHeaders);
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map<String, dynamic>;

@@ -8,6 +8,7 @@ import '../../models/tcg_set_info.dart';
 import '../../utils/http_user_agent.dart';
 import '../../utils/tcg_set_image_url.dart';
 import '../../utils/web_image_proxy.dart';
+
 /// Logo extension / bloc (PNG, WebP ou SVG Scryfall) avec URLs de secours.
 class TcgSetLogo extends StatefulWidget {
   final List<String> urls;
@@ -51,10 +52,7 @@ class TcgSetLogo extends StatefulWidget {
   }) {
     return TcgSetLogo(
       key: key,
-      urls: tcgBlockLogoCandidates(
-        subcategory: subcategory,
-        block: block,
-      ),
+      urls: tcgBlockLogoCandidates(subcategory: subcategory, block: block),
       fallbackColor: fallbackColor,
       fallbackLabel: fallbackLabel,
     );
@@ -88,18 +86,26 @@ class _TcgSetLogoState extends State<TcgSetLogo> {
     final u = raw.toLowerCase().endsWith('.svg')
         ? raw
         : (proxyImageUrl(raw, width: 240).isEmpty
-            ? raw
-            : proxyImageUrl(raw, width: 240));
+              ? raw
+              : proxyImageUrl(raw, width: 240));
 
     if (u.toLowerCase().endsWith('.svg')) {
-      return ColorFiltered(
-        colorFilter: const ColorFilter.mode(Colors.white70, BlendMode.srcIn),
-        child: _SvgLogo(
-          key: ValueKey('svg-$u'),
-          url: u,
-          headers: tcgHttpHeaders,
-          onFailed: _tryNext,
-          fallback: _fallback(),
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFFF3F0E8) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(dark ? 4 : 0),
+          child: _SvgLogo(
+            key: ValueKey('svg-$u'),
+            url: u,
+            headers: tcgHttpHeaders,
+            onFailed: _tryNext,
+            fallback: _fallback(),
+            tint: dark ? const Color(0xFF1A1A20) : null,
+          ),
         ),
       );
     }
@@ -165,6 +171,7 @@ class _SvgLogo extends StatelessWidget {
   final Map<String, String> headers;
   final VoidCallback onFailed;
   final Widget fallback;
+  final Color? tint;
 
   const _SvgLogo({
     super.key,
@@ -172,6 +179,7 @@ class _SvgLogo extends StatelessWidget {
     required this.headers,
     required this.onFailed,
     required this.fallback,
+    this.tint,
   });
 
   @override
@@ -180,6 +188,9 @@ class _SvgLogo extends StatelessWidget {
       url,
       fit: BoxFit.contain,
       headers: headers,
+      colorFilter: tint == null
+          ? null
+          : ColorFilter.mode(tint!, BlendMode.srcIn),
       placeholderBuilder: (_) => fallback,
       // Si le SVG échoue, essayer l'URL suivante (PNG Scryfall, etc.).
       errorBuilder: (_, _, _) {

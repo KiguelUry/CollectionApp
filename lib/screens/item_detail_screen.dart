@@ -28,6 +28,7 @@ import '../services/item_group_service.dart';
 import '../services/loan_service.dart';
 import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
+import '../utils/debounced_save.dart';
 import '../utils/boardgame_expansion_reconcile.dart';
 import '../widgets/app_app_bar.dart';
 import '../widgets/loan_item_dialog.dart';
@@ -139,8 +140,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   DateTime? _warrantyEnd;
   List<CollectionGroup> _groups = [];
   Set<String> _selectedGroupIds = {};
-  Timer? _saveDebounce;
-  Timer? _quantityDebounce;
+  final _saveDebounce = DebouncedSave();
+  final _quantityDebounce = DebouncedSave();
   bool _saveInFlight = false;
   bool _saveQueued = false;
   String? _bggDescription;
@@ -370,10 +371,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     });
   }
 
+  /// Écrit tout de suite une saisie encore en debounce (retour / fermeture).
+  void flushPendingSave() {
+    final textPending = _saveDebounce.flush(() {});
+    final qtyPending = _quantityDebounce.flush(() {});
+    if (!textPending && !qtyPending) return;
+    // `_save` lit les contrôleurs avant le premier await.
+    unawaited(_enqueueSave());
+  }
+
   @override
   void dispose() {
-    _saveDebounce?.cancel();
-    _quantityDebounce?.cancel();
+    flushPendingSave();
     _reviewController.dispose();
     _priceController.dispose();
     _gamesPlayedController.dispose();
@@ -596,12 +605,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   void _scheduleSave() {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 900), _save);
+    _saveDebounce.schedule(const Duration(milliseconds: 900), _save);
   }
 
   void _saveNow() {
-    _saveDebounce?.cancel();
+    _saveDebounce.cancel();
     _enqueueSave();
   }
 
@@ -626,8 +634,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final next = (_item.quantity + delta).clamp(minQ, 9999);
     if (next == _item.quantity) return;
     setState(() => _item = _item.copyWith(quantity: next));
-    _quantityDebounce?.cancel();
-    _quantityDebounce = Timer(const Duration(milliseconds: 300), _saveNow);
+    _quantityDebounce.schedule(const Duration(milliseconds: 300), _saveNow);
   }
 
   Future<void> _pickWarrantyEnd() async {
@@ -1200,7 +1207,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
     final expansionOf = boardgameExpansionOfLabel(_item);
 
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) flushPendingSave();
+      },
+      child: Scaffold(
       appBar: AppAppBar(
         title: cleanDisplayText(_item.title),
         showBackButton: true,
@@ -2260,6 +2271,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 

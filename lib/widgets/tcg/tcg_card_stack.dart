@@ -35,18 +35,18 @@ class TcgCardStack extends StatelessWidget {
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;
         final maxH = constraints.maxHeight;
+        // Taille généreuse au repos comme au survol : l'éventail sort du cadre.
         final restW = math.max(
           8.0,
-          math.min(maxW * (n > 1 ? 0.8 : 0.94), maxH * 0.94 * 63 / 88),
+          math.min(maxW * (n > 1 ? 0.86 : 0.94), maxH * 0.96 * 63 / 88),
         );
-        final fanW = math.min(restW, math.max(8.0, maxW / (1 + 0.46 * (n - 1))));
 
         return TweenAnimationBuilder<double>(
           tween: Tween(end: fanned && n > 1 ? 1 : 0),
           duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
           builder: (context, t, _) {
-            final w = restW + (fanW - restW) * t;
+            final w = restW;
             final h = w * 88 / 63;
             return Stack(
               alignment: Alignment.center,
@@ -76,8 +76,8 @@ class TcgCardStack extends StatelessWidget {
     required double slot,
     required double t,
   }) {
-    final dx = slot * width * (0.06 + 0.19 * t);
-    final dy = slot.abs() * (2 + width * 0.04 * t);
+    final dx = slot * width * (0.06 + 0.22 * t);
+    final dy = slot.abs() * (2 + width * 0.03 * t) - 12 * t;
     final angle = slot * (0.045 + 0.095 * t);
     // Au repos, les cartes du dessous sont un peu assombries.
     final shade = index == 0 ? 0.0 : 0.3 - 0.26 * t;

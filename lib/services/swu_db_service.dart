@@ -5,11 +5,16 @@ import 'package:http/http.dart' as http;
 
 import '../models/tcg_set_info.dart';
 import '../utils/http_user_agent.dart';
+import '../utils/keyed_catalog_proxy.dart';
 
 /// Star Wars: Unlimited — [SWU-DB](https://swu-db.com) (JSON public).
-/// Sur le web, l’API n’envoie pas toujours d’en-tête CORS : l’échec est explicite.
+/// Sur le web, l’API n’envoie pas d’en-tête CORS : les appels passent par le proxy.
 class SwuDbService {
   static String? lastError;
+
+  static Future<http.Response> _get(Uri url) => http
+      .get(catalogApiUri(url), headers: tcgHttpHeaders)
+      .timeout(const Duration(seconds: 20));
 
   static Future<List<TcgSeriesBlock>> fetchBlocks() async {
     lastError = null;
@@ -41,38 +46,40 @@ class SwuDbService {
     ];
   }
 
+  /// Parse la liste `/sets` de SWU-DB.
+  static List<TcgSetInfo> parseSets(dynamic decoded) {
+    if (decoded is! List) return [];
+    return [
+      for (final raw in decoded)
+        if (raw is Map)
+          TcgSetInfo(
+            id: raw['setId']?.toString() ?? '',
+            name: raw['fullName']?.toString() ?? raw['setId']?.toString() ?? '',
+            code: raw['setId']?.toString(),
+            seriesName: raw['isBaseSet'] == true
+                ? 'Extensions'
+                : 'Promos & spéciaux',
+            releaseDate: _isoDate(raw['releaseDate']?.toString()),
+            totalCards: raw['numberCards'] is int
+                ? raw['numberCards'] as int
+                : int.tryParse('${raw['numberCards'] ?? ''}'),
+          ),
+    ].where((s) => s.id.isNotEmpty).toList();
+  }
+
   static void sortSafe(List<TcgSetInfo> sets) {
     sets.sort((a, b) => (b.releaseDate ?? '').compareTo(a.releaseDate ?? ''));
   }
 
   static Future<List<TcgSetInfo>> _fetchSets() async {
     try {
-      final res = await http
-          .get(Uri.parse('https://api.swu-db.com/sets'), headers: tcgHttpHeaders)
-          .timeout(const Duration(seconds: 20));
+      final res = await _get(Uri.parse('https://api.swu-db.com/sets'));
       if (res.statusCode != 200) {
         lastError =
             'SWU-DB a répondu ${res.statusCode}. Catalogue indisponible — saisie manuelle possible.';
         return [];
       }
-      final list = jsonDecode(res.body);
-      if (list is! List) return [];
-      return [
-        for (final raw in list)
-          if (raw is Map<String, dynamic>)
-            TcgSetInfo(
-              id: raw['setId']?.toString() ?? '',
-              name: raw['fullName']?.toString() ?? raw['setId']?.toString() ?? '',
-              code: raw['setId']?.toString(),
-              seriesName: raw['isBaseSet'] == true
-                  ? 'Extensions'
-                  : 'Promos & spéciaux',
-              releaseDate: _isoDate(raw['releaseDate']?.toString()),
-              totalCards: raw['numberCards'] is int
-                  ? raw['numberCards'] as int
-                  : int.tryParse('${raw['numberCards'] ?? ''}'),
-            ),
-      ].where((s) => s.id.isNotEmpty).toList();
+      return parseSets(jsonDecode(res.body));
     } catch (e) {
       if (kDebugMode) debugPrint('SWU sets: $e');
       lastError =
@@ -98,8 +105,10 @@ class SwuDbService {
     try {
       final res = await http
           .get(
-            Uri.parse(
-              'https://api.swu-db.com/cards/${Uri.encodeComponent(setId.toLowerCase())}',
+            catalogApiUri(
+              Uri.parse(
+                'https://api.swu-db.com/cards/${Uri.encodeComponent(setId.toLowerCase())}',
+              ),
             ),
             headers: tcgHttpHeaders,
           )
@@ -131,9 +140,7 @@ class SwuDbService {
       final url = Uri.https('api.swu-db.com', '/cards/search', {
         'q': 'name:$q',
       });
-      final res = await http
-          .get(url, headers: tcgHttpHeaders)
-          .timeout(const Duration(seconds: 20));
+      final res = await _get(url);
       if (res.statusCode != 200) {
         lastError = 'Recherche SWU-DB indisponible (${res.statusCode}).';
         return [];

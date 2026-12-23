@@ -140,7 +140,9 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           content: const Text(
             'Astuce : ouvre un classeur, ou utilise la barre d’outils pour ta collection.',
           ),
@@ -166,7 +168,8 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     final chosen = await showTcgCardPicker(
       context,
       title: 'Couverture ${sub.label}',
-      hint: 'Jusqu’à 5 cartes : la première est devant, les autres dépassent '
+      hint:
+          'Jusqu’à 5 cartes : la première est devant, les autres dépassent '
           'et s’ouvrent en éventail au survol.',
       items: _items.where((i) => i.cardSubcategory == sub),
       max: TcgCoverPinService.maxPins,
@@ -190,6 +193,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     await TcgShowcaseService.save(chosen);
     await _loadPins();
   }
+
   Future<void> _openCard(CollectionItem item) async {
     await Navigator.push(
       context,
@@ -357,6 +361,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
           ),
           Expanded(
             child: ListView(
+              clipBehavior: Clip.none,
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
@@ -368,13 +373,11 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         List<Widget> column(List<List<Widget>> sections) => [
-                              for (final (i, section) in sections
+                          for (final (i, section)
+                              in sections
                                   .where((s) => s.isNotEmpty)
-                                  .indexed) ...[
-                                if (i > 0) gap,
-                                ...section,
-                              ],
-                            ];
+                                  .indexed) ...[if (i > 0) gap, ...section],
+                        ];
                         if (constraints.maxWidth < 1100) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -461,13 +464,14 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
         final cols = w >= 860
             ? 4
             : w >= 620
-                ? 3
-                : 2;
+            ? 3
+            : 2;
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           itemCount: active.length,
+          clipBehavior: Clip.none,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: cols,
             mainAxisSpacing: 12,
@@ -542,10 +546,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     );
   }
 
-  Widget _exploreDrawer(
-    BuildContext context,
-    List<TcgUniverseCounts> explore,
-  ) {
+  Widget _exploreDrawer(BuildContext context, List<TcgUniverseCounts> explore) {
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(12),
@@ -587,6 +588,7 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
     );
   }
 }
+
 class _ToolChip extends StatelessWidget {
   final String label;
   final IconData icon;
