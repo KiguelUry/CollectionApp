@@ -70,15 +70,51 @@ TcgHubStats computeTcgHubStats({
   );
 }
 
-/// Vitrine : favoris, puis cartes les mieux cotées, puis les plus récentes.
+String _fold(String value) {
+  const from = 'àáâäãçèéêëìíîïñòóôöõùúûüÿ';
+  const to = 'aaaaaceeeeiiiinooooouuuuy';
+  final out = StringBuffer();
+  for (final char in value.toLowerCase().split('')) {
+    final i = from.indexOf(char);
+    out.write(i < 0 ? char : to[i]);
+  }
+  return out.toString();
+}
+
+/// Recherche dans la collection : nom, set, code ou numéro, sans accents.
+bool tcgCardMatches(CollectionItem item, String query) {
+  final words = _fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (words.isEmpty) return true;
+  final meta = item.metadata ?? const {};
+  final haystack = _fold([
+    item.title,
+    meta['set_name'],
+    meta['set_code'],
+    meta['card_number'],
+  ].whereType<Object>().join(' '));
+  return words.every(haystack.contains);
+}
+
+/// Cartes « vedettes » pouvant être exposées.
+bool _isShowcaseable(CollectionItem i) =>
+    _isOwned(i) && (i.imageUrl?.trim().isNotEmpty ?? false);
+
+/// Vitrine : la sélection [chosenIds] si elle existe, sinon favoris, puis
+/// cartes les mieux cotées, puis les plus récentes.
 List<CollectionItem> pickShowcaseCards(
   Iterable<CollectionItem> items, {
   int max = 6,
+  List<String> chosenIds = const [],
 }) {
   final owned = [
     for (final i in items)
-      if (_isOwned(i) && (i.imageUrl?.trim().isNotEmpty ?? false)) i,
+      if (_isShowcaseable(i)) i,
   ];
+  if (chosenIds.isNotEmpty) {
+    final byId = {for (final i in owned) i.id: i};
+    final chosen = [for (final id in chosenIds) ?byId[id]];
+    if (chosen.isNotEmpty) return chosen;
+  }
   final unique = [
     for (final group in CollectionGridGrouper.group(owned))
       // Un favori parmi les doublons représente le groupe.

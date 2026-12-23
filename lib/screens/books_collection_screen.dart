@@ -1,134 +1,263 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../constants/book_accent.dart';
 import '../coordinators/book_item_add_coordinator.dart';
-import '../models/book_subcategory.dart';
 import '../models/collection_category.dart';
-import '../widgets/category_collection_header.dart';
-import '../widgets/category_collection_shell.dart';
-import 'book/book_collection_screen.dart';
+import '../services/book_series_service.dart';
+import '../services/books_collection_cache.dart';
+import '../services/books_migration_service.dart';
+import '../services/collection_refresh.dart';
+import '../services/image_resume_service.dart';
+import '../widgets/books_hub/books_hub_common.dart';
+import '../widgets/books_hub/books_hub_data.dart';
+import '../widgets/books_hub/books_hub_view.dart';
+import '../widgets/books_hub/books_library_page.dart';
+import '../widgets/category_hub_header.dart';
+import 'book/book_discover_screen.dart';
 import 'book/book_hub_screen.dart';
-import 'book_wishlist_tab.dart';
+import 'book/book_reading_pile_screen.dart';
+import 'book/user_lists_hub_screen.dart';
+import 'book_series_detail_screen.dart';
 import 'collection_change_history_screen.dart';
 
-/// Accueil Livres — même DA que « Mes jeux de société » (header coloré + actions).
+/// Accueil Livres — la bibliothèque : lecture en cours, pile, étagère.
 class BooksCollectionScreen extends StatefulWidget {
-  const BooksCollectionScreen({super.key});
+  const BooksCollectionScreen({
+    super.key,
+    this.debugEntries,
+    this.debugOnOpen,
+  });
+
+  /// Injection tests : collection locale, sans Supabase.
+  final List<CachedSeriesEntry>? debugEntries;
+
+  /// Injection tests : reçoit la cible au lieu de l'ouvrir
+  /// (`collection`, `series:<id>`, `search:<texte>`, `scan`, `read:<id>:<n>`).
+  final ValueChanged<String>? debugOnOpen;
 
   @override
   State<BooksCollectionScreen> createState() => _BooksCollectionScreenState();
 }
 
-class _BooksCollectionScreenState extends State<BooksCollectionScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
-  bool _compactActions = false;
+class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
+  BooksHubData? _data;
+  bool _loading = true;
+  bool _failed = false;
+  int _request = 0;
+  Timer? _refreshDebounce;
+
+  bool get _injected => widget.debugEntries != null;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    final injected = widget.debugEntries;
+    if (injected != null) {
+      _data = BooksHubData.fromEntries(injected);
+      _loading = false;
+      return;
+    }
+    // Affichage immédiat depuis la mémoire, puis relecture.
+    final cached = BooksCollectionCache.instance.entries;
+    if (cached != null && cached.isNotEmpty) {
+      _data = BooksHubData.fromEntries(cached);
+    }
+    CollectionRefresh.instance.addListener(_onCollectionRefresh);
+    _load();
+    unawaited(_migrate());
+  }
+
+  @override
+  void didUpdateWidget(BooksCollectionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final injected = widget.debugEntries;
+    if (injected != null && injected != oldWidget.debugEntries) {
+      _data = BooksHubData.fromEntries(injected);
+    }
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
+    _refreshDebounce?.cancel();
+    if (!_injected) {
+      CollectionRefresh.instance.removeListener(_onCollectionRefresh);
+    }
     super.dispose();
   }
 
-  Future<void> _openSearch({BookSubcategory? subcategory}) async {
-    await BookItemAddCoordinator(context).openSearch(subcategory: subcategory);
+  Future<void> _migrate() async {
+    try {
+      final changed = await BooksMigrationService.runIfNeeded();
+      if (changed > 0 && mounted) await _load(force: true);
+    } catch (e) {
+      debugPrint('Migration livres: $e');
+    }
   }
 
-  void _scanIsbn() {
-    BookItemAddCoordinator(context).scanIsbn();
+  void _onCollectionRefresh() {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _load(force: true);
+    });
   }
 
-  List<CategoryQuickAction> get _quickActions => [
-        CategoryQuickAction(
-          label: 'Hub Lecture',
-          icon: Icons.explore_outlined,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const BookHubScreen()),
-          ),
-        ),
-        CategoryQuickAction(
-          label: 'Scanner ISBN',
-          icon: Icons.qr_code_scanner_rounded,
-          onTap: _scanIsbn,
-        ),
-        CategoryQuickAction(
-          label: 'Modifs',
-          icon: Icons.restore_rounded,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const CollectionChangeHistoryScreen(
-                category: CollectionCategory.book,
-              ),
+  Future<void> _load({bool force = false}) async {
+    if (_injected) return;
+    final request = ++_request;
+    if (mounted) setState(() => _loading = true);
+    try {
+      final service = BookSeriesService();
+      final bundle = await service.fetchCollectionBundle(force: force);
+      final entries = [
+        for (final series in bundle.series)
+          CachedSeriesEntry(
+            series: series,
+            volumes: bundle.volumesBySeries[series.id] ?? const [],
+            items: bundle.itemsBySeries[series.id] ?? const [],
+            stats: service.computeStats(
+              series: series,
+              volumes: bundle.volumesBySeries[series.id] ?? const [],
+              items: bundle.itemsBySeries[series.id] ?? const [],
             ),
           ),
-        ),
       ];
+      if (!mounted || request != _request) return;
+      setState(() {
+        _data = BooksHubData.fromEntries(entries);
+        _loading = false;
+        _failed = false;
+      });
+    } catch (e) {
+      debugPrint('Accueil livres: $e');
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_injected) return;
+    await ImageResumeService.instance.retryFailedCovers();
+    await _load(force: true);
+  }
+
+  Future<void> _push(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    // Masquer ou retirer une série ne vide pas le cache groupé : on force.
+    if (mounted) await _load(force: true);
+  }
+
+  Future<void> _open(BooksHubDestination destination) async {
+    final debug = widget.debugOnOpen;
+    if (debug != null) return debug(destination.name);
+    await _push(
+      switch (destination) {
+        BooksHubDestination.collection => const BooksLibraryPage(),
+        BooksHubDestination.wishlist => const BooksLibraryPage(initialTab: 1),
+        BooksHubDestination.readingPile =>
+          const BookReadingPileScreen(initialTab: 0),
+        BooksHubDestination.holes =>
+          const BookReadingPileScreen(initialTab: 1),
+        BooksHubDestination.discover => const BookDiscoverScreen(),
+        BooksHubDestination.readingHub => const BookHubScreen(),
+        BooksHubDestination.lists => const UserListsHubScreen(),
+        BooksHubDestination.history => const CollectionChangeHistoryScreen(
+            category: CollectionCategory.book,
+          ),
+      },
+    );
+  }
+
+  Future<void> _openSeries(BooksHubSeries series) async {
+    final debug = widget.debugOnOpen;
+    if (debug != null) return debug('series:${series.id}');
+    final mutated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BookSeriesDetailScreen(seriesId: series.id),
+      ),
+    );
+    if (mounted && mutated != false) await _load(force: true);
+  }
+
+  Future<void> _searchCatalog(String? query) async {
+    final debug = widget.debugOnOpen;
+    if (debug != null) return debug('search:${query ?? ''}');
+    await BookItemAddCoordinator(context).openSearch(initialQuery: query);
+    if (mounted) await _load();
+  }
+
+  Future<void> _scanIsbn() async {
+    final debug = widget.debugOnOpen;
+    if (debug != null) return debug('scan');
+    await BookItemAddCoordinator(context).scanIsbn();
+    if (mounted) await _load();
+  }
+
+  Future<void> _markRead(BooksHubSeries series, int number) async {
+    final debug = widget.debugOnOpen;
+    if (debug != null) return debug('read:${series.id}:$number');
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await BookSeriesService().markVolumesRead(
+        series: series.series,
+        fromVolume: number,
+        toVolume: number,
+      );
+      CollectionRefresh.instance.bump();
+      messenger.showSnackBar(
+        SnackBar(content: Text('${series.title} · tome $number marqué lu')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Impossible de marquer le tome lu : $e')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    const accent = BookAccent.primary;
+    final actions = BooksHubActions(
+      open: _open,
+      openSeries: _openSeries,
+      searchCatalog: _searchCatalog,
+      scanIsbn: _scanIsbn,
+      markRead: _markRead,
+    );
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF121214)
+          : null,
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openSearch(),
-        backgroundColor: accent,
+        onPressed: () => _searchCatalog(null),
+        mouseCursor: SystemMouseCursors.click,
+        backgroundColor: BookAccent.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Ajouter'),
       ),
-      body: NestedScrollView(
-        floatHeaderSlivers: false,
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          final compact = innerBoxIsScrolled;
-          if (compact != _compactActions) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) setState(() => _compactActions = compact);
-            });
-          }
-          // SafeArea du header gère le notch (native) ; sur web = 0 (pas de double bande).
-          final top = kIsWeb ? 0.0 : MediaQuery.paddingOf(context).top;
-          final toolbar = compact ? 36.0 : 44.0;
-          final headerH = top + 40 + 36 + toolbar + 6;
-          return [
-            SliverAppBar(
-              floating: false,
-              pinned: true,
-              primary: false,
-              automaticallyImplyLeading: false,
-              backgroundColor: accent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              toolbarHeight: 0,
-              forceElevated: innerBoxIsScrolled,
-              bottom: PreferredSize(
-                preferredSize: Size.fromHeight(headerH),
-                child: CategoryCollectionHeader(
-                  category: CollectionCategory.book,
-                  title: 'Mes livres',
-                  tabController: _tabs,
-                  accentOverride: accent,
-                  quickActions: _quickActions,
-                  compactActions: compact,
-                ),
-              ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const CategoryHubHeader(
+            title: 'Mes livres',
+            accentColor: BookAccent.primary,
+            alwaysShowNavigation: true,
+          ),
+          Expanded(
+            child: BooksHubView(
+              data: _data,
+              loading: _loading,
+              failed: _failed,
+              actions: actions,
+              onRefresh: _refresh,
             ),
-          ];
-        },
-        body: TabBarView(
-          controller: _tabs,
-          children: const [
-            BookCollectionScreen(embedded: true),
-            BookWishlistTab(),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

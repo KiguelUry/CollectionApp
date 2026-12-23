@@ -30,11 +30,27 @@ if ([string]::IsNullOrWhiteSpace($supabaseAnon)) {
 }
 
 Write-Host 'Paloma - build Web release (Vercel)' -ForegroundColor Cyan
-& $flutter pub get
-& $flutter build web --release --pwa-strategy=none `
-    "--dart-define=SUPABASE_URL=$supabaseUrl" `
-    "--dart-define=SUPABASE_ANON_KEY=$supabaseAnon" `
-    "--dart-define=GOOGLE_BOOKS_API_KEY=$googleBooks"
+# Le .env local reste intact : seul le temps du build, Flutter embarque
+# la liste blanche publique (voir scripts/sync-web-deploy.ps1).
+$envBackup = Join-Path $env:TEMP 'paloma-build-web.env'
+Copy-Item '.env' $envBackup -Force
+$publicEnv = @(
+    "SUPABASE_URL=$supabaseUrl",
+    "SUPABASE_ANON_KEY=$supabaseAnon",
+    "GOOGLE_BOOKS_API_KEY=$googleBooks"
+) -join "`n"
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
+try {
+    [System.IO.File]::WriteAllText((Join-Path (Get-Location) '.env'), $publicEnv + "`n", $utf8NoBom)
+    & $flutter pub get
+    & $flutter build web --release --pwa-strategy=none `
+        "--dart-define=SUPABASE_URL=$supabaseUrl" `
+        "--dart-define=SUPABASE_ANON_KEY=$supabaseAnon" `
+        "--dart-define=GOOGLE_BOOKS_API_KEY=$googleBooks"
+} finally {
+    Copy-Item $envBackup '.env' -Force
+    Remove-Item $envBackup -Force -ErrorAction SilentlyContinue
+}
 
 if (Test-Path 'build\web\index.html') {
     & (Join-Path $PSScriptRoot 'sync-web-deploy.ps1')

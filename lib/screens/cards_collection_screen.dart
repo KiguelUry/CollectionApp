@@ -18,7 +18,7 @@ import '../utils/tcg_hub_layout.dart';
 import '../widgets/category_hub_header.dart';
 import '../widgets/centered_content_container.dart';
 import '../widgets/tcg/tcg_binder_cover.dart';
-import '../widgets/tcg/tcg_cover_picker_sheet.dart';
+import '../widgets/tcg/tcg_card_picker_sheet.dart';
 import '../widgets/tcg/tcg_hub_search.dart';
 import '../widgets/tcg/tcg_hub_sections.dart';
 import '../widgets/tcg_csv_import_sheet.dart';
@@ -58,7 +58,8 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
 
   List<CollectionItem> _items = [];
   List<TcgSubcategoryStats> _completion = [];
-  Map<CardSubcategory, String> _pins = {};
+  Map<CardSubcategory, List<String>> _pins = {};
+  List<String> _showcaseIds = const [];
   int _completionRequest = 0;
   bool _loading = true;
   bool _exploreOpen = false;
@@ -80,7 +81,12 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
 
   Future<void> _loadPins() async {
     final pins = await TcgCoverPinService.loadAll();
-    if (mounted) setState(() => _pins = pins);
+    final showcase = await TcgShowcaseService.load();
+    if (!mounted) return;
+    setState(() {
+      _pins = pins;
+      _showcaseIds = showcase;
+    });
   }
 
   Future<void> _loadItems() async {
@@ -157,17 +163,33 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
   }
 
   Future<void> _pickCover(CardSubcategory sub) async {
-    final chosen = await showTcgCoverPicker(
+    final chosen = await showTcgCardPicker(
       context,
-      subcategory: sub,
-      items: _items,
-      pinnedId: _pins[sub],
+      title: 'Couverture ${sub.label}',
+      hint: 'Jusqu’à 5 cartes : la première est devant, les autres dépassent '
+          'et s’ouvrent en éventail au survol.',
+      items: _items.where((i) => i.cardSubcategory == sub),
+      max: TcgCoverPinService.maxPins,
+      initialIds: _pins[sub] ?? const [],
     );
     if (chosen == null || !mounted) return;
     await TcgCoverPinService.save(sub, chosen);
     await _loadPins();
   }
 
+  Future<void> _pickShowcase() async {
+    final chosen = await showTcgCardPicker(
+      context,
+      title: 'Mes cartes vedettes',
+      hint: 'Jusqu’à 12 cartes, exposées dans l’ordre où tu les touches.',
+      items: _items.where((i) => !i.isWishlist && i.quantity > 0),
+      max: TcgShowcaseService.maxCards,
+      initialIds: _showcaseIds,
+    );
+    if (chosen == null || !mounted) return;
+    await TcgShowcaseService.save(chosen);
+    await _loadPins();
+  }
   Future<void> _openCard(CollectionItem item) async {
     await Navigator.push(
       context,
@@ -227,9 +249,101 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       binders: partition.active.length,
       completion: _completion,
     );
-    final showcase = pickShowcaseCards(_items);
+    final showcase = pickShowcaseCards(_items, chosenIds: _showcaseIds);
+    final handPicked = showcase.any((i) => _showcaseIds.contains(i.id));
     final setsInProgress = pickSetsInProgress(_completion);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+
+    final search = TcgHubSearch(
+      activeUniverses: [for (final c in partition.active) c.subcategory],
+      items: _items,
+      search: widget.debugSearch,
+      onOpenItem: _openCard,
+    );
+    final binders = <Widget>[
+      const TcgHubSectionTitle('Mes classeurs'),
+      const SizedBox(height: 10),
+      if (_loading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (partition.active.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            'Ajoute une carte pour voir apparaître son classeur.',
+            style: TextStyle(color: muted),
+          ),
+        )
+      else
+        _binderGrid(partition.active),
+    ];
+    final series = <Widget>[
+      const TcgHubSectionTitle('Extensions & Séries'),
+      const SizedBox(height: 4),
+      Text(
+        'Parcours les sorties, repère ce qui te manque, ajoute en un clic.',
+        style: TextStyle(color: muted, fontSize: 13),
+      ),
+      const SizedBox(height: 10),
+      TcgHubExtensions(
+        universes: _seriesUniverses(partition.active),
+        startedSets: {
+          for (final s in _completion) s.subcategory: s.setsTouched,
+        },
+        onOpen: (sub) => openTcgCatalogBrowser(context, sub),
+        onOpenAll: () => openTcgExtensionsPicker(context),
+      ),
+    ];
+    final tools = _toolbar(context);
+    final figures = !_loading && partition.active.isNotEmpty
+        ? TcgHubStatsBanner(stats: stats)
+        : null;
+    final vedettes = <Widget>[
+      if (showcase.isNotEmpty) ...[
+        TcgHubSectionTitle(
+          'Mes cartes vedettes',
+          trailing: TextButton.icon(
+            key: const ValueKey('hub_showcase_edit'),
+            onPressed: _pickShowcase,
+            style: const ButtonStyle(
+              mouseCursor: WidgetStatePropertyAll(SystemMouseCursors.click),
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Choisir'),
+          ),
+        ),
+        Text(
+          handPicked
+              ? 'Ta sélection'
+              : 'Choix automatique : favoris, puis valeur, puis ajouts récents',
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+        TcgHubShowcase(cards: showcase, onOpen: _openCard),
+      ],
+    ];
+    final sets = <Widget>[
+      if (setsInProgress.isNotEmpty) ...[
+        TcgHubSectionTitle(
+          'Sets en cours',
+          trailing: TextButton(
+            key: const ValueKey('hub_sets_see_all'),
+            onPressed: _openCompletion,
+            style: const ButtonStyle(
+              mouseCursor: WidgetStatePropertyAll(SystemMouseCursors.click),
+            ),
+            child: const Text('Tout voir'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        TcgHubSetsInProgress(sets: setsInProgress, onOpen: _openSet),
+      ],
+    ];
+    final explore = _exploreDrawer(context, partition.explore);
+
+    const gap = SizedBox(height: 22);
 
     return Scaffold(
       backgroundColor: dark ? const Color(0xFF121214) : null,
@@ -248,239 +362,69 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
               ),
               children: [
                 CenteredContentContainer(
-                  maxWidth: 1200,
+                  maxWidth: 1360,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Tes classeurs par univers, sans mélanger les TCG.',
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TcgHubSearch(
-                          activeUniverses: [
-                            for (final c in partition.active) c.subcategory,
-                          ],
-                          items: _items,
-                          search: widget.debugSearch,
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          'Mes classeurs',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 10),
-                        if (_loading)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (partition.active.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              'Ajoute une carte pour voir apparaître son classeur.',
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          )
-                        else
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final w = constraints.maxWidth;
-                              final cols = w >= 980
-                                  ? 4
-                                  : w >= 640
-                                      ? 3
-                                      : 2;
-                              return GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: partition.active.length,
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: cols,
-                                  mainAxisSpacing: 12,
-                                  crossAxisSpacing: 12,
-                                  childAspectRatio: 0.72,
-                                ),
-                                itemBuilder: (context, i) {
-                                  final counts = partition.active[i];
-                                  return TcgBinderCover(
-                                    key: ValueKey(
-                                      'binder_${counts.subcategory.dbValue}',
-                                    ),
-                                    subcategory: counts.subcategory,
-                                    owned: counts.owned,
-                                    wishlist: counts.wishlist,
-                                    featuredImageUrls: counts.featuredImageUrls,
-                                    onTap: () => _openBinder(counts),
-                                    pinned: _items.any(
-                                      (i) =>
-                                          i.id == _pins[counts.subcategory],
-                                    ),
-                                    onPin: () =>
-                                        _pickCover(counts.subcategory),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        const SizedBox(height: 18),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        List<Widget> column(List<List<Widget>> sections) => [
+                              for (final (i, section) in sections
+                                  .where((s) => s.isNotEmpty)
+                                  .indexed) ...[
+                                if (i > 0) gap,
+                                ...section,
+                              ],
+                            ];
+                        if (constraints.maxWidth < 1100) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: column([
+                              [search],
+                              binders,
+                              series,
+                              [tools],
+                              [?figures],
+                              vedettes,
+                              sets,
+                              [explore],
+                            ]),
+                          );
+                        }
+                        // Grand écran : chiffres et suivi sur le côté.
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _ToolChip(
-                              label: 'Toutes mes cartes',
-                              icon: Icons.view_module_rounded,
-                              onTap: () => _openAllCards(),
-                            ),
-                            _ToolChip(
-                              label: 'Wishlist',
-                              icon: Icons.favorite_outline,
-                              onTap: () => _openAllCards(wishlist: true),
-                            ),
-                            _ToolChip(
-                              key: const ValueKey('hub_extensions_series'),
-                              label: 'Extensions & Séries',
-                              icon: Icons.layers_outlined,
-                              onTap: () => openTcgExtensionsPicker(context),
-                            ),
-                            _ToolChip(
-                              label: 'Complétion',
-                              icon: Icons.pie_chart_outline,
-                              onTap: _openCompletion,
-                            ),
-                            _ToolChip(
-                              label: 'Desiderata',
-                              icon: Icons.swap_horiz,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const TcgTradeDeskScreen(),
-                                ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: column([
+                                  [search],
+                                  binders,
+                                  series,
+                                  vedettes,
+                                  [explore],
+                                ]),
                               ),
                             ),
-                            _ToolChip(
-                              label: 'Import CSV',
-                              icon: Icons.upload_file_rounded,
-                              onTap: () => showTcgCsvImportSheet(context),
-                            ),
-                            _ToolChip(
-                              label: 'Modifs',
-                              icon: Icons.restore_rounded,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const CollectionChangeHistoryScreen(
-                                    category: CollectionCategory.card,
-                                  ),
-                                ),
+                            const SizedBox(width: 24),
+                            SizedBox(
+                              width: 336,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: column([
+                                  [?figures],
+                                  [
+                                    const TcgHubSectionTitle('Raccourcis'),
+                                    const SizedBox(height: 8),
+                                    tools,
+                                  ],
+                                  sets,
+                                ]),
                               ),
                             ),
                           ],
-                        ),
-                        if (!_loading && partition.active.isNotEmpty) ...[
-                          const SizedBox(height: 18),
-                          TcgHubStatsBanner(stats: stats),
-                        ],
-                        if (showcase.isNotEmpty) ...[
-                          const SizedBox(height: 18),
-                          const TcgHubSectionTitle('Mes cartes vedettes'),
-                          TcgHubShowcase(cards: showcase, onOpen: _openCard),
-                        ],
-                        if (setsInProgress.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          TcgHubSectionTitle(
-                            'Sets en cours',
-                            trailing: TextButton(
-                              key: const ValueKey('hub_sets_see_all'),
-                              onPressed: _openCompletion,
-                              style: const ButtonStyle(
-                                mouseCursor: WidgetStatePropertyAll(
-                                  SystemMouseCursors.click,
-                                ),
-                              ),
-                              child: const Text('Tout voir'),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          TcgHubSetsInProgress(
-                            sets: setsInProgress,
-                            onOpen: _openSet,
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        Material(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Column(
-                            children: [
-                              ListTile(
-                                key: const ValueKey('explore_tcg_drawer'),
-                                mouseCursor: SystemMouseCursors.click,
-                                title: Text(
-                                  'Explorer d’autres TCG (${partition.explore.length})',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                trailing: Icon(
-                                  _exploreOpen
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
-                                ),
-                                onTap: () => setState(
-                                  () => _exploreOpen = !_exploreOpen,
-                                ),
-                              ),
-                              if (_exploreOpen)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    8,
-                                    0,
-                                    8,
-                                    8,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      for (final counts in partition.explore)
-                                        ListTile(
-                                          mouseCursor:
-                                              SystemMouseCursors.click,
-                                          leading: Icon(
-                                            counts.subcategory.icon,
-                                            color: counts.subcategory.color,
-                                          ),
-                                          title: Text(counts.subcategory.label),
-                                          subtitle: Text(
-                                            counts.subcategory.description,
-                                          ),
-                                          onTap: () => _openBinder(counts),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -491,15 +435,164 @@ class _CardsCollectionScreenState extends State<CardsCollectionScreen> {
       ),
     );
   }
-}
 
+  /// Univers de la collection, complétés par les plus courants.
+  List<CardSubcategory> _seriesUniverses(List<TcgUniverseCounts> active) {
+    final out = [
+      for (final c in active)
+        if (c.subcategory.hasSetBrowser) c.subcategory,
+    ];
+    for (final sub in const [
+      CardSubcategory.pokemon,
+      CardSubcategory.magic,
+      CardSubcategory.yugioh,
+      CardSubcategory.onepiece,
+    ]) {
+      if (out.length >= 4) break;
+      if (!out.contains(sub)) out.add(sub);
+    }
+    return out;
+  }
+
+  Widget _binderGrid(List<TcgUniverseCounts> active) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final cols = w >= 860
+            ? 4
+            : w >= 620
+                ? 3
+                : 2;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: active.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.72,
+          ),
+          itemBuilder: (context, i) {
+            final counts = active[i];
+            final pins = _pins[counts.subcategory] ?? const [];
+            return TcgBinderCover(
+              key: ValueKey('binder_${counts.subcategory.dbValue}'),
+              subcategory: counts.subcategory,
+              owned: counts.owned,
+              wishlist: counts.wishlist,
+              featuredImageUrls: counts.featuredImageUrls,
+              onTap: () => _openBinder(counts),
+              pinned: _items.any((i) => pins.contains(i.id)),
+              onPin: () => _pickCover(counts.subcategory),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _toolbar(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _ToolChip(
+          label: 'Toutes mes cartes',
+          icon: Icons.view_module_rounded,
+          onTap: () => _openAllCards(),
+        ),
+        _ToolChip(
+          label: 'Wishlist',
+          icon: Icons.favorite_outline,
+          onTap: () => _openAllCards(wishlist: true),
+        ),
+        _ToolChip(
+          label: 'Complétion',
+          icon: Icons.pie_chart_outline,
+          onTap: _openCompletion,
+        ),
+        _ToolChip(
+          label: 'Desiderata',
+          icon: Icons.swap_horiz,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const TcgTradeDeskScreen()),
+          ),
+        ),
+        _ToolChip(
+          label: 'Import CSV',
+          icon: Icons.upload_file_rounded,
+          onTap: () => showTcgCsvImportSheet(context),
+        ),
+        _ToolChip(
+          label: 'Modifs',
+          icon: Icons.restore_rounded,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const CollectionChangeHistoryScreen(
+                category: CollectionCategory.card,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _exploreDrawer(
+    BuildContext context,
+    List<TcgUniverseCounts> explore,
+  ) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        children: [
+          ListTile(
+            key: const ValueKey('explore_tcg_drawer'),
+            mouseCursor: SystemMouseCursors.click,
+            title: Text(
+              'Explorer d’autres TCG (${explore.length})',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            trailing: Icon(
+              _exploreOpen ? Icons.expand_less : Icons.expand_more,
+            ),
+            onTap: () => setState(() => _exploreOpen = !_exploreOpen),
+          ),
+          if (_exploreOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Column(
+                children: [
+                  for (final counts in explore)
+                    ListTile(
+                      mouseCursor: SystemMouseCursors.click,
+                      leading: Icon(
+                        counts.subcategory.icon,
+                        color: counts.subcategory.color,
+                      ),
+                      title: Text(counts.subcategory.label),
+                      subtitle: Text(counts.subcategory.description),
+                      onTap: () => _openBinder(counts),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 class _ToolChip extends StatelessWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
 
   const _ToolChip({
-    super.key,
     required this.label,
     required this.icon,
     required this.onTap,

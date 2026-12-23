@@ -29,16 +29,19 @@ class TcgHubPartition {
 /// Répartit les univers : classeurs actifs vs tiroir « Explorer ».
 ///
 /// [TcgUniverseCounts.featuredImageUrls] est trié par priorité : la première
-/// image est la couverture (carte épinglée, sinon visuel sans « SAMPLE »).
+/// image est au premier plan. Avec des cartes épinglées, ce sont exactement
+/// elles, dans l'ordre choisi ; sinon trois visuels, sans « SAMPLE » d'abord.
 TcgHubPartition partitionTcgHub(
   Iterable<CollectionItem> items, {
-  Map<CardSubcategory, String> pinnedIds = const {},
+  Map<CardSubcategory, List<String>> pinnedIds = const {},
 }) {
   final owned = <CardSubcategory, int>{};
   final wish = <CardSubcategory, int>{};
   final images = <CardSubcategory, Map<String, int>>{};
+  final byId = <String, CollectionItem>{};
 
   for (final item in items) {
+    byId[item.id] = item;
     final sub = item.cardSubcategory;
     if (sub == null) continue;
     if (item.isWishlist) {
@@ -48,10 +51,9 @@ TcgHubPartition partitionTcgHub(
     }
     final url = item.imageUrl?.trim() ?? '';
     if (url.isNotEmpty) {
-      // Rang : épinglée, puis propre avant SAMPLE, possédée avant wishlist.
-      final rank = pinnedIds[sub] == item.id
-          ? 0
-          : 1 + (isSampleArtworkUrl(url) ? 2 : 0) + (item.isWishlist ? 1 : 0);
+      // Rang : propre avant SAMPLE, possédée avant wishlist.
+      final rank =
+          (isSampleArtworkUrl(url) ? 2 : 0) + (item.isWishlist ? 1 : 0);
       final ranked = images.putIfAbsent(sub, () => <String, int>{});
       final previous = ranked[url];
       if (previous == null || rank < previous) ranked[url] = rank;
@@ -59,6 +61,13 @@ TcgHubPartition partitionTcgHub(
   }
 
   List<String> featured(CardSubcategory sub) {
+    final pinned = <String>{
+      for (final id in pinnedIds[sub] ?? const <String>[])
+        if (byId[id]?.cardSubcategory == sub)
+          if (byId[id]?.imageUrl?.trim() case final url? when url.isNotEmpty)
+            url,
+    };
+    if (pinned.isNotEmpty) return pinned.toList();
     final entries = (images[sub] ?? const <String, int>{}).entries.toList();
     // Tri stable : à rang égal, l'ordre de la collection est conservé.
     final indexed = entries.asMap().entries.toList()

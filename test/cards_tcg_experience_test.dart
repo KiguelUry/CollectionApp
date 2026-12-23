@@ -361,7 +361,7 @@ void main() {
         _item('s', imageUrl: 'https://www.optcgapi.com/a.jpg'),
         _item('c', imageUrl: 'https://img/clean.jpg'),
       ];
-      String cover(Map<CardSubcategory, String> pins) =>
+      String cover(Map<CardSubcategory, List<String>> pins) =>
           partitionTcgHub(list, pinnedIds: pins)
               .active
               .single
@@ -369,9 +369,35 @@ void main() {
               .first;
       expect(cover(const {}), 'https://img/clean.jpg');
       expect(
-        cover(const {CardSubcategory.pokemon: 's'}),
+        cover(const {
+          CardSubcategory.pokemon: ['s'],
+        }),
         'https://www.optcgapi.com/a.jpg',
       );
+    });
+
+    test('deux exemplaires comptent pour une carte du set', () {
+      final stats = TcgCompletionService.computeFromItems([
+        _item(
+          'a',
+          title: 'Pikachu',
+          metadata: const {'set_id': 'base1', 'card_number': '58'},
+        ),
+        _item(
+          'b',
+          title: 'Pikachu',
+          metadata: const {'set_id': 'base1', 'card_number': '58'},
+        ),
+        _item(
+          'c',
+          title: 'Raichu',
+          metadata: const {'set_id': 'base1', 'card_number': '14'},
+        ),
+      ]);
+      final pokemon =
+          stats.firstWhere((s) => s.subcategory == CardSubcategory.pokemon);
+      expect(pokemon.ownedCards, 3);
+      expect(pokemon.topSets.single.owned, 2);
     });
 
     test('stats, vitrine et sets en cours', () {
@@ -418,7 +444,8 @@ void main() {
           expect(rect.right, lessThanOrEqualTo(size.width));
         }
         expect(find.text('Cartes'), findsOneWidget);
-        expect(find.textContaining('2 cartes · 2 classeurs'), findsOneWidget);
+        expect(find.text('2'), findsWidgets);
+        expect(find.text('cartes'), findsOneWidget);
         expect(find.text('Mes cartes vedettes'), findsOneWidget);
         expect(find.byType(TcgHubShowcase), findsOneWidget);
         expect(find.text('Sets en cours'), findsOneWidget);
@@ -454,18 +481,22 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('binder_pin_pokemon')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.byKey(const ValueKey('cover_pin_1')));
+      await tester.tap(find.byKey(const ValueKey('picker_card_1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('picker_save')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
         await TcgCoverPinService.loadAll(),
-        {CardSubcategory.pokemon: '1'},
+        {
+          CardSubcategory.pokemon: ['1'],
+        },
       );
 
       await tester.tap(find.byKey(const ValueKey('binder_pin_pokemon')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.byKey(const ValueKey('cover_pin_auto')));
+      await tester.tap(find.byKey(const ValueKey('picker_auto')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(await TcgCoverPinService.loadAll(), isEmpty);

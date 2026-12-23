@@ -4,19 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/card_subcategory.dart';
-import '../bgg_network_image.dart';
+import 'tcg_card_stack.dart';
 
-/// Couverture de classeur TCG (tranche, éventail de cartes, compteurs).
+/// Couverture de classeur TCG (tranche, pile de cartes, compteurs).
 class TcgBinderCover extends StatefulWidget {
   final CardSubcategory subcategory;
   final int owned;
   final int wishlist;
 
-  /// Par priorité : la première image est mise en avant.
+  /// Par priorité : la première au premier plan, éventail au survol.
   final List<String> featuredImageUrls;
   final VoidCallback onTap;
 
-  /// Choix de la carte de couverture (`null` : bouton masqué).
+  /// Choix des cartes de couverture (`null` : bouton masqué).
   final VoidCallback? onPin;
   final bool pinned;
 
@@ -121,7 +121,10 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
                                 ),
                                 const SizedBox(height: 8),
                                 Expanded(
-                                  child: _Fan(urls: widget.featuredImageUrls),
+                                  child: TcgCardStack(
+                                    urls: widget.featuredImageUrls,
+                                    fanned: _hover,
+                                  ),
                                 ),
                               ],
                             ),
@@ -171,7 +174,7 @@ class _TcgBinderCoverState extends State<TcgBinderCover> {
                                 key: ValueKey(
                                   'binder_pin_${subcategory.dbValue}',
                                 ),
-                                tooltip: 'Épingler en couverture',
+                                tooltip: 'Choisir les cartes de couverture',
                                 mouseCursor: SystemMouseCursors.click,
                                 onPressed: widget.onPin,
                                 iconSize: 16,
@@ -298,97 +301,6 @@ class _CoverTexturePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CoverTexturePainter oldDelegate) =>
       oldDelegate.base != base || oldDelegate.accent != accent;
-}
-
-class _Fan extends StatelessWidget {
-  final List<String> urls;
-
-  const _Fan({required this.urls});
-
-  @override
-  Widget build(BuildContext context) {
-    if (urls.isEmpty) {
-      return Center(
-        child: Icon(
-          Icons.style,
-          color: Colors.white.withValues(alpha: 0.35),
-          size: 36,
-        ),
-      );
-    }
-    // La couverture (première) est dessinée au centre, par-dessus les autres.
-    final shown = switch (urls.length) {
-      1 => [urls[0]],
-      2 => [urls[1], urls[0]],
-      _ => [urls[1], urls[0], urls[2]],
-    };
-    final paintOrder =
-        shown.length == 3 ? const [0, 2, 1] : [for (var i = 0; i < shown.length; i++) i];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final n = shown.length;
-        final spread = n <= 1 ? 0.0 : 16.0;
-        // Marge pour la rotation ±0.10 rad afin de rester dans la couverture.
-        final rotPad = n <= 1 ? 2.0 : 10.0;
-        final maxW = math.max(
-          8.0,
-          constraints.maxWidth - spread * (n - 1) - rotPad,
-        );
-        final maxH = math.max(8.0, constraints.maxHeight - rotPad);
-        var cardW = math.min(maxW, maxH * 63 / 88);
-        var cardH = cardW * 88 / 63;
-        if (cardH > maxH) {
-          cardH = maxH;
-          cardW = cardH * 63 / 88;
-        }
-        return Center(
-          child: SizedBox(
-            width: math.min(
-              constraints.maxWidth,
-              cardW + spread * (n - 1) + rotPad,
-            ),
-            height: math.min(constraints.maxHeight, cardH + rotPad),
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.hardEdge,
-              children: [
-                for (final i in paintOrder)
-                  Transform.translate(
-                    offset: Offset((i - (n - 1) / 2) * spread, 0),
-                    child: Transform.rotate(
-                      angle: (i - (n - 1) / 2) * 0.10,
-                      child: SizedBox(
-                        width: cardW,
-                        height: cardH,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(4),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: BggNetworkImage(
-                              url: shown[i],
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
 
 /// Ouvre la couverture du classeur puis affiche [page] (~320 ms).

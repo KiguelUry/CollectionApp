@@ -1,12 +1,16 @@
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 
+import '../../models/card_subcategory.dart';
 import '../../models/collection_item.dart';
+import '../../models/tcg_set_info.dart';
 import '../../utils/stats_dashboard.dart';
 import '../../utils/tcg_card_display.dart';
 import '../../utils/tcg_hub_home.dart';
 import '../bgg_network_image.dart';
+import 'tcg_set_logo.dart';
 
 /// Sections de l'accueil Cartes : bandeau, vitrine, sets en cours.
 
@@ -42,43 +46,211 @@ class TcgHubStatsBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final value = stats.estimatedValue;
-    return Container(
+    final tiles = [
+      ('${stats.cards}', stats.cards > 1 ? 'cartes' : 'carte'),
+      ('${stats.binders}', stats.binders > 1 ? 'classeurs' : 'classeur'),
+      ('${stats.sets}', stats.sets > 1 ? 'sets commencés' : 'set commencé'),
+      if (value != null) ('≈ ${formatEuroAmount(value)}', 'valeur estimée'),
+    ];
+    return LayoutBuilder(
       key: const ValueKey('hub_stats_banner'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final cols = constraints.maxWidth >= 560 ? tiles.length : 2;
+        final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final (figure, label) in tiles)
+              SizedBox(width: width, child: _tile(context, figure, label)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tile(BuildContext context, String figure, String label) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x55E65100)),
         gradient: LinearGradient(
-          colors: [
-            const Color(0xFFE65100).withValues(alpha: 0.22),
-            scheme.surfaceContainerLow,
-          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [const Color(0x33E65100), scheme.surfaceContainerLow],
         ),
       ),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 6,
-        alignment: WrapAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            stats.summary,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          if (value != null)
-            Text(
-              'Valeur estimée ≈ ${formatEuroAmount(value)}',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: scheme.primary,
-              ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              figure,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
             ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
         ],
       ),
     );
   }
 }
 
+/// Accès direct aux séries de chaque univers.
+class TcgHubExtensions extends StatelessWidget {
+  final List<CardSubcategory> universes;
+
+  /// Sets commencés par univers.
+  final Map<CardSubcategory, int> startedSets;
+  final ValueChanged<CardSubcategory> onOpen;
+  final VoidCallback onOpenAll;
+
+  const TcgHubExtensions({
+    super.key,
+    required this.universes,
+    required this.startedSets,
+    required this.onOpen,
+    required this.onOpenAll,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final w = constraints.maxWidth;
+        final total = universes.length + 1;
+        final cols = w >= 900
+            ? math.min(total, 5)
+            : w >= 560
+                ? 3
+                : 2;
+        final width = (w - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final sub in universes)
+              SizedBox(
+                width: width,
+                child: _tile(
+                  key: ValueKey('hub_series_${sub.dbValue}'),
+                  icon: sub.icon,
+                  color: sub.color,
+                  title: sub.label,
+                  subtitle: switch (startedSets[sub] ?? 0) {
+                    0 => 'Voir les séries',
+                    1 => '1 set commencé',
+                    final n => '$n sets commencés',
+                  },
+                  onTap: () => onOpen(sub),
+                ),
+              ),
+            SizedBox(
+              width: width,
+              child: _tile(
+                key: const ValueKey('hub_extensions_series'),
+                icon: Icons.grid_view_rounded,
+                color: const Color(0xFF455A64),
+                title: 'Tous les univers',
+                subtitle: 'Choisir un TCG',
+                onTap: onOpenAll,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tile({
+    required Key key,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          height: 96,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(color, Colors.white, 0.06)!,
+                Color.lerp(color, Colors.black, 0.5)!,
+              ],
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -10,
+                  bottom: -14,
+                  child: Icon(
+                    icon,
+                    size: 84,
+                    color: Colors.white.withValues(alpha: 0.14),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        '$subtitle →',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 class TcgHubShowcase extends StatelessWidget {
   final List<CollectionItem> cards;
   final ValueChanged<CollectionItem> onOpen;
@@ -324,11 +496,29 @@ class TcgHubSetsInProgress extends StatelessWidget {
                   Expanded(
                     child: Text(
                       row.displayName,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
+                  if (row.imageUrl != null) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 72,
+                      height: 44,
+                      child: TcgSetLogo.forSet(
+                        subcategory: entry.subcategory,
+                        set: TcgSetInfo(
+                          id: row.catalogId ?? row.setKey,
+                          name: row.displayName,
+                          code: row.setCode,
+                          seriesName: '',
+                          imageUrl: row.imageUrl,
+                        ),
+                        fallbackColor: accent,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),

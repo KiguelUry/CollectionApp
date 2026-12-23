@@ -10,12 +10,31 @@ import '../../services/tcg_completion_service.dart';
 import '../../utils/tcg_catalog_nav.dart';
 import '../../widgets/app_app_bar.dart';
 import '../../widgets/centered_content_container.dart';
+import '../../widgets/tcg/tcg_set_logo.dart';
 import 'pokemon_series_blocks_screen.dart';
 import 'tcg_series_blocks_screen.dart';
 import 'tcg_set_cards_screen.dart';
 import 'tcg_trade_desk_screen.dart';
 
-/// Vue progression par univers TCG (données collection, sans quota API).
+enum _Sort {
+  closest('Presque finis'),
+  mostCards('Le plus de cartes'),
+  name('Nom');
+
+  const _Sort(this.label);
+  final String label;
+}
+
+enum _Scope { all, inProgress, complete }
+
+class _Entry {
+  final CardSubcategory subcategory;
+  final TcgSetProgressRow row;
+
+  const _Entry(this.subcategory, this.row);
+}
+
+/// Progression par set : ce qui est fini, ce qui est presque fini, ce qui manque.
 class TcgCompletionScreen extends StatefulWidget {
   /// Injection tests : collection locale, sans Supabase ni catalogue.
   final List<CollectionItem>? debugItems;
@@ -35,6 +54,9 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
   List<TcgSubcategoryStats> _stats = [];
   bool _loading = true;
   bool _othersOpen = false;
+  CardSubcategory? _universe;
+  _Sort _sort = _Sort.closest;
+  _Scope _scope = _Scope.all;
 
   @override
   void initState() {
@@ -88,16 +110,86 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
     );
   }
 
+  void _openSet(BuildContext context, CardSubcategory sub, TcgSetProgressRow row) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TcgSetCardsScreen(
+          subcategory: sub,
+          set: TcgSetInfo(
+            id: row.catalogId ?? row.setKey,
+            name: row.displayName,
+            code: row.setCode ?? row.setKey,
+            seriesName: '',
+            totalCards: row.totalCards,
+            imageUrl: row.imageUrl,
+          ),
+          tcgLang: sub == CardSubcategory.pokemon ? PokemonCardLang.fr : null,
+        ),
+      ),
+    );
+  }
+
+  List<_Entry> _entries(List<TcgSubcategoryStats> active) {
+    final out = [
+      for (final stat in active)
+        for (final row in stat.topSets) _Entry(stat.subcategory, row),
+    ];
+    int compare(_Entry a, _Entry b) => switch (_sort) {
+          _Sort.closest => () {
+              final byDone = (b.row.ratio ?? -1).compareTo(a.row.ratio ?? -1);
+              if (byDone != 0) return byDone;
+              final byOwned = b.row.owned.compareTo(a.row.owned);
+              return byOwned != 0
+                  ? byOwned
+                  : a.row.displayName.compareTo(b.row.displayName);
+            }(),
+          _Sort.mostCards => b.row.owned.compareTo(a.row.owned),
+          _Sort.name => a.row.displayName.compareTo(b.row.displayName),
+        };
+    out.sort(compare);
+    return [
+      for (final e in out)
+        if ((_universe == null || e.subcategory == _universe) &&
+            switch (_scope) {
+              _Scope.all => true,
+              _Scope.inProgress => !e.row.isComplete,
+              _Scope.complete => e.row.isComplete,
+            })
+          e,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final totalOwned = _stats.fold<int>(0, (sum, s) => sum + s.ownedCards);
     final active = _stats.where((s) => s.hasCards).toList();
     final empty = _stats.where((s) => !s.hasCards).toList();
-    final setsTouched =
-        active.fold<int>(0, (sum, s) => sum + s.setsTouched);
-    final keyFigures =
-        '$totalOwned carte${totalOwned > 1 ? 's' : ''} · $setsTouched set${setsTouched > 1 ? 's' : ''} touché${setsTouched > 1 ? 's' : ''} · ${active.length} univers';
+    final shown = _universe == null
+        ? active
+        : active.where((s) => s.subcategory == _universe).toList();
+    final entries = _entries(active);
+
+    final ownedCards = shown.fold<int>(0, (sum, s) => sum + s.ownedCards);
+    final started = shown.fold<int>(0, (sum, s) => sum + s.topSets.length);
+    final complete = shown.fold<int>(
+      0,
+      (sum, s) => sum + s.topSets.where((r) => r.isComplete).length,
+    );
+    final known = shown.fold<int>(
+      0,
+      (sum, s) => sum +
+          s.topSets
+              .where((r) => r.hasCatalogTotal)
+              .fold<int>(0, (t, r) => t + r.totalCards!),
+    );
+    final inKnown = shown.fold<int>(
+      0,
+      (sum, s) => sum +
+          s.topSets
+              .where((r) => r.hasCatalogTotal)
+              .fold<int>(0, (t, r) => t + r.owned.clamp(0, r.totalCards!)),
+    );
 
     return Scaffold(
       appBar: AppAppBar(
@@ -105,6 +197,7 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
         actions: [
           IconButton(
             tooltip: 'Desiderata amis',
+            mouseCursor: SystemMouseCursors.click,
             icon: const Icon(Icons.swap_horiz_rounded),
             onPressed: () => Navigator.push(
               context,
@@ -121,68 +214,92 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   CenteredContentContainer(
-                    maxWidth: 1200,
+                    maxWidth: 1280,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (totalOwned > 0)
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      keyFigures,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    OutlinedButton.icon(
-                                      onPressed: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const TcgTradeDeskScreen(),
-                                        ),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.swap_horiz_rounded,
-                                      ),
-                                      label: const Text(
-                                        'Desiderata · chase & prêts',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 8),
-                          for (final stat in active)
-                            _SubcategoryCard(
-                              stat: stat,
-                              onBrowse: () =>
-                                  _openCatalogBrowser(stat.subcategory),
-                            ),
                           if (active.isEmpty)
                             Padding(
                               padding: const EdgeInsets.all(24),
                               child: Text(
-                                'Ajoute des cartes depuis un catalogue pour voir ta progression ici.',
+                                'Ajoute des cartes depuis un catalogue pour '
+                                'voir ta progression ici.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                style: TextStyle(color: scheme.onSurfaceVariant),
                               ),
+                            )
+                          else ...[
+                            _Overview(
+                              keyFigures: [
+                                ('$ownedCards', 'cartes'),
+                                ('$started', 'sets commencés'),
+                                ('$complete', 'sets complets'),
+                                if (known > 0)
+                                  ('${(inKnown * 100 / known).round()} %',
+                                      'des cartes des sets connus'),
+                              ],
                             ),
+                            const SizedBox(height: 14),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  key: const ValueKey('completion_scope_all'),
+                                  label: const Text('Tous'),
+                                  selected: _universe == null,
+                                  mouseCursor: SystemMouseCursors.click,
+                                  onSelected: (_) =>
+                                      setState(() => _universe = null),
+                                ),
+                                for (final stat in active)
+                                  ChoiceChip(
+                                    key: ValueKey(
+                                      'completion_universe_'
+                                      '${stat.subcategory.dbValue}',
+                                    ),
+                                    avatar: Icon(
+                                      stat.subcategory.icon,
+                                      size: 16,
+                                      color: stat.subcategory.color,
+                                    ),
+                                    label: Text(stat.subcategory.label),
+                                    selected: _universe == stat.subcategory,
+                                    mouseCursor: SystemMouseCursors.click,
+                                    onSelected: (_) => setState(
+                                      () => _universe = stat.subcategory,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            for (final stat in shown) ...[
+                              const SizedBox(height: 14),
+                              _UniverseHeader(
+                                stat: stat,
+                                onBrowse: () =>
+                                    _openCatalogBrowser(stat.subcategory),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            _toolbar(context, shown),
+                            const SizedBox(height: 10),
+                            if (entries.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Text(
+                                  'Aucun set dans ce filtre.',
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              )
+                            else
+                              _grid(entries),
+                          ],
                           if (empty.isNotEmpty) ...[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 16),
                             Material(
                               color: scheme.surfaceContainerLow,
                               borderRadius: BorderRadius.circular(12),
@@ -190,6 +307,7 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
                                 children: [
                                   ListTile(
                                     key: const ValueKey('completion_other_tcg'),
+                                    mouseCursor: SystemMouseCursors.click,
                                     title: Text(
                                       'Autres TCG (${empty.length})',
                                       style: const TextStyle(
@@ -208,6 +326,7 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
                                   if (_othersOpen)
                                     for (final stat in empty)
                                       ListTile(
+                                        mouseCursor: SystemMouseCursors.click,
                                         leading: Icon(
                                           stat.subcategory.icon,
                                           color: stat.subcategory.color,
@@ -233,74 +352,296 @@ class _TcgCompletionScreenState extends State<TcgCompletionScreen> {
             ),
     );
   }
+
+  Widget _toolbar(BuildContext context, List<TcgSubcategoryStats> shown) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (scope, label) in const [
+              (_Scope.all, 'Tous les sets'),
+              (_Scope.inProgress, 'En cours'),
+              (_Scope.complete, 'Complets'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _scope == scope,
+                visualDensity: VisualDensity.compact,
+                mouseCursor: SystemMouseCursors.click,
+                onSelected: (_) => setState(() => _scope = scope),
+              ),
+          ],
+        ),
+        PopupMenuButton<_Sort>(
+          key: const ValueKey('completion_sort'),
+          tooltip: 'Trier',
+          initialValue: _sort,
+          onSelected: (v) => setState(() => _sort = v),
+          itemBuilder: (_) => [
+            for (final sort in _Sort.values)
+              PopupMenuItem(
+                value: sort,
+                mouseCursor: SystemMouseCursors.click,
+                child: Text(sort.label),
+              ),
+          ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.sort_rounded, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                'Trier : ${_sort.label}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(List<_Entry> entries) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final w = constraints.maxWidth;
+        final cols = w >= 980
+            ? 3
+            : w >= 620
+                ? 2
+                : 1;
+        final width = (w - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final entry in entries)
+              SizedBox(
+                width: width,
+                child: _SetCard(
+                  entry: entry,
+                  onTap: () =>
+                      _openSet(context, entry.subcategory, entry.row),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }
 
-class _SubcategoryCard extends StatelessWidget {
-  final TcgSubcategoryStats stat;
-  final VoidCallback onBrowse;
+class _Overview extends StatelessWidget {
+  final List<(String, String)> keyFigures;
 
-  const _SubcategoryCard({
-    required this.stat,
-    required this.onBrowse,
-  });
+  const _Overview({required this.keyFigures});
 
-  void _openSet(BuildContext context, TcgSetProgressRow row) {
-    final sub = stat.subcategory;
-    final set = TcgSetInfo(
-      id: row.catalogId ?? row.setKey,
-      name: row.displayName,
-      code: row.setCode ?? row.setKey,
-      seriesName: '',
-      totalCards: row.totalCards,
-    );
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TcgSetCardsScreen(
-          subcategory: sub,
-          set: set,
-          tcgLang: sub == CardSubcategory.pokemon ? PokemonCardLang.fr : null,
-        ),
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('completion_overview'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: scheme.surfaceContainerLow,
+      ),
+      child: Wrap(
+        spacing: 28,
+        runSpacing: 10,
+        children: [
+          for (final (figure, label) in keyFigures)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  figure,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }
+}
+
+class _UniverseHeader extends StatelessWidget {
+  final TcgSubcategoryStats stat;
+  final VoidCallback onBrowse;
+
+  const _UniverseHeader({required this.stat, required this.onBrowse});
 
   @override
   Widget build(BuildContext context) {
     final sub = stat.subcategory;
     final scheme = Theme.of(context).colorScheme;
+    final sets = stat.topSets;
+    final complete = sets.where((r) => r.isComplete).length;
+    final known = sets.where((r) => r.hasCatalogTotal);
+    final total = known.fold<int>(0, (t, r) => t + r.totalCards!);
+    final have = known.fold<int>(0, (t, r) => t + r.owned.clamp(0, r.totalCards!));
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              onTap: onBrowse,
-              borderRadius: BorderRadius.circular(12),
-              child: Row(
+    return Material(
+      color: sub.color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: ValueKey('completion_browse_${sub.dbValue}'),
+        onTap: onBrowse,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: sub.color.withValues(alpha: 0.25),
+                child: Icon(sub.icon, size: 20, color: sub.color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub.label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      '${stat.ownedLabel} · ${sets.length} set'
+                      '${sets.length > 1 ? 's' : ''}'
+                      '${complete > 0 ? ' · $complete complet${complete > 1 ? 's' : ''}' : ''}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (total > 0) ...[
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: have / total,
+                          minHeight: 6,
+                          color: sub.color,
+                          backgroundColor: sub.color.withValues(alpha: 0.2),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Parcourir',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SetCard extends StatelessWidget {
+  final _Entry entry;
+  final VoidCallback onTap;
+
+  const _SetCard({required this.entry, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final row = entry.row;
+    final sub = entry.subcategory;
+    final accent = sub.color;
+    final missing = row.hasCatalogTotal
+        ? (row.totalCards! - row.owned).clamp(0, row.totalCards!)
+        : null;
+    final code = row.setCode;
+    final showCode = code != null &&
+        code.isNotEmpty &&
+        code.toLowerCase() != row.displayName.toLowerCase();
+
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: ValueKey('completion_set_${sub.dbValue}_${row.setKey}'),
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: sub.color.withValues(alpha: 0.15),
-                    child: Icon(sub.icon, size: 20, color: sub.color),
-                  ),
-                  const SizedBox(width: 12),
+                  if (row.imageUrl != null) ...[
+                    SizedBox(
+                      width: 84,
+                      height: 64,
+                      child: TcgSetLogo.forSet(
+                        subcategory: sub,
+                        set: TcgSetInfo(
+                          id: row.catalogId ?? row.setKey,
+                          name: row.displayName,
+                          code: row.setCode,
+                          seriesName: '',
+                          imageUrl: row.imageUrl,
+                        ),
+                        fallbackColor: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ] else ...[
+                    Icon(sub.icon, color: accent),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          sub.label,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
+                          row.displayName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          '${stat.ownedLabel} · ${stat.setsLabel}',
+                          [
+                            sub.label,
+                            if (showCode) code,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,
@@ -309,122 +650,37 @@ class _SubcategoryCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                  if (row.isComplete)
+                    const Icon(Icons.check_circle, color: Colors.greenAccent),
                 ],
-              ),
-            ),
-            if (stat.topSets.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Sets touchés — tape pour compléter',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
-                ),
               ),
               const SizedBox(height: 8),
-              for (final row in stat.topSets)
-                _SetProgressTile(
-                  row: row,
-                  accent: sub.color,
-                  onTap: () => _openSet(context, row),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SetProgressTile extends StatelessWidget {
-  final TcgSetProgressRow row;
-  final Color accent;
-  final VoidCallback onTap;
-
-  const _SetProgressTile({
-    required this.row,
-    required this.accent,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final code = row.setCode;
-    final showCode = code != null &&
-        code.isNotEmpty &&
-        code.toLowerCase() != row.displayName.toLowerCase();
-    final trailing = row.hasCatalogTotal
-        ? '${row.owned} / ${row.totalCards} · ${row.percentLabel}'
-        : (row.owned == 1 ? '1 carte' : '${row.owned} cartes');
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: row.displayName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                            if (showCode)
-                              TextSpan(
-                                text: '  $code',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      trailing,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                if (row.hasCatalogTotal) ...[
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: row.ratio,
-                      minHeight: 6,
-                      color: accent,
-                      backgroundColor: accent.withValues(alpha: 0.16),
-                    ),
+              if (row.hasCatalogTotal) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: row.ratio,
+                    minHeight: 7,
+                    color: row.isComplete
+                        ? Colors.greenAccent.shade400
+                        : Color.lerp(accent, Colors.white, 0.2),
+                    backgroundColor: accent.withValues(alpha: 0.2),
                   ),
-                ],
+                ),
+                const SizedBox(height: 6),
               ],
-            ),
+              Text(
+                row.hasCatalogTotal
+                    ? '${row.owned} / ${row.totalCards} · ${row.percentLabel}'
+                        '${row.isComplete ? ' · complet' : ' · il en manque $missing'}'
+                    : '${row.owned} carte${row.owned > 1 ? 's' : ''} · total inconnu',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ],
           ),
         ),
       ),

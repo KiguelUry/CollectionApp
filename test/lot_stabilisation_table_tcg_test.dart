@@ -306,7 +306,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('< 1 %'), findsOneWidget);
-    expect(find.textContaining('1 carte · 1 set touché · 1 univers'), findsOneWidget);
+    expect(find.text('sets commencés'), findsOneWidget);
+    expect(find.text('sets complets'), findsOneWidget);
   });
 
   testWidgets('puce tome livre : curseur click', (tester) async {

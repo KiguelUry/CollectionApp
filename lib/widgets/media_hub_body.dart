@@ -5,14 +5,17 @@ import 'package:flutter/material.dart';
 import '../models/category_metadata.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
+import '../services/collection_refresh.dart';
 import '../services/inventory_service.dart';
 import '../services/media_catalog_service.dart';
 import '../services/media_journal_service.dart';
+import '../services/vinyl_wall_service.dart';
 import '../utils/app_haptics.dart';
+import '../utils/collection_item_scope.dart';
 import '../utils/media_catalog_clean.dart';
 import '../utils/media_listen.dart';
 import 'bgg_network_image.dart';
-import 'centered_content_container.dart';
+import 'vinyl_wall/vinyl_wall_home.dart';
 
 /// Hub musique : orbit extravagant + blocs qui remplissent (pas de rails PC).
 class MediaHubBody extends StatefulWidget {
@@ -60,9 +63,13 @@ class _MediaHubBodyState extends State<MediaHubBody>
   List<MediaJournalEntry> _journalTeaser = const [];
   bool _loading = true;
 
+  /// Inventaire du mur : reste `null` tant qu'aucune lecture n'a réussi.
+  VinylWallSnapshot? _wall;
+
   @override
   void initState() {
     super.initState();
+    CollectionRefresh.instance.addListener(_reloadWall);
     _spinSlow = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 22),
@@ -76,15 +83,30 @@ class _MediaHubBodyState extends State<MediaHubBody>
 
   @override
   void dispose() {
+    CollectionRefresh.instance.removeListener(_reloadWall);
     _spinSlow.dispose();
     _spinFast.dispose();
     super.dispose();
+  }
+
+  /// Après un ajout ou une suppression : met le mur à jour sans remélanger
+  /// les disques de la page.
+  Future<void> _reloadWall() async {
+    try {
+      final userId = CollectionItemScope.currentUserId;
+      final rows = await InventoryService().fetchRows(
+        category: CollectionCategory.media.dbValue,
+      );
+      if (!mounted) return;
+      setState(() => _wall = VinylWallSnapshot.fromRows(rows, userId));
+    } catch (_) {}
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       // 1) Inventory d’abord → orbit + favoris tout de suite.
+      final userId = CollectionItemScope.currentUserId;
       final rows = await InventoryService().fetchRows(
         category: CollectionCategory.media.dbValue,
       );
@@ -96,6 +118,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
       if (!mounted) return;
       setState(() {
         _owned = owned;
+        _wall = VinylWallSnapshot.fromRows(rows, userId);
         _loading = false;
       });
 
@@ -281,15 +304,12 @@ class _MediaHubBodyState extends State<MediaHubBody>
 
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: VinylWallHome(
+        data: _wall,
+        onOpenItem: widget.onOpenOwned,
         padding: EdgeInsets.fromLTRB(12, desktopHub ? 4 : 12, 12, desktopHub ? 16 : 36),
-        children: [
-          CenteredContentContainer(
-            maxWidth: widget.maxContentWidth ?? 1200,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-          Center(
+        maxContentWidth: widget.maxContentWidth ?? 1200,
+        header: Center(
             child: useOrbit
                 ? _VinylOrbitCluster(
                     width: clusterW,
@@ -321,7 +341,8 @@ class _MediaHubBodyState extends State<MediaHubBody>
                     },
                     actions: actions,
                   ),
-          ),
+        ),
+        children: [
           SizedBox(height: desktopHub ? 8 : 20),
           if (_loading && _owned.isEmpty)
             const Padding(
@@ -383,9 +404,6 @@ class _MediaHubBodyState extends State<MediaHubBody>
               onListenQueue: widget.onListenQueue,
             ),
           ],
-              ],
-            ),
-          ),
         ],
       ),
     );

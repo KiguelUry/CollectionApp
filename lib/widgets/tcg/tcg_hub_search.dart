@@ -13,6 +13,7 @@ import '../../services/card_hub_preferences.dart';
 import '../../services/collection_refresh.dart';
 import '../../services/user_card_collection_service.dart';
 import '../../utils/tcg_bulk_add.dart';
+import '../../utils/tcg_hub_home.dart';
 import '../../utils/tcg_search_ranking.dart';
 import '../bgg_network_image.dart';
 import '../cover_preview_sheet.dart';
@@ -70,6 +71,9 @@ class TcgHubSearch extends StatefulWidget {
   final TcgHubAddFn? onAdd;
   final TcgHubWishlistFn? onToggleWishlist;
 
+  /// Ouvre la fiche d'une carte déjà dans la collection.
+  final ValueChanged<CollectionItem>? onOpenItem;
+
   const TcgHubSearch({
     super.key,
     required this.activeUniverses,
@@ -77,6 +81,7 @@ class TcgHubSearch extends StatefulWidget {
     this.search,
     this.onAdd,
     this.onToggleWishlist,
+    this.onOpenItem,
   });
 
   @override
@@ -343,6 +348,18 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
     }
   }
 
+  /// Cartes déjà en collection (ou en wishlist) qui répondent à la recherche.
+  List<CollectionItem> get _mineMatches => [
+        for (final item in widget.items)
+          if (!item.isSold &&
+              (_scope != _ScopeKind.one || item.cardSubcategory == _only) &&
+              tcgCardMatches(item, _query))
+            item,
+      ]..sort((a, b) {
+          if (a.isWishlist != b.isWishlist) return a.isWishlist ? 1 : -1;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+
   void _openFullResults(CardSubcategory sub) {
     Navigator.push(
       context,
@@ -365,6 +382,27 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Trouver une carte',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              Text(
+                'dans ta collection et dans les catalogues',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           TextField(
             key: const ValueKey('hub_search_field'),
             controller: _controller,
@@ -372,9 +410,8 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
             onChanged: _onChanged,
             onSubmitted: (v) => _search(v.trim()),
             decoration: InputDecoration(
-              hintText: 'Rechercher une carte…',
-              isDense: true,
-              prefixIcon: const Icon(Icons.search, size: 20),
+              hintText: 'Nom d’une carte : Dracaufeu, Black Lotus, Luffy…',
+              prefixIcon: const Icon(Icons.search),
               suffixIcon: _controller.text.isEmpty
                   ? null
                   : IconButton(
@@ -392,7 +429,8 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
             runSpacing: 6,
             children: [
               _scopeChip(
-                'Mes TCG',
+                'Mes univers',
+                keyName: 'Mes TCG',
                 selected: _scope == _ScopeKind.mine,
                 onTap: () => _selectScope(_ScopeKind.mine),
               ),
@@ -421,11 +459,12 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
 
   Widget _scopeChip(
     String label, {
+    String? keyName,
     required bool selected,
     required VoidCallback onTap,
   }) {
     return ChoiceChip(
-      key: ValueKey('hub_scope_$label'),
+      key: ValueKey('hub_scope_${keyName ?? label}'),
       label: Text(label),
       selected: selected,
       showCheckmark: false,
@@ -435,9 +474,95 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
     );
   }
 
+  Widget _sectionHeader(BuildContext context, String label) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      child: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+      ),
+    );
+  }
+
+  Widget _ownedRow(BuildContext context, CollectionItem item) {
+    final scheme = Theme.of(context).colorScheme;
+    final sub = item.cardSubcategory;
+    final meta = item.metadata ?? const {};
+    final image = item.imageUrl?.trim() ?? '';
+    final subtitle = [
+      meta['set_name'],
+      meta['card_number'],
+    ].whereType<Object>().join(' · ');
+    final open = widget.onOpenItem;
+    return InkWell(
+      key: ValueKey('hub_owned_${item.id}'),
+      mouseCursor: open == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      onTap: open == null ? null : () => open(item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                width: 34,
+                height: 48,
+                child: image.isEmpty
+                    ? ColoredBox(
+                        color: scheme.surfaceContainerHighest,
+                        child: Icon(sub?.icon ?? Icons.style, size: 16),
+                      )
+                    : BggNetworkImage(url: image, fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              item.isWishlist ? 'En wishlist' : 'Possédée ×${item.quantity}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: item.isWishlist ? Colors.redAccent : scheme.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _panel(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final loading = _pending > 0;
+    final mine = _mineMatches;
+    const shownMine = 5;
     final status = loading
         ? (_hits.isEmpty
             ? 'Recherche en cours…'
@@ -445,9 +570,31 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
         : _hits.isEmpty
             ? (_error ?? 'Aucune carte trouvée pour « $_query ».')
             : '${_hits.length} résultat${_hits.length > 1 ? 's' : ''}';
-    final maxHeight = (MediaQuery.sizeOf(context).height * 0.55)
-        .clamp(240.0, 480.0)
+    final maxHeight = (MediaQuery.sizeOf(context).height * 0.6)
+        .clamp(260.0, 560.0)
         .toDouble();
+    final entries = <Widget Function()>[
+      if (mine.isNotEmpty) ...[
+        () => _sectionHeader(context, 'Dans ta collection (${mine.length})'),
+        for (final item in mine.take(shownMine))
+          () => _ownedRow(context, item),
+        if (mine.length > shownMine)
+          () => Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                child: Text(
+                  '+ ${mine.length - shownMine} autres : précise le nom.',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+      ],
+      if (_hits.isNotEmpty) ...[
+        () => _sectionHeader(context, 'Catalogue — ajouter une carte'),
+        for (final hit in _hits) () => _row(context, hit),
+      ],
+    ];
 
     return Material(
       key: const ValueKey('hub_search_panel'),
@@ -490,7 +637,7 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
             height: 2,
             child: loading ? const LinearProgressIndicator() : null,
           ),
-          if (_hits.isNotEmpty)
+          if (entries.isNotEmpty)
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: ListView.builder(
@@ -498,8 +645,8 @@ class _TcgHubSearchState extends State<TcgHubSearch> {
                 primary: false,
                 shrinkWrap: true,
                 physics: const ClampingScrollPhysics(),
-                itemCount: _hits.length,
-                itemBuilder: (context, i) => _row(context, _hits[i]),
+                itemCount: entries.length,
+                itemBuilder: (context, i) => entries[i](),
               ),
             ),
           if (_scope == _ScopeKind.one && _hits.isNotEmpty)

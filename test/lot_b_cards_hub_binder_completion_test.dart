@@ -279,9 +279,9 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text('Complétion TCG'), findsOneWidget);
-          expect(find.text('1 carte · 1 série touchée'), findsWidgets);
+          expect(find.textContaining('1 carte · 1 set'), findsWidgets);
           expect(find.textContaining('Zénith Suprême'), findsOneWidget);
-          expect(find.textContaining('Dominaria United'), findsOneWidget);
+          expect(find.textContaining('Dominaria United'), findsWidgets);
           expect(find.textContaining('Autres TCG'), findsOneWidget);
           expect(find.text('Lorcana (Disney)'), findsNothing);
           expect(tester.takeException(), isNull);

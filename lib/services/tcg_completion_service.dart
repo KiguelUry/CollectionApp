@@ -38,6 +38,7 @@ class TcgCompletionService {
           'is_sold': item.isSold,
           'quantity': item.quantity,
           'subcategory': item.subcategory,
+          'title': item.title,
           'metadata': item.metadata,
         },
     ]);
@@ -83,7 +84,9 @@ class TcgCompletionService {
       }
 
       final agg = groups.putIfAbsent(key, () => _SetAgg());
-      agg.owned += 1;
+      // Deux exemplaires de la même carte ne font pas avancer le set.
+      final card = _cardKey(map, meta);
+      if (card == null || agg.cards.add(card)) agg.owned += 1;
       agg.merge(identity);
     }
 
@@ -119,6 +122,29 @@ class TcgCompletionService {
       );
     }
     return out;
+  }
+
+  /// Identité d'une carte dans son set ; `null` si les données ne le disent pas.
+  static String? _cardKey(
+    Map<String, dynamic> row,
+    Map<String, dynamic>? meta,
+  ) {
+    for (final key in const [
+      'card_number',
+      'tcgdex_id',
+      'pokemon_tcg_id',
+      'scryfall_id',
+      'ygoprodeck_id',
+      'lorcast_id',
+      'riftscribe_id',
+      'onepiece_card_id',
+      'catalog_id',
+    ]) {
+      final value = meta?[key]?.toString().trim().toLowerCase() ?? '';
+      if (value.isNotEmpty) return '$key:$value';
+    }
+    final title = row['title']?.toString().trim().toLowerCase() ?? '';
+    return title.isEmpty ? null : 'title:$title';
   }
 
   /// Enrichit noms / totaux / ids catalogue (échec silencieux côté appelant).
@@ -160,6 +186,7 @@ class TcgCompletionService {
       setCode: match.code ?? row.setCode,
       catalogId: match.id,
       totalCards: match.totalCards ?? row.totalCards,
+      imageUrl: match.imageUrl ?? match.symbolUrl,
     );
   }
 
@@ -274,6 +301,7 @@ class _SetAgg {
   String? catalogId;
   int? totalCards;
   int owned = 0;
+  final cards = <String>{};
 
   String? get displayName {
     final readable = TcgCompletionService.readableSetName(

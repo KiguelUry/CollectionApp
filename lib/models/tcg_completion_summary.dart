@@ -9,6 +9,9 @@ class TcgSetProgressRow {
   final int owned;
   final int? totalCards;
 
+  /// Logo (ou symbole) du set, connu après enrichissement catalogue.
+  final String? imageUrl;
+
   const TcgSetProgressRow({
     required this.setKey,
     this.setName,
@@ -16,7 +19,10 @@ class TcgSetProgressRow {
     this.catalogId,
     required this.owned,
     this.totalCards,
+    this.imageUrl,
   });
+
+  bool get isComplete => hasCatalogTotal && owned >= totalCards!;
 
   String get displayName {
     final name = setName?.trim() ?? '';
@@ -49,6 +55,7 @@ class TcgSetProgressRow {
     String? setCode,
     String? catalogId,
     int? totalCards,
+    String? imageUrl,
   }) {
     return TcgSetProgressRow(
       setKey: setKey,
@@ -57,6 +64,7 @@ class TcgSetProgressRow {
       catalogId: catalogId ?? this.catalogId,
       owned: owned,
       totalCards: totalCards ?? this.totalCards,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 }
