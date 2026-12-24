@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_brand.dart';
 import '../utils/media_catalog_clean.dart';
+import '../utils/musicbrainz_gate.dart';
 
 /// MusicBrainz + Cover Art Archive (gratuit, sans clé).
 /// https://musicbrainz.org/doc/MusicBrainz_API
@@ -16,6 +17,9 @@ class MusicbrainzService {
     if (!kIsWeb) headers['User-Agent'] = _userAgent;
     return headers;
   }
+
+  static Future<http.Response> _mbGet(Uri url) =>
+      MusicbrainzGate.run(() => http.get(url, headers: _headers));
 
   static Future<List<Map<String, String>>> searchReleases(
     String query, {
@@ -30,7 +34,7 @@ class MusicbrainzService {
         'fmt': 'json',
         'limit': '$limit',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return [];
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -58,7 +62,7 @@ class MusicbrainzService {
         'fmt': 'json',
         'limit': '5',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return null;
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -159,7 +163,7 @@ class MusicbrainzService {
         'fmt': 'json',
         'limit': '$limit',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final artists = data['artists'] as List<dynamic>? ?? [];
@@ -199,7 +203,7 @@ class MusicbrainzService {
         'inc': 'annotation',
         'fmt': 'json',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final annotation = data['annotation'];
@@ -230,7 +234,7 @@ class MusicbrainzService {
         'fmt': 'json',
         'limit': '$limit',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final groups = data['release-groups'] as List<dynamic>? ?? [];
@@ -283,7 +287,7 @@ class MusicbrainzService {
         'fmt': 'json',
         'limit': '$limit',
       });
-      final response = await http.get(url, headers: _headers);
+      final response = await _mbGet(url);
       if (response.statusCode != 200) return const [];
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final events = data['events'] as List<dynamic>? ?? const [];

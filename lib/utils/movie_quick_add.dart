@@ -133,7 +133,7 @@ Future<bool> quickAddMovieFromHit(
                 ),
               );
           added = true;
-          CollectionRefresh.instance.bump();
+          CollectionRefresh.instance.bump(category: 'movie');
           if (dialogContext.mounted) Navigator.pop(dialogContext);
         } catch (e) {
           if (context.mounted) {

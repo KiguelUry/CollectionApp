@@ -83,7 +83,7 @@ Future<bool> quickAddVideogameFromHit(
                 ),
               );
           added = true;
-          CollectionRefresh.instance.bump();
+          CollectionRefresh.instance.bump(category: 'videogame');
           if (dialogContext.mounted) Navigator.pop(dialogContext);
           if (context.mounted) {
             ScaffoldMessenger.of(

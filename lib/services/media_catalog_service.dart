@@ -63,15 +63,23 @@ class MediaCatalogService {
     if (q.length < 2) return [];
 
     if (discogsEnabled) {
-      final discogs = await DiscogsService.searchReleases(
-        q,
-        format: format,
-        limit: limit,
-      );
-      if (discogs.isNotEmpty) return discogs;
+      try {
+        final discogs = await DiscogsService.searchReleases(
+          q,
+          format: format,
+          limit: limit,
+        );
+        if (discogs.isNotEmpty) return discogs;
+      } catch (_) {
+        // Discogs 429 / réseau : on tente MusicBrainz sans bloquer l'UI.
+      }
     }
 
-    return MusicbrainzService.searchReleases(q, limit: limit);
+    try {
+      return await MusicbrainzService.searchReleases(q, limit: limit);
+    } catch (_) {
+      return [];
+    }
   }
 
   static Future<Map<String, String>?> lookupByBarcode(

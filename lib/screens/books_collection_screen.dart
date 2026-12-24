@@ -65,7 +65,7 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
       _data = BooksHubData.fromEntries(cached);
     }
     CollectionRefresh.instance.addListener(_onCollectionRefresh);
-    _load();
+    _load(force: !BooksCollectionCache.instance.isFresh);
     unawaited(_migrate());
   }
 
@@ -99,14 +99,34 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
   void _onCollectionRefresh() {
     _refreshDebounce?.cancel();
     _refreshDebounce = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) _load(force: true);
+      if (!mounted) return;
+      // Cache livres déjà à jour : reconstruire l'UI sans PostgREST.
+      if (BooksCollectionCache.instance.isFresh) {
+        final cached = BooksCollectionCache.instance.entries;
+        if (cached != null) {
+          setState(() => _data = BooksHubData.fromEntries(cached));
+        }
+        return;
+      }
+      _load();
     });
   }
 
   Future<void> _load({bool force = false}) async {
     if (_injected) return;
     final request = ++_request;
-    if (mounted) setState(() => _loading = true);
+    if (!force && BooksCollectionCache.instance.isFresh) {
+      final cached = BooksCollectionCache.instance.entries;
+      if (cached != null && mounted) {
+        setState(() {
+          _data = BooksHubData.fromEntries(cached);
+          _loading = false;
+          _failed = false;
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _loading = _data == null);
     try {
       final service = BookSeriesService();
       final bundle = await service.fetchCollectionBundle(force: force);
@@ -124,6 +144,7 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
           ),
       ];
       if (!mounted || request != _request) return;
+      BooksCollectionCache.instance.put(entries);
       setState(() {
         _data = BooksHubData.fromEntries(entries);
         _loading = false;
@@ -147,8 +168,7 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
 
   Future<void> _push(Widget page) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-    // Masquer ou retirer une série ne vide pas le cache groupé : on force.
-    if (mounted) await _load(force: true);
+    if (mounted) await _load();
   }
 
   Future<void> _open(BooksHubDestination destination) async {
@@ -181,7 +201,12 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
         builder: (_) => BookSeriesDetailScreen(seriesId: series.id),
       ),
     );
-    if (mounted && mutated != false) await _load(force: true);
+    if (!mounted) return;
+    if (mutated == true) {
+      await _load(force: true);
+    } else {
+      await _load();
+    }
   }
 
   Future<void> _searchCatalog(String? query) async {
@@ -208,7 +233,7 @@ class _BooksCollectionScreenState extends State<BooksCollectionScreen> {
         fromVolume: number,
         toVolume: number,
       );
-      CollectionRefresh.instance.bump();
+      CollectionRefresh.instance.bump(category: 'book');
       messenger.showSnackBar(
         SnackBar(content: Text('${series.title} · tome $number marqué lu')),
       );

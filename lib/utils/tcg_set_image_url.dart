@@ -82,15 +82,13 @@ List<String> tcgSetLogoCandidates({
   switch (subcategory) {
     case CardSubcategory.pokemon:
       final id = setId?.trim() ?? '';
-      if (id.isNotEmpty && pokemonSetHasOfficialLogo(id)) {
-        final serie = seriesId ?? inferTcgdexSeriesId(id);
-        add(tcgdexSetLogoUrl(id, seriesId: serie, lang: 'fr'));
-        add(tcgdexSetLogoUrl(id, seriesId: serie, lang: 'en'));
-      } else if (id.isNotEmpty) {
+      if (id.isNotEmpty && !pokemonSetHasOfficialLogo(id)) {
         // Pas de logo : ne pas retomber sur le logo d'un autre set.
         final needle = '/${id.toLowerCase()}/logo';
         out.removeWhere((url) => url.toLowerCase().contains(needle));
       }
+      // Uniquement l'URL fournie par l'API (déjà dans [imageUrl]).
+      // Pas de `assets.tcgdex.net/{lang}/{serie}/{id}/logo.webp` inventé.
     case CardSubcategory.magic:
       add(scryfallSetSvgUrl(setCode ?? setId));
     case CardSubcategory.onepiece:
@@ -122,6 +120,7 @@ String? pokemonBlockLogoUrl({
   String? apiLogo,
   String? canonicalSetId,
 }) {
+  if (seriesId.isEmpty && lang.isEmpty) return null;
   final canonical = (canonicalSetId == null || canonicalSetId.isEmpty)
       ? '${seriesId}1'
       : canonicalSetId;
@@ -131,10 +130,8 @@ String? pokemonBlockLogoUrl({
       (apiSet == null || apiSet == canonical)) {
     return normalizeTcgSetLogoUrl(apiLogo);
   }
-  return normalizeTcgSetLogoUrl(
-        tcgdexSetLogoUrl(canonical, seriesId: seriesId, lang: lang),
-      ) ??
-      'https://assets.tcgdex.net/en/$seriesId/$canonical/logo.webp';
+  // Sans logo API du set canonique : pas d'URL inventée.
+  return null;
 }
 
 List<String> tcgBlockLogoCandidates({

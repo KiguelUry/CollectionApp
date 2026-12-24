@@ -115,7 +115,8 @@ class _BooksHubBookshelfState extends State<BooksHubBookshelf> {
         BooksHubSectionTitle(
           'Mon étagère',
           icon: Icons.shelves,
-          caption: 'Un emplacement en pointillés = un tome qui te manque',
+          caption:
+              'Pointillés = trou dans la série · + T.n = prochain tome',
           trailing: BooksHubLink(
             label: 'Tout voir',
             onTap: () => widget.actions.open(BooksHubDestination.collection),
@@ -290,23 +291,35 @@ class _BooksHubBookshelfState extends State<BooksHubBookshelf> {
     _Metrics m,
     double rowWidth,
   ) {
-    final total = s.volumes.length;
+    final strip = booksShelfStrip(s);
+    final core = strip.core;
+    final total = core.length;
     final pitch = m.spineWidth + m.gap;
     final lead = m.coverWidth + 8;
-    var capacity = math.max(1, ((rowWidth - lead) / pitch).floor());
+    final nextW = strip.next != null ? m.spineWidth + m.gap : 0.0;
+    final restW = strip.remaining > 0 ? m.endWidth + m.gap : 0.0;
+    var capacity =
+        math.max(1, ((rowWidth - lead - nextW - restW) / pitch).floor());
     if (total > capacity) {
       capacity = math.max(
         1,
-        ((rowWidth - lead - 2 * (m.endWidth + m.gap)) / pitch).floor(),
+        ((rowWidth - lead - nextW - restW - 2 * (m.endWidth + m.gap)) / pitch)
+            .floor(),
       );
     }
     final focus = s.nextToFind?.number ?? s.highestOwned;
-    final window =
-        booksShelfWindow(total: total, capacity: capacity, focus: focus);
-    final before = window.start - 1;
-    final after = total - window.end;
+    final window = booksShelfWindow(
+      total: math.max(1, total),
+      capacity: capacity,
+      focus: focus,
+    );
+    final before = total == 0 ? 0 : window.start - 1;
+    final after = total == 0 ? 0 : total - window.end;
+    final shown = total == 0 ? 0 : window.end - window.start + 1;
     final booksWidth = lead +
-        (window.end - window.start + 1) * pitch +
+        shown * pitch +
+        nextW +
+        restW +
         (before > 0 ? m.endWidth + m.gap : 0) +
         (after > 0 ? m.endWidth + m.gap : 0);
     final width = math.min(rowWidth, math.max(m.minBlock, booksWidth));
@@ -317,7 +330,7 @@ class _BooksHubBookshelfState extends State<BooksHubBookshelf> {
           child: _EndTile(
             key: ValueKey('books_${leading ? 'before' : 'after'}_${s.id}'),
             count: hidden,
-            missing: s.volumes
+            missing: core
                 .where(
                   (v) =>
                       !v.owned &&
@@ -350,17 +363,37 @@ class _BooksHubBookshelfState extends State<BooksHubBookshelf> {
         ),
         const SizedBox(width: 8),
         if (before > 0) end(before, leading: true),
-        for (var n = window.start; n <= window.end; n++)
+        for (var n = window.start; n <= window.end && n <= core.length; n++)
           Padding(
             padding: EdgeInsets.only(right: m.gap),
             child: _Spine(
               series: s,
-              volume: s.volumes[n - 1],
+              volume: core[n - 1],
               metrics: m,
               onTap: open,
             ),
           ),
         if (after > 0) end(after, leading: false),
+        if (strip.next != null && after == 0)
+          Padding(
+            padding: EdgeInsets.only(right: m.gap),
+            child: _NextSlot(
+              series: s,
+              volume: strip.next!,
+              metrics: m,
+              onTap: open,
+            ),
+          ),
+        if (strip.remaining > 0 && after == 0)
+          _EndTile(
+            key: ValueKey('books_rest_${s.id}'),
+            count: strip.remaining,
+            missing: strip.remaining,
+            width: m.endWidth,
+            height: m.spineHeight,
+            onTap: open,
+            label: '+${strip.remaining}',
+          ),
       ],
     );
 
@@ -570,6 +603,61 @@ class _Spine extends StatelessWidget {
       );
 }
 
+/// Case discrète pour le tome qui suit le dernier possédé.
+class _NextSlot extends StatelessWidget {
+  const _NextSlot({
+    required this.series,
+    required this.volume,
+    required this.metrics,
+    required this.onTap,
+  });
+
+  final BooksHubSeries series;
+  final BooksHubVolume volume;
+  final _Metrics metrics;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = dark ? const Color(0xFFD9B48C) : const Color(0xFF6B4527);
+    return BooksHubTappable(
+      onTap: onTap,
+      tooltip: '${series.title} · prochain T.${volume.number}',
+      lift: const Offset(0, -8),
+      radius: 4,
+      child: CustomPaint(
+        key: ValueKey('books_next_${series.id}'),
+        painter: _DashedSlotPainter(color.withValues(alpha: 0.55)),
+        child: SizedBox(
+          width: metrics.spineWidth,
+          height: metrics.spineHeight - 8,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '+T.${volume.number}',
+                  textAlign: TextAlign.center,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    height: 1.05,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OneShotSpine extends StatelessWidget {
   const _OneShotSpine({
     required this.series,
@@ -652,6 +740,7 @@ class _EndTile extends StatelessWidget {
     required this.width,
     required this.height,
     required this.onTap,
+    this.label,
   });
 
   final int count;
@@ -659,6 +748,7 @@ class _EndTile extends StatelessWidget {
   final double width;
   final double height;
   final VoidCallback onTap;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -680,7 +770,7 @@ class _EndTile extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              '+$count',
+              label ?? '+$count',
               textScaler: TextScaler.noScaling,
               style: TextStyle(
                 color: color,

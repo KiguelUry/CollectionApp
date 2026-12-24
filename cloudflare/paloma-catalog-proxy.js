@@ -254,6 +254,9 @@ export default {
       const jsonCacheHit = await cache.match(cacheKey);
       if (jsonCacheHit) return jsonCacheHit;
 
+      // Pas de 429 interne : Discogs (~60/min) et Google Books saturent avant.
+      // Un plafond Worker trop bas renvoyait 429 en rafale sur per_page=8/12/20.
+
       if (host === "www.googleapis.com" && target.pathname.includes("/books/")) {
         target.searchParams.delete("key");
         const booksKey = (env.GOOGLE_BOOKS_API_KEY || "").trim();
@@ -301,10 +304,26 @@ export default {
           upstreamHeaders.Authorization = `key ${rebrickableKey}`;
         }
       }
-      const upstream = await fetch(target.toString(), {
+      let upstream = await fetch(target.toString(), {
         headers: upstreamHeaders,
         redirect: "follow",
       });
+      // Un 429 Discogs / Google : une seule relance, puis on relaie.
+      if (
+        upstream.status === 429 &&
+        (isDiscogs || host === "www.googleapis.com")
+      ) {
+        try {
+          await upstream.body?.cancel();
+        } catch (_) {
+          /* ignore */
+        }
+        await new Promise((r) => setTimeout(r, 800));
+        upstream = await fetch(target.toString(), {
+          headers: upstreamHeaders,
+          redirect: "follow",
+        });
+      }
       const body = await upstream.arrayBuffer();
       const contentType =
         upstream.headers.get("Content-Type") ??
@@ -312,11 +331,11 @@ export default {
       const headers = new Headers({
         ...corsHeaders,
         "Content-Type": contentType,
-        // BGG et prix Discogs bougent souvent → cache court ; APIs livres → 1 jour.
+        // GET catalogue réussis : 10 min (fenêtre 5–15 min) ; BGG un peu plus court.
         "Cache-Control":
-          isBggXml || isBggApi || isDiscogs
-            ? "public, max-age=900, s-maxage=900"
-            : "public, max-age=86400, s-maxage=86400",
+          isBggXml || isBggApi
+            ? "public, max-age=300, s-maxage=300"
+            : "public, max-age=600, s-maxage=600",
       });
       headers.delete("set-cookie");
       headers.delete("set-cookie2");

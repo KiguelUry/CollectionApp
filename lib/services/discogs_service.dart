@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -31,8 +32,28 @@ class DiscogsService {
     return headers;
   }
 
-  static Future<http.Response> _get(Uri url) =>
-      http.get(catalogApiUri(url), headers: _headers);
+  static final Map<String, Future<http.Response>> _inFlight = {};
+
+  static Future<http.Response> _get(Uri url) {
+    final key = url.toString();
+    final pending = _inFlight[key];
+    if (pending != null) return pending;
+    final future = _getOnce(url);
+    _inFlight[key] = future;
+    future.whenComplete(() {
+      if (identical(_inFlight[key], future)) _inFlight.remove(key);
+    });
+    return future;
+  }
+
+  static Future<http.Response> _getOnce(Uri url) async {
+    var response = await http.get(catalogApiUri(url), headers: _headers);
+    if (response.statusCode == 429) {
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      response = await http.get(catalogApiUri(url), headers: _headers);
+    }
+    return response;
+  }
 
   static String? _formatParam(MediaFormat format) => switch (format) {
     MediaFormat.vinyl => 'Vinyl',

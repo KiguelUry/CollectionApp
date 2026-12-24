@@ -127,7 +127,7 @@ class BookItemAddCoordinator {
         volumes: volumes,
       );
     }());
-    CollectionRefresh.instance.bump();
+    CollectionRefresh.instance.bump(category: 'book');
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -244,7 +244,7 @@ class BookItemAddCoordinator {
       // Hydrate note communauté en arrière-plan.
       // ignore: unawaited_futures
       _seriesService.hydrateCommunityRating(series);
-      CollectionRefresh.instance.bump();
+      CollectionRefresh.instance.bump(category: 'book');
 
       if (context.mounted) {
         Navigator.pop(context); // loading
@@ -279,7 +279,7 @@ class BookItemAddCoordinator {
 
     if (outcome.refreshNeeded || outcome.batchAddedCount > 0) {
       BooksCollectionCache.instance.clear();
-      CollectionRefresh.instance.bump();
+      CollectionRefresh.instance.bump(category: 'book');
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -883,14 +883,14 @@ class BookItemAddCoordinator {
             }
           }
           if (!context.mounted) return;
-          CollectionRefresh.instance.bump();
+          CollectionRefresh.instance.bump(category: 'book');
           if (range.choice == BookOwnedRangeChoice.none) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Série ajoutée à ta Wishlist')),
             );
           }
           if (context.mounted) popBackToHostPage(context);
-          CollectionRefresh.instance.bump();
+          CollectionRefresh.instance.bump(category: 'book');
           return;
         }
       }
@@ -1018,7 +1018,7 @@ class BookItemAddCoordinator {
         );
       }
 
-      CollectionRefresh.instance.bump();
+      CollectionRefresh.instance.bump(category: 'book');
       if (context.mounted) {
         popBackToHostPage(context);
         ScaffoldMessenger.of(context).showSnackBar(

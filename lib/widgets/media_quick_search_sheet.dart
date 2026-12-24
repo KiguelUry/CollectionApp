@@ -50,6 +50,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   List<MediaAlbumGroup> _groups = [];
   bool _loading = false;
   bool _searched = false;
+  int _searchGen = 0;
 
   bool get _artistOnlyQuery {
     final artist = _artistController.text.trim();
@@ -76,6 +77,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     final artist = _artistController.text.trim();
     final title = _titleController.text.trim();
     if (artist.length < 2 && title.length < 2) {
+      _searchGen++;
       setState(() {
         _groups = [];
         _searched = false;
@@ -84,12 +86,13 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       return;
     }
     _debounce.run(
-      delay: const Duration(milliseconds: 450),
+      delay: const Duration(milliseconds: 480),
       action: _search,
     );
   }
 
   Future<void> _search() async {
+    final gen = ++_searchGen;
     setState(() {
       _loading = true;
       _searched = true;
@@ -100,13 +103,13 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
         title: _titleController.text,
         format: _format,
       );
-      if (!mounted) return;
+      if (!mounted || gen != _searchGen) return;
       setState(() {
         _groups = DiscogsService.groupSearchHits(res);
         _loading = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && gen == _searchGen) {
         setState(() {
           _groups = [];
           _loading = false;
@@ -121,7 +124,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     final artist = _artistController.text.trim();
     final title = _titleController.text.trim();
     if (artist.length >= 2 || title.length >= 2 || _searched) {
-      _search();
+      _scheduleSearch();
     }
   }
 

@@ -143,7 +143,7 @@ void main() {
       canonicalSetId: 'base1',
     );
     expect(url, isNot(contains('base2')));
-    expect(url, contains('base1'));
+    expect(url, isNull);
   });
 
   testWidgets('ajout vers la table depuis un jeton filtre va dans Ma table',

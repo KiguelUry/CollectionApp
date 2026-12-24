@@ -62,7 +62,7 @@ class _ReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final next = series.stats.nextOwnedUnread;
+    final next = series.firstOwnedUnread;
     final total = series.stats.totalSlots;
     final read = math.min(series.stats.readCount, total);
     final cover = (next == null ? null : series.volume(next)?.coverUrl) ??
@@ -274,7 +274,7 @@ class _FlatBook extends StatelessWidget {
   Widget build(BuildContext context) {
     final hash = BooksHubPalette.hash(series.id);
     final color = BooksHubPalette.cloth(series.id);
-    final next = series.stats.nextOwnedUnread;
+    final next = series.firstOwnedUnread;
     final extra = series.unreadOwned - 1;
     final height = 30.0 + hash % 9;
     return LayoutBuilder(

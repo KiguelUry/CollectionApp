@@ -286,7 +286,7 @@ class BookSeriesService {
   /// Après insert/delete/patch tome : caches volumes, items, bundle ET inventaire.
   static void invalidateAfterVolumeMutation([String? seriesId]) {
     invalidateVolumeCache(seriesId);
-    InventoryService.invalidateCache();
+    InventoryService.invalidateCategory('book');
   }
 
   /// Upsert couverture en réinjectant Lu / Note / édition depuis la DB live.
@@ -375,9 +375,9 @@ class BookSeriesService {
           volumesBySeries.putIfAbsent(v.seriesId, () => []).add(v);
         }
 
-        // Réutilise InventoryService (0 SQL collection_items supplémentaire).
+        // Inventaire Livres uniquement (évite de retélécharger toutes les catégories).
         final idSet = ids.toSet();
-        final invRows = await InventoryService().fetchRows();
+        final invRows = await InventoryService().fetchRows(category: 'book');
         final itemRows = [
           for (final row in invRows)
             if (row['category']?.toString() == 'book' &&
@@ -717,7 +717,7 @@ class BookSeriesService {
       loader: () async {
         final rows = await _client
             .from('collection_items')
-            .select()
+            .select(InventoryService.hubSelect)
             .eq('category', 'book')
             .eq('series_id', seriesId);
         return List<Map<String, dynamic>>.from(rows)
@@ -892,7 +892,7 @@ class BookSeriesService {
   Future<List<CollectionItem>> fetchAllBooks() async {
     final rows = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .eq('category', 'book');
 
     return List<Map<String, dynamic>>.from(rows)
@@ -907,7 +907,7 @@ class BookSeriesService {
   ) async {
     final rows = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .eq('category', 'book')
         .eq('subcategory', subcategory.dbValue)
         .filter('series_id', 'is', null);
@@ -2802,7 +2802,7 @@ class BookSeriesService {
   ) async {
     final rows = await _client
         .from('collection_items')
-        .select()
+        .select(InventoryService.hubSelect)
         .eq('category', 'book')
         .eq('subcategory', subcategory.dbValue);
 

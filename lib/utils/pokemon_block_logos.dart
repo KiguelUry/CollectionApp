@@ -82,9 +82,10 @@ class PokemonBlockLogos {
       for (final s in sets) {
         if (s.id == setId) add(s.imageUrl);
       }
-      add(tcgdexSetLogoUrl(setId, seriesId: seriesId, lang: 'fr'));
-      add(tcgdexSetLogoUrl(setId, seriesId: seriesId, lang: 'en'));
-      add('https://images.pokemontcg.io/$setId/logo.png');
+      // Repli hors TCGdex seulement si l'id ressemble à un set numéroté.
+      if (RegExp(r'^[a-z]+[0-9]+$', caseSensitive: false).hasMatch(setId)) {
+        add('https://images.pokemontcg.io/$setId/logo.png');
+      }
     }
 
     final canonical = canonicalSetIds[seriesId];

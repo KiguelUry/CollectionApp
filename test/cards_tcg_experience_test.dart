@@ -124,20 +124,23 @@ void main() {
   group('logos des blocs Pokémon', () {
     test('Épée et Bouclier : swsh1, jamais Célébrations', () {
       final urls = _logos(_block('swsh', ['cel25', 'swsh1', 'swsh2', 'swshp']));
-      expect(urls.first, contains('/swsh/swsh1/'));
+      expect(urls.first, contains('swsh1'));
       expect(urls.join(), isNot(contains('cel25')));
+      expect(urls.join(), isNot(contains('assets.tcgdex.net')));
     });
 
     test('Soleil et Lune : sm1, jamais Détective Pikachu', () {
       final urls = _logos(_block('sm', ['det1', 'sm1', 'sm115', 'smp']));
-      expect(urls.first, contains('/sm/sm1/'));
+      expect(urls.first, contains('sm1'));
       expect(urls.join(), isNot(contains('det1')));
+      expect(urls.join(), isNot(contains('assets.tcgdex.net')));
     });
 
     test('XY : xy1, jamais Double Danger', () {
       final urls = _logos(_block('xy', ['dc1', 'g1', 'xy0', 'xy1', 'xyp']));
-      expect(urls.first, contains('/xy/xy1/'));
+      expect(urls.first, contains('xy1'));
       expect(urls.join(), isNot(contains('dc1')));
+      expect(urls.join(), isNot(contains('assets.tcgdex.net')));
     });
 
     test('POP et blocs sans logo : tuile stylisée, jamais PROMO', () {
@@ -167,7 +170,7 @@ void main() {
         lang: 'fr',
         apiSeriesLogo: 'https://assets.tcgdex.net/fr/swsh/cel25/logo',
       );
-      expect(url, contains('/swsh/swsh1/'));
+      expect(url, isNull);
     });
 
     test('Méga-Évolution : me01 ; Base : base1 sans repli sur Jungle', () {

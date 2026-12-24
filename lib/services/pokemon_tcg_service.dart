@@ -108,7 +108,10 @@ class PokemonTcgService {
               tcgdexAssetUrl(s['logo'], kind: 'set', id: id, lang: lang),
             )
           : null,
-      symbolUrl: tcgdexAssetUrl(s['symbol'], kind: 'set', id: id, lang: lang),
+      symbolUrl: (s['symbol'] is String &&
+              (s['symbol'] as String).trim().isNotEmpty)
+          ? tcgdexAssetUrl(s['symbol'], kind: 'symbol', id: id, lang: lang)
+          : null,
       releaseDate: s['releaseDate']?.toString(),
       totalCards: cardCount?['official'] as int? ?? cardCount?['total'] as int?,
     );

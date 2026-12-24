@@ -75,6 +75,14 @@ class BooksHubSeries {
 
   int get unreadOwned => volumes.where((v) => v.owned && !v.read).length;
 
+  /// Premier tome possédé non lu — même règle que la Pile à lire.
+  int? get firstOwnedUnread {
+    for (final v in volumes) {
+      if (v.owned && !v.read) return v.number;
+    }
+    return stats.nextOwnedUnread;
+  }
+
   /// Tomes déjà parus et pas sur l'étagère.
   int get missingCount => volumes
       .where((v) => !v.owned && v.slot != BooksHubSlot.upcoming)
@@ -102,6 +110,42 @@ class BooksHubSeries {
     final next = nextToFind;
     return next != null && next.number < highestOwned;
   }
+}
+
+/// Étagère compacte : tomes 1..dernier possédé, puis au plus le tome suivant.
+class BooksShelfStrip {
+  const BooksShelfStrip({
+    required this.core,
+    this.next,
+    this.remaining = 0,
+  });
+
+  /// Possédés + trous internes (T1 → dernier possédé).
+  final List<BooksHubVolume> core;
+
+  /// Case discrète `+ T.(N+1)` si la série continue.
+  final BooksHubVolume? next;
+
+  /// Tomes encore après le suivant.
+  final int remaining;
+}
+
+BooksShelfStrip booksShelfStrip(BooksHubSeries series) {
+  final last = series.highestOwned;
+  if (last <= 0 || series.volumes.isEmpty) {
+    return const BooksShelfStrip(core: []);
+  }
+  final core = [
+    for (final v in series.volumes)
+      if (v.number <= last) v,
+  ];
+  BooksHubVolume? next;
+  var remaining = 0;
+  if (last < series.volumes.length) {
+    next = series.volume(last + 1);
+    remaining = series.volumes.length - last - 1;
+  }
+  return BooksShelfStrip(core: core, next: next, remaining: remaining);
 }
 
 class BooksHubRecent {

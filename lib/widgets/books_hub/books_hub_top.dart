@@ -293,13 +293,6 @@ class BooksHubDestinations extends StatelessWidget {
         null,
       ),
       (
-        BooksHubDestination.readingHub,
-        'Hub Lecture',
-        Icons.local_library_rounded,
-        const Color(0xFF3B82F6),
-        null,
-      ),
-      (
         BooksHubDestination.lists,
         'Mes listes',
         Icons.format_list_bulleted_rounded,
@@ -318,7 +311,7 @@ class BooksHubDestinations extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 8.0;
-        final columns = constraints.maxWidth >= 1000 ? 8 : 4;
+        final columns = constraints.maxWidth >= 1000 ? 7 : 4;
         final width =
             (constraints.maxWidth - gap * (columns - 1)) / columns - 0.1;
         return Wrap(

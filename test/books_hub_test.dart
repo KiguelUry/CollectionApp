@@ -300,7 +300,6 @@ void main() {
         'readingPile',
         'holes',
         'discover',
-        'readingHub',
         'lists',
         'history',
       ]) {
@@ -309,13 +308,14 @@ void main() {
         await tester.tap(tile);
         await tester.pump();
       }
+      expect(find.byKey(const ValueKey('books_dest_readingHub')), findsNothing);
+      expect(find.text('Hub Lecture'), findsNothing);
       expect(opened, [
         'collection',
         'wishlist',
         'readingPile',
         'holes',
         'discover',
-        'readingHub',
         'lists',
         'history',
       ]);
@@ -341,7 +341,7 @@ void main() {
 
     testWidgets('les vides de l’étagère ouvrent la série', (tester) async {
       final opened = await _pump(tester, size: const Size(360, 800));
-      final gap = find.byKey(const ValueKey('books_gap_ak_6'));
+      final gap = find.byKey(const ValueKey('books_gap_ak_4'));
       await tester.scrollUntilVisible(
         gap,
         250,
@@ -362,10 +362,11 @@ void main() {
       await _pump(tester, size: const Size(360, 800));
       await tester.ensureVisible(find.byKey(const ValueKey('books_shelf_op')));
       // Tome 109 à trouver dans une série de 112 : la rangée est fenêtrée.
-      expect(find.byKey(const ValueKey('books_gap_op_109')), findsOneWidget);
-      expect(find.byKey(const ValueKey('books_gap_op_109')), findsOneWidget);
+      expect(find.byKey(const ValueKey('books_next_op')), findsOneWidget);
+      expect(find.byKey(const ValueKey('books_gap_op_109')), findsNothing);
       expect(find.byKey(const ValueKey('books_gap_op_1')), findsNothing);
       expect(find.byKey(const ValueKey('books_before_op')), findsOneWidget);
+      expect(find.byKey(const ValueKey('books_rest_op')), findsOneWidget);
     });
 
     testWidgets('recherche locale puis relais vers le catalogue',

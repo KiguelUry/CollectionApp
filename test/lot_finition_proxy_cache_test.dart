@@ -82,8 +82,11 @@ void main() {
       final game = File(
         'lib/utils/videogame_quick_add.dart',
       ).readAsStringSync();
-      expect(movie, contains('CollectionRefresh.instance.bump()'));
-      expect(game, contains('CollectionRefresh.instance.bump()'));
+      expect(movie, contains("CollectionRefresh.instance.bump(category: 'movie')"));
+      expect(
+        game,
+        contains("CollectionRefresh.instance.bump(category: 'videogame')"),
+      );
 
       var notified = 0;
       void listener() => notified++;
@@ -125,8 +128,19 @@ void main() {
       setId: 'me05',
       seriesId: 'me',
     );
-    expect(me05, contains('https://assets.tcgdex.net/en/me/me05/logo.webp'));
-    expect(me05, contains('https://assets.tcgdex.net/fr/me/me05/logo.webp'));
+    expect(
+      me05.where((u) => u.contains('assets.tcgdex.net')),
+      isEmpty,
+    );
+    expect(
+      tcgSetLogoCandidates(
+        subcategory: CardSubcategory.pokemon,
+        setId: 'me05',
+        seriesId: 'me',
+        imageUrl: 'https://assets.tcgdex.net/fr/me/me05/logo',
+      ),
+      contains('https://assets.tcgdex.net/fr/me/me05/logo.webp'),
+    );
 
     for (final id in ['mep', 'mee', 'me06', '30th', 'MEP']) {
       expect(

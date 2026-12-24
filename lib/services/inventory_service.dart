@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/collection_item.dart';
@@ -42,6 +43,13 @@ class InventoryService {
   static final Map<String, DateTime> _catAt = {};
   static final Map<String, Future<List<Map<String, dynamic>>>> _catInFlight = {};
 
+  /// Catégories retirées du cache global : le prochain GET ne recharge qu’elles.
+  static final Set<String> _staleCategories = {};
+
+  /// Compteur tests : lectures PostgREST `collection_items` (pages + groupes).
+  @visibleForTesting
+  static int debugNetworkReads = 0;
+
   /// Invalide le cache (après vente / rendu prêt / mutation structurelle).
   static void invalidateCache() {
     _cache = null;
@@ -52,7 +60,83 @@ class InventoryService {
     _catRaw.clear();
     _catAt.clear();
     _catInFlight.clear();
+    _staleCategories.clear();
   }
+
+  /// Invalide une seule catégorie : les autres hubs réutilisent leur cache.
+  static void invalidateCategory(String category) {
+    final cat = category.trim();
+    if (cat.isEmpty) {
+      invalidateCache();
+      return;
+    }
+    _catRaw.remove(cat);
+    _catAt.remove(cat);
+    _catInFlight.remove(cat);
+    _staleCategories.add(cat);
+    final rows = _rawCache;
+    if (rows != null) {
+      rows.removeWhere((row) => row['category']?.toString() == cat);
+      _rebuildItemsFromRaw();
+    }
+  }
+
+  static void _rebuildItemsFromRaw() {
+    final rows = _rawCache;
+    if (rows == null) {
+      _cache = null;
+      return;
+    }
+    final favoriteIds = {
+      for (final item in _cache ?? const <CollectionItem>[])
+        if (item.isFavorite) item.id,
+    };
+    _cache = [
+      for (final row in rows)
+        () {
+          final item = CollectionItem.fromJson(Map<String, dynamic>.from(row));
+          return favoriteIds.contains(item.id) ? item.withFavorite(true) : item;
+        }(),
+    ];
+  }
+
+  @visibleForTesting
+  static bool debugCanServeCategoryFromGlobal(String category) =>
+      _rawCache != null &&
+      _isFresh(_cacheAt) &&
+      !_staleCategories.contains(category);
+
+  @visibleForTesting
+  static void debugSeedCache({
+    required String userId,
+    List<Map<String, dynamic>>? globalRows,
+    Map<String, List<Map<String, dynamic>>> categoryRows = const {},
+  }) {
+    invalidateCache();
+    _cacheUserId = userId;
+    final now = DateTime.now();
+    if (globalRows != null) {
+      _rawCache = [
+        for (final row in globalRows) Map<String, dynamic>.from(row),
+      ];
+      _rebuildItemsFromRaw();
+      _cacheAt = now;
+    }
+    for (final e in categoryRows.entries) {
+      _catRaw[e.key] = [
+        for (final row in e.value) Map<String, dynamic>.from(row),
+      ];
+      _catAt[e.key] = now;
+    }
+  }
+
+  @visibleForTesting
+  static bool debugCategoryFresh(String category) =>
+      _catRaw.containsKey(category) && _isFresh(_catAt[category]);
+
+  @visibleForTesting
+  static bool debugGlobalFresh() =>
+      _rawCache != null && _isFresh(_cacheAt) && _staleCategories.isEmpty;
 
   static bool _isFresh(DateTime? at) =>
       at != null && DateTime.now().difference(at) < _ttl;
@@ -119,7 +203,8 @@ class InventoryService {
     if (!force &&
         _rawCache != null &&
         _cacheUserId == userId &&
-        _isFresh(_cacheAt)) {
+        _isFresh(_cacheAt) &&
+        !_staleCategories.contains(category)) {
       return [
         for (final row in _rawCache!)
           if (row['category']?.toString() == category)
@@ -185,6 +270,15 @@ class InventoryService {
     await FavoriteService.instance.hydrateRows(raw);
     _catRaw[category] = raw;
     _catAt[category] = DateTime.now();
+    _staleCategories.remove(category);
+    final global = _rawCache;
+    if (global != null && _cacheUserId == userId) {
+      global.removeWhere((row) => row['category']?.toString() == category);
+      global.addAll([
+        for (final row in raw) Map<String, dynamic>.from(row),
+      ]);
+      _rebuildItemsFromRaw();
+    }
     return raw;
   }
 
@@ -222,6 +316,7 @@ class InventoryService {
         if (category != null && category.isNotEmpty) {
           query = query.eq('category', category);
         }
+        debugNetworkReads++;
         final extra = await query as List;
         for (final row in extra) {
           final map = Map<String, dynamic>.from(row as Map);
@@ -248,6 +343,7 @@ class InventoryService {
       if (category != null && category.isNotEmpty) {
         query = query.eq('category', category);
       }
+      debugNetworkReads++;
       final chunk = await query.or(orFilter).range(from, to) as List;
       for (final row in chunk) {
         out.add(Map<String, dynamic>.from(row as Map));
@@ -267,7 +363,8 @@ class InventoryService {
         _cache != null &&
         _cacheUserId == userId &&
         _cacheAt != null &&
-        now.difference(_cacheAt!) < _ttl) {
+        now.difference(_cacheAt!) < _ttl &&
+        _staleCategories.isEmpty) {
       return _cache!;
     }
     // Déduplique strictement avant la 1re réponse.
@@ -312,6 +409,7 @@ class InventoryService {
       // Le global remplace les caches catégorie.
       _catRaw.clear();
       _catAt.clear();
+      _staleCategories.clear();
       return items;
     }();
     _inFlight = future;

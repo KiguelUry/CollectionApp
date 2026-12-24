@@ -14,18 +14,30 @@ class CollectionRefresh extends ChangeNotifier {
   /// Préviens les écrans sans vider le cache inventaire (patch mémoire déjà fait).
   void touch() => notifyListeners();
 
-  void bump() {
-    InventoryService.invalidateCache();
-    FavoriteService.instance.invalidateCache();
-    BookSeriesService.invalidateSeriesCache();
-    BookSeriesService.invalidateVolumeCache();
-    BooksCollectionCache.instance.markStale();
-    SupabaseReadCache.invalidate('collection_items_cat:');
-    SupabaseReadCache.invalidate('my_groups:');
-    SupabaseReadCache.invalidate('group_members:');
-    SupabaseReadCache.invalidate('friendships:');
-    SupabaseReadCache.invalidate('profile_privacy:');
-    SupabaseReadCache.invalidate('card_meta:');
+  /// [category] : invalidation ciblée (Livres / Films / Jeux vidéo…).
+  /// Sans catégorie : purge complète (suppressions, imports, prêts…).
+  void bump({String? category}) {
+    final cat = category?.trim() ?? '';
+    if (cat.isEmpty) {
+      InventoryService.invalidateCache();
+      FavoriteService.instance.invalidateCache();
+      BookSeriesService.invalidateSeriesCache();
+      BookSeriesService.invalidateVolumeCache();
+      BooksCollectionCache.instance.markStale();
+      SupabaseReadCache.invalidate('collection_items_cat:');
+      SupabaseReadCache.invalidate('my_groups:');
+      SupabaseReadCache.invalidate('group_members:');
+      SupabaseReadCache.invalidate('friendships:');
+      SupabaseReadCache.invalidate('profile_privacy:');
+      SupabaseReadCache.invalidate('card_meta:');
+    } else {
+      InventoryService.invalidateCategory(cat);
+      if (cat == 'book') {
+        BookSeriesService.invalidateSeriesCache();
+        BookSeriesService.invalidateVolumeCache();
+        BooksCollectionCache.instance.markStale();
+      }
+    }
     notifyListeners();
   }
 }
