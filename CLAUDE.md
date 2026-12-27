@@ -1,6 +1,6 @@
-# Paloma (CollectionApp) — contexte IA
+# Paloma — contexte IA
 
-Paloma est une PWA Flutter multi-plateforme (Web GitHub Pages + Vercel, mobile et desktop) de gestion de collections personnelles. L’approche est visuelle et tactile, calée sur des objets physiques : armoire à jeux, table de partie, mur de vinyles, étagère à trous, classeurs TCG. Le confort doit rester égal sur PC et sur PWA mobile.
+Paloma est une PWA Flutter multi-plateforme (Web GitHub Pages, mobile et desktop) de gestion de collections personnelles. L’approche est visuelle et tactile, calée sur des objets physiques : armoire à jeux, table de partie, mur de vinyles, étagère à trous, classeurs TCG. Le confort doit rester égal sur PC et sur PWA mobile.
 
 Avant un gros chantier ou un brainstorming, lire `docs/FEATURES.md` (inventaire fonctionnel) et `docs/ARCHITECTURE.md` (architecture). Les tenir à jour dès qu’une feature majeure change.
 
@@ -9,10 +9,10 @@ Avant un gros chantier ou un brainstorming, lire `docs/FEATURES.md` (inventaire 
 - Ne jamais modifier le schéma SQL Supabase sans demande explicite.
 - Egress PostgREST : filtrer par catégorie, lire via `InventoryService.hubSelect` / colonnes utiles (`SupabaseEmbeds.collectionItemList`), jamais de `select('*')` massif sur les listes. `select('*')` n’est acceptable que pour une fiche détail unique.
 - Invalidation : préférer `CollectionRefresh.instance.bump(category: '…')`. Un `bump()` sans catégorie purge tout le cache inventaire et les caches sociaux.
-- Bundle Web : liste blanche stricte dans `.env` public — uniquement `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_BOOKS_API_KEY`. Zéro clé privée, zéro `DEV_TEST_*`, dans `web_deploy/assets/.env` et dans le build Pages.
+- Bundle Web : liste blanche stricte dans `.env` public — uniquement `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_BOOKS_API_KEY`. Zéro clé privée, zéro `DEV_TEST_*`, dans le build Pages.
 - Si `cloudflare/paloma-catalog-proxy.js` change : le signaler clairement. Le Worker Cloudflare se redéploie à la main **avant** le push. Ne pas pousser en silence.
 - Web moderne : pas de `dart:html` ; I/O navigateur via `package:web` + `dart:js_interop`. Vérifier les contraintes PWA mobile : clavier IME, tactile, viewport `360×800`.
-- Ne pas committer `.env` racine. Le seul `.env` versionné est `web_deploy/assets/.env`, et seulement avec les 3 clés publiques.
+- Ne pas committer `.env` racine. `web_deploy/` est un reliquat de l’ancien déploiement, plus utilisé : ne pas le régénérer ni le modifier.
 - Secrets catalogues (`DISCOGS_TOKEN`, `TMDB_API_KEY`, `REBRICKABLE_API_KEY`, `BGG_APPLICATION_TOKEN`, `RAWG_API_KEY`) : natif = `.env` local ; Web = Worker Cloudflare ou Edge Function, jamais le bundle.
 - Logos TCGdex : uniquement l’URL fournie par l’API. Ne jamais inventer `assets.tcgdex.net/.../logo.webp`.
 - MusicBrainz : passer par `MusicbrainzGate` (1 requête / seconde). Discogs : debounce UI, dédoublonnage in-flight, un seul retry 429.
@@ -49,22 +49,18 @@ Avant un gros chantier ou un brainstorming, lire `docs/FEATURES.md` (inventaire 
 
 1. `flutter analyze` → 0 issue.
 2. `flutter test` → tout vert.
-3. `flutter build web` (ou `scripts/build-web.ps1`, qui applique déjà la liste blanche et appelle le sync).
+3. `flutter build web` (vérification de compilation ; ne jamais publier ce `build/web` local, il embarque le `.env` racine).
 4. Nettoyer les fichiers temporaires.
-5. `scripts/sync-web-deploy.ps1` avant commit/push si le Web Vercel doit partir. Vérifier que `web_deploy/assets/.env` n’a que les 3 clés publiques.
-6. Si le Worker a changé, attendre le redéploiement Cloudflare manuel, puis commit/push `main`.
+5. Si le Worker a changé, attendre le redéploiement Cloudflare manuel, puis commit/push `main`.
 
-GitHub Pages se reconstruit en CI au push `main`. Vercel sert le dossier commité `web_deploy/` (`vercel.json`), sans rebuild Flutter.
+GitHub Pages est le seul déploiement Web : la CI le reconstruit au push `main` (`.github/workflows/deploy.yml`, env écrit par `scripts/write_ci_env.sh`).
 
 Tests utiles récents : `test/books_hub_test.dart`, `test/cards_tcg_experience_test.dart`, `test/vinyl_wall_test.dart`, `test/lot_egress_vinyl_tcg_books_test.dart`.
 Viser aussi un smoke widget à `360×800` dès qu’un hub ou une feuille d’ajout change.
-`scripts/build-web.ps1` est le chemin Vercel local ; le CI Pages utilise `scripts/write_ci_env.sh`.
-Après sync, `git status` doit montrer `web_deploy/` et aucun secret hors liste blanche.
 Ne pas lancer de migration SQL, ni éditer `supabase/*.sql`, sans demande explicite.
 
 ## Index
 
 - `docs/FEATURES.md` — inventaire fonctionnel par domaine et par catégorie, avec maturité.
 - `docs/ARCHITECTURE.md` — dossiers, caches, routage API, déploiement.
-- Docs plus anciennes (`SUMMARY.md`, `ARCHITECTURE.md` à la racine, `docs/FEATURE_MAP.md`, `docs/STATE_OF_PROJECT.md`, `docs/QA_MUSIC_MANUAL.md`, `docs/NOV10_CHECKLIST.md`) : ne pas s’y fier comme source de vérité ; elles sont en retard sur le code.
 - Écrans encore dans le dépôt mais hors navigation vivante : `InventoryManageScreen`, `ProfileEditScreen`. Le profil actif est `FriendCollectionScreen`.

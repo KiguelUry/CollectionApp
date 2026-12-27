@@ -1,4 +1,4 @@
-# collection_app
+# Paloma
 
 Application Flutter **Paloma** (collections, amis, groupes).
 

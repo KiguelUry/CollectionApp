@@ -16,9 +16,9 @@ Carte technique courte. Inventaire produit : `docs/FEATURES.md`. Règles de sess
 | `lib/config/` | Env, marque, URL du Worker. |
 | `cloudflare/` | Worker `paloma-catalog-proxy.js` + `wrangler.toml`. |
 | `supabase/functions/` | `rawg-api`, `bgg-api`, `riftscribe-proxy`, `catalog-proxy` (repli). |
-| `scripts/` | Build Web, sync `web_deploy`, env CI, APK, run dev. |
+| `scripts/` | Env CI, build APK, run dev (`build-web.ps1` et `sync-web-deploy.ps1` ne servent plus). |
 | `test/` | ~83 fichiers à la racine, unitaires et widgets. |
-| `web_deploy/` | Artefact Web commité, servi par Vercel. |
+| `web_deploy/` | Ancien artefact Web commité, plus utilisé (comme `vercel.json`). |
 | `.github/workflows/deploy.yml` | Build + GitHub Pages au push `main`. |
 
 Pas de state management global : `StatefulWidget` + services. Pivot : `CollectionItem` / table `collection_items` + JSON `metadata`.
@@ -96,19 +96,6 @@ Images Web : MangaDex via le proxy ; plusieurs CDN via `wsrv.nl` ; le reste selo
 ## Build et déploiement
 
 - **GitHub Pages** : push `main` → `scripts/write_ci_env.sh` (3 clés) → `flutter build web --base-href /CollectionApp/` → Pages. Service worker retiré.
-- **Vercel** : `scripts/build-web.ps1` remplace temporairement `.env` par la liste blanche, build, restaure `.env`, puis `scripts/sync-web-deploy.ps1` recopie `build/web` vers `web_deploy/` et réécrit `web_deploy/assets/.env` avec `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_BOOKS_API_KEY` seulement. `vercel.json` sert `web_deploy/` sans rebuild.
-- Garde-fou : vérifier les 3 clés après sync. Ne jamais committer le `.env` racine.
+- Garde-fou : le `.env` publié ne contient que les 3 clés écrites par `write_ci_env.sh`. Ne jamais committer le `.env` racine, ni publier un `build/web` local.
 - Worker : modification de `cloudflare/paloma-catalog-proxy.js` ⇒ redéploiement manuel Cloudflare avant push.
 - `web/index.html` désenregistre les service workers au boot. Mise à jour Web via `version.json`.
-
-## Docs existantes
-
-| Fichier | Avis |
-|---|---|
-| `README.md` | Garder, puis rafraîchir : setup encore utile, déploiement et hubs incomplets. |
-| `SUMMARY.md` | Obsolète (juin 2026, comptes de fichiers et routes faux). Supprimer ou archiver une fois `docs/FEATURES.md` relu. |
-| `ARCHITECTURE.md` (racine) | Obsolète (audit 2 juin 2026, ~1200 lignes). Supprimer ou archiver ; la carte à jour est ce fichier. |
-| `docs/FEATURE_MAP.md` | Checklist produit encore lisible, mais antérieure aux hubs Cartes / Livres / mur vinyles. Archiver pour éviter deux vérités. |
-| `docs/STATE_OF_PROJECT.md` | Handoff quota novembre 2026. Historique : archiver, ne plus charger en session. |
-| `docs/NOV10_CHECKLIST.md` | Smoke du 10 novembre 2026. Historique : archiver. |
-| `docs/QA_MUSIC_MANUAL.md` | QA musique avant le mur de vinyles. À réécrire ou archiver. |
