@@ -822,7 +822,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('$label : '),
+          Flexible(child: Text('$label : ')),
           IconButton(
             visualDensity: VisualDensity.compact,
             onPressed: !enabled || value <= 1 ? null : () => onChanged(value - 1),
@@ -898,16 +898,18 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
             const SizedBox(height: 6),
             Row(
               children: [
-                Text(
-                  '${plan.name} : ${plan.seats <= 1 ? '${plan.seats} joueur' : '${plan.seats} joueurs'}',
-                  style: TextStyle(
-                    color: players.length > plan.seats ? _teamOverColor : null,
-                    fontWeight: players.length > plan.seats
-                        ? FontWeight.w800
-                        : null,
+                Expanded(
+                  child: Text(
+                    '${plan.name} : ${plan.seats <= 1 ? '${plan.seats} joueur' : '${plan.seats} joueurs'}',
+                    style: TextStyle(
+                      color:
+                          players.length > plan.seats ? _teamOverColor : null,
+                      fontWeight: players.length > plan.seats
+                          ? FontWeight.w800
+                          : null,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (!widget.oneVsAll) ...[
                   IconButton(
                     visualDensity: VisualDensity.compact,
@@ -1047,7 +1049,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
   }
 
   void _addSuggestedPlayer(String name) {
-    final team = widget.useTeams ? _newTeamController.text.trim() : '';
+    var team = widget.useTeams ? _newTeamController.text.trim() : '';
+    if (widget.useTeams && team.isEmpty) team = _firstFreeTeam() ?? '';
     _addPlayerColumn(
       name: name,
       team: team.isEmpty ? null : team,
@@ -1769,6 +1772,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           if (widget.useTeams) ...[
             _buildTeamBento(scheme),
             const SizedBox(height: 10),
+          ],
+          if (widget.useTeams && widget.showScoreTable) ...[
             Text(
               'Score d\'équipe',
               style: Theme.of(context).textTheme.labelMedium,
@@ -1826,7 +1831,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
             ),
           ],
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               IconButton(
                 onPressed: _shuffleRoster,

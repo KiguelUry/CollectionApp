@@ -656,6 +656,22 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     _scheduleSave();
   }
 
+  /// Règles perso : une seule colonne écrite, l'erreur remonte à l'éditeur.
+  Future<void> _savePersonalRules(String encoded) async {
+    // Avant l'await : une sauvegarde de fiche concurrente doit les reprendre.
+    _personalRulesEncoded = encoded;
+    _item = _item.copyWith(personalRules: encoded);
+    final value = encoded.isEmpty ? null : encoded;
+    await Supabase.instance.client
+        .from('collection_items')
+        .update({'personal_rules': value}).eq('id', _item.id);
+    InventoryService.patchRow(
+      _item.id,
+      (row) => row['personal_rules'] = value,
+    );
+    CollectionRefresh.instance.bump(category: _item.category.dbValue);
+  }
+
   Future<void> _save() async {
     final price = double.tryParse(_priceController.text.replaceAll(',', '.'));
     final gamesPlayed = int.tryParse(_gamesPlayedController.text.trim());
@@ -1799,13 +1815,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           () => _expandedBento =
                               _expandedBento == 'rules' ? null : 'rules',
                         ),
-                        onPersonalRulesChanged: (encoded) {
-                          _personalRulesEncoded = encoded;
-                          _item = _item.copyWith(
-                            personalRules: encoded.isEmpty ? null : encoded,
-                          );
-                          _scheduleSave();
-                        },
+                        onSavePersonalRules: _savePersonalRules,
                       ),
                       const SizedBox(height: 12),
                       DetailBentoTile(

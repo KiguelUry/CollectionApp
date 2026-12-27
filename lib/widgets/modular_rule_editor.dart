@@ -8,6 +8,56 @@ import '../services/image_compression_service.dart';
 import '../utils/picked_image_bytes.dart';
 import 'rich_section_text_field.dart';
 
+/// Titre d'une section « Autre » ; `null` si annulé.
+Future<String?> askRuleSectionTitle(BuildContext context) async {
+  var value = '';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Titre de la section'),
+      content: TextField(
+        decoration: const InputDecoration(hintText: 'Ex. Variante maison'),
+        autofocus: kSafeAutofocus,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (text) => value = text,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Ajouter'),
+        ),
+      ],
+    ),
+  );
+  return ok == true ? value.trim() : null;
+}
+
+/// Galerie → compression → Storage. `null` si annulé ou non connecté.
+Future<String?> pickAndUploadRuleImage(String sectionId) async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 90,
+  );
+  if (file == null) return null;
+  final bytes = await readPickedImageBytes(file);
+  final compressed = await ImageCompressionService.compressForUpload(bytes);
+  final userId = Supabase.instance.client.auth.currentUser?.id;
+  if (userId == null) return null;
+  final path =
+      '$userId/rule_sections/${sectionId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+  final bucket = Supabase.instance.client.storage.from('avatars');
+  await bucket.uploadBinary(
+    path,
+    compressed,
+    fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+  );
+  return bucket.getPublicUrl(path);
+}
+
 /// Éditeur modulaire : bulles réordonnables, rich text, pièces jointes.
 class ModularRuleEditor extends StatefulWidget {
   final List<RuleSection> initialSections;
@@ -26,7 +76,6 @@ class ModularRuleEditor extends StatefulWidget {
 class _ModularRuleEditorState extends State<ModularRuleEditor> {
   late List<RuleSection> _sections;
   final _expanded = <String>{};
-  final _picker = ImagePicker();
   int _idSeq = 0;
 
   @override
@@ -61,31 +110,8 @@ class _ModularRuleEditorState extends State<ModularRuleEditor> {
   void _addSection(RuleSectionKind kind) async {
     String? customTitle;
     if (kind == RuleSectionKind.other) {
-      final controller = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Titre de la section'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'Ex. Variante maison'),
-            autofocus: kSafeAutofocus,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Ajouter'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-      customTitle = controller.text.trim();
-      controller.dispose();
+      customTitle = await askRuleSectionTitle(context);
+      if (customTitle == null || !mounted) return;
     }
     setState(() {
       final sec = _newSection(kind, customTitle: customTitle);
@@ -114,24 +140,8 @@ class _ModularRuleEditorState extends State<ModularRuleEditor> {
   }
 
   Future<void> _pickImage(RuleSection section) async {
-    final file = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 90,
-    );
-    if (file == null || !mounted) return;
-    final bytes = await readPickedImageBytes(file);
-    final compressed = await ImageCompressionService.compressForUpload(bytes);
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
-    final path = '$userId/rule_sections/${section.id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await Supabase.instance.client.storage.from('avatars').uploadBinary(
-          path,
-          compressed,
-          fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
-        );
-    final url =
-        Supabase.instance.client.storage.from('avatars').getPublicUrl(path);
-    if (!mounted) return;
+    final url = await pickAndUploadRuleImage(section.id);
+    if (url == null || !mounted) return;
     _updateSection(section.copyWith(imageUrl: url));
   }
 

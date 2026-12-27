@@ -24,6 +24,9 @@ class CommunityForumScreen extends StatefulWidget {
   final CollectionItem? item;
   final ValueChanged<NamedScorePreset>? onImportTemplate;
 
+  /// Permet d'ajouter les règles de ce jeu à la fiche de [item].
+  final bool canAddRules;
+
   const CommunityForumScreen({
     super.key,
     this.gameKey,
@@ -31,6 +34,7 @@ class CommunityForumScreen extends StatefulWidget {
     this.initialKind = ForumKind.templates,
     this.item,
     this.onImportTemplate,
+    this.canAddRules = true,
   });
 
   @override
@@ -47,6 +51,7 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
   String _search = '';
   List<CommunityScoreTemplate> _templates = [];
   List<CommunityRuleEntry> _rules = [];
+  Set<String> _pinnedIds = {};
   bool _loading = true;
 
   /// Jeux de la collection (clé forum → item), pour filtre + partage de templates.
@@ -65,6 +70,9 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
     setState(() => _loading = true);
     final templates = await CommunityScoreTemplatesService.instance.all();
     final rules = await CommunityRulesService.instance.all();
+    final pinned = widget.item == null
+        ? const <CommunityRuleEntry>[]
+        : await CommunityRulesService.instance.pinnedForItem(widget.item!.id);
     Map<String, CollectionItem> collection = {};
     try {
       final items = await InventoryService().fetchOwnedItems();
@@ -90,6 +98,7 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
     setState(() {
       _templates = templates;
       _rules = rules;
+      _pinnedIds = {for (final entry in pinned) entry.id};
       _collectionByKey
         ..clear()
         ..addAll(collection);
@@ -144,6 +153,40 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
     final q = _search.trim().toLowerCase();
     if (q.isEmpty) return true;
     return haystack.toLowerCase().contains(q);
+  }
+
+  /// Seules les règles du jeu de la fiche ouverte peuvent y être ajoutées.
+  bool _canAdd(CommunityRuleEntry entry) {
+    final item = widget.item;
+    return widget.canAddRules &&
+        item != null &&
+        entry.gameKey ==
+            CommunityRulesService.gameKeyFor(
+              bggId: item.metadata?['bgg_id']?.toString(),
+              title: item.title,
+            );
+  }
+
+  Future<void> _togglePinned(CommunityRuleEntry entry) async {
+    final service = CommunityRulesService.instance;
+    final itemId = widget.item!.id;
+    final add = !_pinnedIds.contains(entry.id);
+    if (add) {
+      await service.pinToItem(itemId, entry.id);
+    } else {
+      await service.unpinFromItem(itemId, entry.id);
+    }
+    if (!mounted) return;
+    setState(() {
+      add ? _pinnedIds.add(entry.id) : _pinnedIds.remove(entry.id);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          add ? 'Ajoutée à « Lire » sur la fiche' : 'Retirée de la fiche',
+        ),
+      ),
+    );
   }
 
   String? get _meId =>
@@ -338,6 +381,8 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
       );
     }
     return _BentoGrid(
+      // Hauteur fixe : le ratio écrasait la carte sur écran étroit.
+      cardHeight: 240,
       children: [
         for (final entry in list)
           _RuleCard(
@@ -349,6 +394,9 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
             excerpt: _ruleExcerpt(entry.body),
             onAuthor: () => _openContributor(entry.authorId, entry.authorName),
             onOpen: () => _openRule(entry),
+            added: _pinnedIds.contains(entry.id),
+            onToggleAdded:
+                _canAdd(entry) ? () => _togglePinned(entry) : null,
             onLike: () async {
               await CommunityRulesService.instance.toggleLike(entry.id);
               await _load();
@@ -1074,6 +1122,23 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
                   Text(entry.body)
                 else
                   ModularRuleBodyView(sections: sections),
+                if (_canAdd(entry)) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _togglePinned(entry);
+                    },
+                    icon: Icon(
+                      _pinnedIds.contains(entry.id) ? Icons.close : Icons.add,
+                    ),
+                    label: Text(
+                      _pinnedIds.contains(entry.id)
+                          ? 'Retirer de mes règles'
+                          : 'Ajouter à mes règles',
+                    ),
+                  ),
+                ],
                 if (isAuthor) ...[
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -1482,8 +1547,9 @@ class _SortChip extends StatelessWidget {
 
 class _BentoGrid extends StatelessWidget {
   final List<Widget> children;
+  final double? cardHeight;
 
-  const _BentoGrid({required this.children});
+  const _BentoGrid({required this.children, this.cardHeight});
 
   @override
   Widget build(BuildContext context) {
@@ -1499,6 +1565,7 @@ class _BentoGrid extends StatelessWidget {
             crossAxisSpacing: 10,
             // Cartes compactes : plus larges que hautes (évite le vide).
             childAspectRatio: columns == 1 ? 2.05 : 1.75,
+            mainAxisExtent: cardHeight,
           ),
           itemCount: children.length,
           itemBuilder: (_, i) => children[i],
@@ -1738,6 +1805,8 @@ class _RuleCard extends StatelessWidget {
   final VoidCallback onAuthor;
   final VoidCallback onOpen;
   final VoidCallback onLike;
+  final bool added;
+  final VoidCallback? onToggleAdded;
 
   const _RuleCard({
     required this.entry,
@@ -1749,6 +1818,8 @@ class _RuleCard extends StatelessWidget {
     required this.onAuthor,
     required this.onOpen,
     required this.onLike,
+    required this.added,
+    this.onToggleAdded,
   });
 
   @override
@@ -1845,10 +1916,17 @@ class _RuleCard extends StatelessWidget {
                   ),
                   Text('${entry.likes}'),
                   const Spacer(),
-                  TextButton(
-                    onPressed: onOpen,
-                    child: const Text('👁 Aperçu'),
-                  ),
+                  if (onToggleAdded == null)
+                    TextButton(
+                      onPressed: onOpen,
+                      child: const Text('👁 Aperçu'),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: onToggleAdded,
+                      icon: Icon(added ? Icons.check : Icons.add, size: 16),
+                      label: Text(added ? 'Ajoutée' : 'Ajouter'),
+                    ),
                 ],
               ),
             ],

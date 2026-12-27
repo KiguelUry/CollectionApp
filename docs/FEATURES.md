@@ -45,7 +45,8 @@ Source : code réel (`lib/screens/`, `lib/widgets/`, `lib/services/`), décembre
 - Collection / wishlist, extensions liées au jeu parent, favoris.
 - Catalogue BGG : recherche, grille, découverte par genre, import de collection.
 - Parties : historique global, fiche de session, grille de scores, templates communauté.
-- Règles perso sur la fiche ; règles communauté (MVP local, prêt Supabase).
+- Parties sans grille : même bloc « Joueurs à la table » (équipes, « Qui commence ? ») et scène « VS » ; un tap sur une carte désigne le gagnant.
+- Règles perso : lecture sur la fiche, éditeur plein écran (sections réordonnables, gras / couleur, images, aperçu, auto-sauvegarde) ; règles communauté (MVP local, prêt Supabase), à ajouter à la fiche depuis l’écran « Règles de la commu ».
 - Tirage : « À quoi on joue ce soir ? » et jeu du doigt.
 - Valeur marché (BoardGamePrices) et budget wishlist.
 - Classement jeux de société.

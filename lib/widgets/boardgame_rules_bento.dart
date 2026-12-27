@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/collection_item.dart';
 import '../models/rule_section.dart';
 import '../screens/community_forum_screen.dart';
 import '../services/community_rules_service.dart';
 import 'detail_bento_tile.dart';
-import 'modular_rule_editor.dart';
+import '../screens/boardgame/personal_rules_editor_screen.dart';
+import 'rich_section_text_field.dart';
 
-enum _RulesSub { none, create, display, community }
+enum _RulesSub { none, display }
 
 /// Bento « Règles » : perso, affichage, communauté.
 class BoardgameRulesBento extends StatefulWidget {
@@ -15,7 +15,8 @@ class BoardgameRulesBento extends StatefulWidget {
   final bool readOnly;
   final bool expanded;
   final VoidCallback onToggle;
-  final ValueChanged<String> onPersonalRulesChanged;
+  /// Écrit les règles encodées ; lève une erreur si l'écriture échoue.
+  final Future<void> Function(String encoded) onSavePersonalRules;
 
   const BoardgameRulesBento({
     super.key,
@@ -23,7 +24,7 @@ class BoardgameRulesBento extends StatefulWidget {
     required this.readOnly,
     required this.expanded,
     required this.onToggle,
-    required this.onPersonalRulesChanged,
+    required this.onSavePersonalRules,
   });
 
   @override
@@ -35,8 +36,6 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
   _RulesSub _sub = _RulesSub.none;
   List<CommunityRuleEntry> _community = [];
   List<CommunityRuleEntry> _pinned = [];
-  String? _langFilter;
-  bool _loadingCommu = false;
 
   String get _gameKey => CommunityRulesService.gameKeyFor(
         bggId: widget.item.metadata?['bgg_id']?.toString(),
@@ -47,13 +46,6 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
   void initState() {
     super.initState();
     _sections = RuleBodyCodec.decode(widget.item.personalRules ?? '');
-    if (_sections.isEmpty) {
-      _sections = [
-        RuleSection(id: 'obj', kind: RuleSectionKind.objective),
-        RuleSection(id: 'setup', kind: RuleSectionKind.setup),
-        RuleSection(id: 'summary', kind: RuleSectionKind.summary),
-      ];
-    }
     _loadCommunity();
   }
 
@@ -64,19 +56,19 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
       _sections = RuleBodyCodec.decode(widget.item.personalRules ?? '');
       _sub = _RulesSub.none;
       _loadCommunity();
+    } else if (oldWidget.item.personalRules != widget.item.personalRules) {
+      _sections = RuleBodyCodec.decode(widget.item.personalRules ?? '');
     }
   }
 
   Future<void> _loadCommunity() async {
-    setState(() => _loadingCommu = true);
     final svc = CommunityRulesService.instance;
-    final list = await svc.forGame(_gameKey, language: _langFilter);
+    final list = await svc.forGame(_gameKey);
     final pinned = await svc.pinnedForItem(widget.item.id);
     if (!mounted) return;
     setState(() {
       _community = list;
       _pinned = pinned;
-      _loadingCommu = false;
     });
   }
 
@@ -100,13 +92,22 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
     return parts.join(' · ');
   }
 
-  void _onSectionsChanged(List<RuleSection> next) {
-    // Pas de setState à chaque frappe : évite de reconstruire l'éditeur
-    // (perte de focus / clavier). Le ModularRuleEditor garde son state local.
-    _sections = next;
-    final encoded =
-        RuleBodyCodec.isEmpty(next) ? '' : RuleBodyCodec.encode(next);
-    widget.onPersonalRulesChanged(encoded);
+  Future<void> _openEditor() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PersonalRulesEditorScreen(
+          gameTitle: widget.item.title,
+          initialSections: _sections,
+          onSave: (encoded) async {
+            await widget.onSavePersonalRules(encoded);
+            if (mounted) {
+              setState(() => _sections = RuleBodyCodec.decode(encoded));
+            }
+          },
+        ),
+      ),
+    );
   }
 
   void _select(_RulesSub sub) {
@@ -166,17 +167,6 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
     );
   }
 
-  Future<void> _pinCommunityRule(String id) async {
-    await CommunityRulesService.instance.pinToItem(widget.item.id, id);
-    await _loadCommunity();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ajoutée à « Afficher les règles »'),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final accent = Colors.orange.shade800;
@@ -192,19 +182,8 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DetailBentoSubTile(
-            icon: Icons.edit_note_outlined,
-            title: 'Créer mes règles',
-            subtitle: RuleBodyCodec.isEmpty(_sections)
-                ? 'Objectif, mise en place, tour…'
-                : 'Modifier ton résumé',
-            accent: accent,
-            selected: _sub == _RulesSub.create,
-            onTap: () => _select(_RulesSub.create),
-          ),
-          const SizedBox(height: 8),
-          DetailBentoSubTile(
             icon: Icons.visibility_outlined,
-            title: 'Afficher les règles',
+            title: 'Lire',
             subtitle: _pinned.isEmpty
                 ? (RuleBodyCodec.isEmpty(_sections)
                     ? 'Perso + règles ajoutées'
@@ -214,6 +193,19 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
             selected: _sub == _RulesSub.display,
             onTap: () => _select(_RulesSub.display),
           ),
+          if (!widget.readOnly) ...[
+            const SizedBox(height: 8),
+            DetailBentoSubTile(
+              icon: Icons.edit_note_outlined,
+              title: 'Créer / Modifier mes règles',
+              subtitle: RuleBodyCodec.isEmpty(_sections)
+                  ? 'Objectif, mise en place, tour…'
+                  : 'Éditeur plein écran',
+              accent: accent,
+              selected: false,
+              onTap: _openEditor,
+            ),
+          ],
           const SizedBox(height: 8),
           DetailBentoSubTile(
             icon: Icons.forum_outlined,
@@ -223,8 +215,8 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
                 : '${_community.length} publiée${_community.length > 1 ? 's' : ''}',
             accent: accent,
             selected: false,
-            onTap: () {
-              Navigator.push(
+            onTap: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => CommunityForumScreen(
@@ -232,96 +224,29 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
                     gameTitle: widget.item.title,
                     initialKind: ForumKind.rules,
                     item: widget.item,
+                    canAddRules: !widget.readOnly,
                   ),
                 ),
               );
+              // Règles ajoutées ou publiées depuis le forum.
+              if (mounted) await _loadCommunity();
             },
           ),
-          if (_sub != _RulesSub.none) ...[
+          if (_sub == _RulesSub.display) ...[
             const SizedBox(height: 14),
-            switch (_sub) {
-              _RulesSub.create => _CreateBody(
-                  sections: _sections,
-                  readOnly: widget.readOnly,
-                  onChanged: _onSectionsChanged,
-                  onPublish: widget.readOnly ? null : _publishPersonal,
-                ),
-              _RulesSub.display => _DisplayBody(
-                  sections: _sections,
-                  pinned: _pinned,
-                  onUnpin: (id) async {
-                    await CommunityRulesService.instance
-                        .unpinFromItem(widget.item.id, id);
-                    await _loadCommunity();
-                  },
-                ),
-              _RulesSub.community => _CommunityBody(
-                  loading: _loadingCommu,
-                  entries: _community,
-                  langFilter: _langFilter,
-                  userId: Supabase.instance.client.auth.currentUser?.id,
-                  onFilter: (lang) {
-                    setState(() => _langFilter = lang);
-                    _loadCommunity();
-                  },
-                  onLike: (id) async {
-                    await CommunityRulesService.instance.toggleLike(id);
-                    await _loadCommunity();
-                  },
-                  onAdd: _pinCommunityRule,
-                  onPublish: widget.readOnly ? null : _publishPersonal,
-                ),
-              _RulesSub.none => const SizedBox.shrink(),
-            },
+            _DisplayBody(
+              sections: _sections,
+              pinned: _pinned,
+              onPublish: widget.readOnly ? null : _publishPersonal,
+              onUnpin: (id) async {
+                await CommunityRulesService.instance
+                    .unpinFromItem(widget.item.id, id);
+                await _loadCommunity();
+              },
+            ),
           ],
         ],
       ),
-    );
-  }
-}
-
-class _CreateBody extends StatelessWidget {
-  final List<RuleSection> sections;
-  final bool readOnly;
-  final ValueChanged<List<RuleSection>> onChanged;
-  final VoidCallback? onPublish;
-
-  const _CreateBody({
-    required this.sections,
-    required this.readOnly,
-    required this.onChanged,
-    this.onPublish,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Écris le déroulé à ta sauce : objectif, mise en place, tour de jeu…',
-          style: TextStyle(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (readOnly)
-          _ReadOnlySections(sections: sections)
-        else
-          ModularRuleEditor(
-            initialSections: sections,
-            onChanged: onChanged,
-          ),
-        if (onPublish != null) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: onPublish,
-            icon: const Icon(Icons.public, size: 18),
-            label: const Text('Publier pour la communauté'),
-          ),
-        ],
-      ],
     );
   }
 }
@@ -330,11 +255,13 @@ class _DisplayBody extends StatelessWidget {
   final List<RuleSection> sections;
   final List<CommunityRuleEntry> pinned;
   final ValueChanged<String> onUnpin;
+  final VoidCallback? onPublish;
 
   const _DisplayBody({
     required this.sections,
     required this.pinned,
     required this.onUnpin,
+    this.onPublish,
   });
 
   @override
@@ -366,6 +293,12 @@ class _DisplayBody extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _ReadOnlySections(sections: sections),
+          if (onPublish != null)
+            OutlinedButton.icon(
+              onPressed: onPublish,
+              icon: const Icon(Icons.public, size: 18),
+              label: const Text('Publier pour la communauté'),
+            ),
         ],
         for (final e in pinned) ...[
           const SizedBox(height: 12),
@@ -398,137 +331,6 @@ class _DisplayBody extends StatelessWidget {
   }
 }
 
-class _CommunityBody extends StatelessWidget {
-  final bool loading;
-  final List<CommunityRuleEntry> entries;
-  final String? langFilter;
-  final String? userId;
-  final ValueChanged<String?> onFilter;
-  final ValueChanged<String> onLike;
-  final ValueChanged<String> onAdd;
-  final VoidCallback? onPublish;
-
-  const _CommunityBody({
-    required this.loading,
-    required this.entries,
-    required this.langFilter,
-    required this.userId,
-    required this.onFilter,
-    required this.onLike,
-    required this.onAdd,
-    this.onPublish,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            FilterChip(
-              label: const Text('Toutes'),
-              selected: langFilter == null,
-              onSelected: (_) => onFilter(null),
-            ),
-            for (final e in const [
-              ('fr', 'FR'),
-              ('en', 'EN'),
-              ('nl', 'NL'),
-              ('de', 'DE'),
-            ])
-              FilterChip(
-                label: Text(e.$2),
-                selected: langFilter == e.$1,
-                onSelected: (_) => onFilter(e.$1),
-              ),
-          ],
-        ),
-        if (onPublish != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: onPublish,
-            icon: const Icon(Icons.upload_outlined, size: 18),
-            label: const Text('Publier mes règles'),
-          ),
-        ],
-        const SizedBox(height: 10),
-        if (loading)
-          const Center(child: Padding(
-            padding: EdgeInsets.all(12),
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ))
-        else if (entries.isEmpty)
-          Text(
-            'Pas encore de règles publiées pour ce jeu. Sois le premier !',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final e in entries)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            e.title,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          e.language.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'par ${e.authorName} · ${e.likes} like${e.likes > 1 ? 's' : ''}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => onLike(e.id),
-                          icon: Icon(
-                            e.likedByMe(userId)
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            size: 18,
-                          ),
-                          label: const Text('Liker'),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => onAdd(e.id),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Ajouter'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
-  }
-}
-
 class _ReadOnlySections extends StatelessWidget {
   final List<RuleSection> sections;
 
@@ -548,13 +350,21 @@ class _ReadOnlySections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final s in sections)
-          if (s.plainText.trim().isNotEmpty) ...[
+          if (s.plainText.trim().isNotEmpty || s.imageUrl != null) ...[
             Text(
               s.displayTitle,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
-            Text(s.plainText),
+            RichSectionText(spans: s.spans),
+            if (s.imageUrl != null) ...[
+              const SizedBox(height: 8),
+              Image.network(
+                s.imageUrl!,
+                errorBuilder: (context, error, stackTrace) =>
+                    const Icon(Icons.broken_image_outlined),
+              ),
+            ],
             const SizedBox(height: 12),
           ],
       ],

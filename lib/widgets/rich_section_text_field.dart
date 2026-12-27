@@ -44,226 +44,60 @@ class RichSectionTextField extends StatefulWidget {
 }
 
 class _RichSectionTextFieldState extends State<RichSectionTextField> {
-  late final _RichTextController _controller;
-  late final FocusNode _focusNode;
-  TextSelection _lastSelection = const TextSelection.collapsed(offset: 0);
-  bool _emitting = false;
-  bool _boldTyping = false;
-  Color? _typingColor;
+  late final RichRuleTextController _controller;
+  final _focusNode = FocusNode();
+  late List<RuleTextSpan> _emitted;
 
   @override
   void initState() {
     super.initState();
-    _focusNode = FocusNode();
-    _controller = _RichTextController.fromSpans(widget.initialSpans);
-    _controller.typingBold = _boldTyping;
-    _controller.typingColor = _typingColor;
+    _controller = RichRuleTextController.fromSpans(widget.initialSpans);
+    _emitted = _controller.toSpans();
     _controller.addListener(_emit);
-    _controller.addListener(_trackSelection);
   }
 
   @override
   void didUpdateWidget(RichSectionTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_focusNode.hasFocus || _emitting) return;
-    final current = _controller.toSpans();
-    if (!_spansEqual(current, widget.initialSpans)) {
+    if (_focusNode.hasFocus) return;
+    if (!ruleSpansEqual(_controller.toSpans(), widget.initialSpans)) {
+      _emitted = widget.initialSpans;
       _controller.setSpans(widget.initialSpans, keepSelection: true);
     }
-  }
-
-  static bool _spansEqual(List<RuleTextSpan> a, List<RuleTextSpan> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].text != b[i].text ||
-          a[i].bold != b[i].bold ||
-          a[i].color != b[i].color) {
-        return false;
-      }
-    }
-    return true;
   }
 
   @override
   void dispose() {
     _controller.removeListener(_emit);
-    _controller.removeListener(_trackSelection);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  void _trackSelection() {
-    final sel = _controller.selection;
-    if (sel.isValid) _lastSelection = sel;
-  }
-
   void _emit() {
-    if (_emitting) return;
-    _emitting = true;
-    try {
-      widget.onChanged(_controller.toSpans());
-    } finally {
-      _emitting = false;
-    }
-  }
-
-  TextSelection _effectiveSelection() {
-    final sel = _controller.selection;
-    if (sel.isValid && sel.start >= 0) return sel;
-    return _lastSelection;
-  }
-
-  void _onBoldPressed() {
-    final sel = _effectiveSelection();
-    var start = sel.start.clamp(0, _controller.text.length);
-    var end = sel.end.clamp(0, _controller.text.length);
-    if (start > end) {
-      final t = start;
-      start = end;
-      end = t;
-    }
-    if (start != end) {
-      _controller.toggleBold(start, end);
-      _lastSelection = TextSelection(baseOffset: start, extentOffset: end);
-      _emit();
-      return;
-    }
-    setState(() {
-      _boldTyping = !_boldTyping;
-      _controller.typingBold = _boldTyping;
-    });
-  }
-
-  void _applyColor(Color? color) {
-    final sel = _effectiveSelection();
-    var start = sel.start.clamp(0, _controller.text.length);
-    var end = sel.end.clamp(0, _controller.text.length);
-    if (start > end) {
-      final t = start;
-      start = end;
-      end = t;
-    }
-    if (start != end) {
-      _controller.applyColor(start, end, color);
-      _lastSelection = TextSelection(baseOffset: start, extentOffset: end);
-      _emit();
-      return;
-    }
-    setState(() {
-      _typingColor = color;
-      _controller.typingColor = color;
-    });
-  }
-
-  Future<void> _pickColor() async {
-    final chosen = await showModalBottomSheet<Color?>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Couleur du texte',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final c in kRuleTextPalette)
-                    InkWell(
-                      onTap: () => Navigator.pop(ctx, c),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: c,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white24,
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, null),
-                    child: const Text('Défaut'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (!mounted) return;
-    // null from dismiss ≠ default; only apply if sheet returned a value
-    // including explicit null via "Défaut".
-    if (chosen == null && ModalRoute.of(context)?.isCurrent != true) {
-      // dismissed without choice — ignore
-    }
-    // showModalBottomSheet returns null on dismiss OR Défaut. Detect Défaut
-    // by comparing: if user tapped Défaut we get null; if dismissed we also
-    // get null. Treat both as "default/clear" only when Défaut was pressed —
-    // for simplicity, null means clear typing color / clear selection color.
-    _applyColor(chosen);
+    final spans = _controller.toSpans();
+    if (ruleSpansEqual(spans, _emitted)) return;
+    _emitted = spans;
+    widget.onChanged(spans);
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            IconButton(
-              tooltip: _boldTyping ? 'Gras activé' : 'Gras',
-              visualDensity: VisualDensity.compact,
-              onPressed: _onBoldPressed,
-              style: IconButton.styleFrom(
-                backgroundColor: _boldTyping
-                    ? scheme.primary.withValues(alpha: 0.22)
-                    : null,
-              ),
-              icon: Icon(
-                Icons.format_bold,
-                size: 20,
-                color: _boldTyping ? scheme.primary : null,
-              ),
-            ),
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: _pickColor,
-              borderRadius: BorderRadius.circular(16),
-              child: Tooltip(
-                message: 'Couleur',
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _typingColor ?? scheme.onSurface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: scheme.outlineVariant, width: 2),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        TextFieldTapRegion(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: RuleFormatButtons(controller: _controller),
+          ),
         ),
         TextField(
           controller: _controller,
           focusNode: _focusNode,
           minLines: widget.minLines,
           maxLines: 12,
+          textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             border: OutlineInputBorder(),
             alignLabelWithHint: true,
@@ -275,12 +109,20 @@ class _RichSectionTextFieldState extends State<RichSectionTextField> {
   }
 }
 
-class _RichTextController extends TextEditingController {
+/// Contrôleur texte + spans.
+///
+/// Invariant : la concaténation des spans vaut toujours [text]. Toute écriture
+/// interne qui fournit déjà les spans passe par `super.value`, sinon le setter
+/// surchargé réapplique l'édition et dédouble le texte.
+class RichRuleTextController extends TextEditingController {
   List<RuleTextSpan> _spans = [const RuleTextSpan(text: '')];
-  bool typingBold = false;
-  Color? typingColor;
+  /// Style imposé à la prochaine frappe ; `null` = hérite du texte voisin.
+  bool? _typingBold;
+  bool _hasTypingColor = false;
+  Color? _typingColor;
+  TextSelection _lastSelection = const TextSelection.collapsed(offset: 0);
 
-  _RichTextController.fromSpans(List<RuleTextSpan> spans) : super() {
+  RichRuleTextController.fromSpans(List<RuleTextSpan> spans) : super() {
     setSpans(spans);
   }
 
@@ -291,32 +133,82 @@ class _RichTextController extends TextEditingController {
     final offset = keepSelection && sel.isValid
         ? sel.extentOffset.clamp(0, nextText.length)
         : nextText.length;
-    value = TextEditingValue(
+    super.value = TextEditingValue(
       text: nextText,
       selection: TextSelection.collapsed(offset: offset),
+    );
+    _lastSelection = TextSelection.collapsed(offset: offset);
+  }
+
+  /// Plage visée par la barre d'outils, même si le champ a perdu le focus.
+  TextRange get _target {
+    final sel = selection.isValid ? selection : _lastSelection;
+    final start = sel.start.clamp(0, text.length);
+    final end = sel.end.clamp(0, text.length);
+    return TextRange(start: start, end: end);
+  }
+
+  RuleTextSpan? _spanBefore(int position) {
+    var offset = 0;
+    for (final span in _spans) {
+      offset += span.text.length;
+      if (span.text.isNotEmpty && offset >= position) return span;
+    }
+    return null;
+  }
+
+  /// État du bouton « Gras » au curseur ou sur la sélection.
+  bool get isBoldActive {
+    final range = _target;
+    if (range.isCollapsed) {
+      return _typingBold ?? _spanBefore(range.start)?.bold ?? false;
+    }
+    return _spanBefore(range.start + 1)?.bold ?? false;
+  }
+
+  Color? get activeColor {
+    final range = _target;
+    if (range.isCollapsed && _hasTypingColor) return _typingColor;
+    final at = range.isCollapsed ? range.start : range.start + 1;
+    return ruleColorFromHex(_spanBefore(at)?.color);
+  }
+
+  void toggleBoldAtSelection() {
+    final range = _target;
+    if (range.isCollapsed) {
+      _typingBold = !isBoldActive;
+      notifyListeners();
+      return;
+    }
+    final next = !isBoldActive;
+    _mapRange(
+      range.start,
+      range.end,
+      (span) =>
+          RuleTextSpan(text: span.text, bold: next, color: span.color),
+    );
+  }
+
+  void applyColorAtSelection(Color? color) {
+    final range = _target;
+    if (range.isCollapsed) {
+      _hasTypingColor = true;
+      _typingColor = color;
+      notifyListeners();
+      return;
+    }
+    final hex = color == null ? null : ruleColorToHex(color);
+    _mapRange(
+      range.start,
+      range.end,
+      (span) =>
+          RuleTextSpan(text: span.text, bold: span.bold, color: hex),
     );
   }
 
   List<RuleTextSpan> toSpans() {
     if (_spans.isEmpty) return [const RuleTextSpan(text: '')];
     return List.of(_spans);
-  }
-
-  void toggleBold(int start, int end) {
-    _mapRange(start, end, (span) => RuleTextSpan(
-          text: span.text,
-          bold: !span.bold,
-          color: span.color,
-        ));
-  }
-
-  void applyColor(int start, int end, Color? color) {
-    final hex = color == null ? null : ruleColorToHex(color);
-    _mapRange(start, end, (span) => RuleTextSpan(
-          text: span.text,
-          bold: span.bold,
-          color: hex,
-        ));
   }
 
   void _mapRange(
@@ -357,11 +249,12 @@ class _RichTextController extends TextEditingController {
       }
     }
     _spans = _mergeAdjacent(next);
-    final joined = _spans.map((s) => s.text).join();
-    value = TextEditingValue(
-      text: joined,
+    super.value = value.copyWith(
       selection: TextSelection(baseOffset: start, extentOffset: end),
+      composing: TextRange.empty,
     );
+    // La valeur peut être identique alors que le style a changé.
+    notifyListeners();
   }
 
   static List<RuleTextSpan> _mergeAdjacent(List<RuleTextSpan> spans) {
@@ -388,17 +281,21 @@ class _RichTextController extends TextEditingController {
   set value(TextEditingValue newValue) {
     final oldText = text;
     final newText = newValue.text;
-    if (newText == oldText) {
-      super.value = newValue;
-      return;
+    if (newText != oldText) {
+      _spans = _applyTextEdit(
+        _spans,
+        oldText,
+        newText,
+        typingBold: _typingBold,
+        hasTypingColor: _hasTypingColor,
+        typingColor: _typingColor,
+      );
+    } else if (newValue.selection != selection) {
+      // Curseur déplacé : le style redevient celui du texte voisin.
+      _typingBold = null;
+      _hasTypingColor = false;
     }
-    _spans = _applyTextEdit(
-      _spans,
-      oldText,
-      newText,
-      typingBold: typingBold,
-      typingColor: typingColor,
-    );
+    if (newValue.selection.isValid) _lastSelection = newValue.selection;
     super.value = newValue;
   }
 
@@ -406,7 +303,8 @@ class _RichTextController extends TextEditingController {
     List<RuleTextSpan> spans,
     String oldText,
     String newText, {
-    required bool typingBold,
+    required bool? typingBold,
+    required bool hasTypingColor,
     required Color? typingColor,
   }) {
     if (oldText == newText) return spans;
@@ -479,8 +377,8 @@ class _RichTextController extends TextEditingController {
     if (inserted.isNotEmpty) {
       next.add(RuleTextSpan(
         text: inserted,
-        bold: typingBold || (insertBold ?? false),
-        color: insertHex ?? inheritColor,
+        bold: typingBold ?? insertBold ?? false,
+        color: hasTypingColor ? insertHex : inheritColor,
       ));
     }
     next.addAll(after);
@@ -493,24 +391,120 @@ class _RichTextController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
+    final composing =
+        withComposing && value.isComposingRangeValid ? value.composing : null;
     final children = <TextSpan>[];
+    var offset = 0;
     for (final span in _spans) {
       if (span.text.isEmpty) continue;
       final color = ruleColorFromHex(span.color);
+      final base = (style ?? const TextStyle()).copyWith(
+        fontWeight: span.bold ? FontWeight.bold : style?.fontWeight,
+        color: color ?? style?.color,
+      );
+      final start = offset;
+      offset += span.text.length;
+      // Souligne le mot en cours de composition (clavier prédictif).
+      final from = composing == null
+          ? 0
+          : (composing.start - start).clamp(0, span.text.length);
+      final to = composing == null
+          ? 0
+          : (composing.end - start).clamp(0, span.text.length);
+      if (from >= to) {
+        children.add(TextSpan(text: span.text, style: base));
+        continue;
+      }
+      if (from > 0) {
+        children.add(TextSpan(text: span.text.substring(0, from), style: base));
+      }
       children.add(
         TextSpan(
-          text: span.text,
-          style: style?.copyWith(
-            fontWeight: span.bold ? FontWeight.bold : style.fontWeight,
-            color: color ?? style.color,
-          ),
+          text: span.text.substring(from, to),
+          style: base.copyWith(decoration: TextDecoration.underline),
         ),
       );
-    }
-    if (children.isEmpty) {
-      return TextSpan(style: style, text: '');
+      if (to < span.text.length) {
+        children.add(TextSpan(text: span.text.substring(to), style: base));
+      }
     }
     return TextSpan(style: style, children: children);
+  }
+}
+
+/// Deux listes de spans identiques (évite les fausses « modifications »).
+bool ruleSpansEqual(List<RuleTextSpan> a, List<RuleTextSpan> b) {
+  String key(List<RuleTextSpan> spans) => [
+        for (final s in spans)
+          if (s.text.isNotEmpty) '${s.bold}|${s.color}|${s.text}',
+      ].join('\u0000');
+  return key(a) == key(b);
+}
+
+/// Boutons gras + couleurs, sans feuille modale (le clavier reste ouvert).
+class RuleFormatButtons extends StatelessWidget {
+  final RichRuleTextController? controller;
+
+  const RuleFormatButtons({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final target = controller;
+    return ListenableBuilder(
+      listenable: target ?? const AlwaysStoppedAnimation<double>(0),
+      builder: (context, _) {
+        final bold = target?.isBoldActive ?? false;
+        final active = target?.activeColor;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: bold ? 'Gras activé' : 'Gras',
+              visualDensity: VisualDensity.compact,
+              onPressed: target?.toggleBoldAtSelection,
+              style: IconButton.styleFrom(
+                backgroundColor:
+                    bold ? scheme.primary.withValues(alpha: 0.22) : null,
+              ),
+              icon: Icon(
+                Icons.format_bold,
+                size: 20,
+                color: bold ? scheme.primary : null,
+              ),
+            ),
+            for (final color in <Color?>[null, ...kRuleTextPalette.skip(1)])
+              Semantics(
+                button: true,
+                label: color == null ? 'Couleur par défaut' : 'Couleur',
+                child: InkResponse(
+                  onTap: target == null
+                      ? null
+                      : () => target.applyColorAtSelection(color),
+                  radius: 18,
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: color ?? scheme.onSurface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: active?.toARGB32() == color?.toARGB32()
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }
 

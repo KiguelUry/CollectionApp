@@ -23,6 +23,7 @@ import '../utils/play_share.dart';
 import 'bgg_network_image.dart';
 import 'boardgame_ranking_panel.dart';
 import 'boardgame_score_grid_editor.dart';
+import 'play_versus_scene.dart';
 
 enum BoardgamePlayPanelMode { all, history, ranking }
 
@@ -486,7 +487,6 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   final _winnerController = TextEditingController();
   final _winReasonController = TextEditingController();
   final _notesController = TextEditingController();
-  final _playersOnlyController = TextEditingController();
   final _targetScoreController = TextEditingController();
   List<Map<String, dynamic>> _pickableProfiles = [];
   List<FriendChoice> _friendChoices = const [];
@@ -566,7 +566,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
         ],
       );
     } else {
-      _initialGrid = BoardgameScoreGrid.empty(playerCount: 0);
+      _initialGrid = _gridFromNames(seed?.players ?? const []);
     }
     if (s == null && widget.template == null) {
       _initialGrid = BoardgameScoreGrid.empty(playerCount: 0);
@@ -621,7 +621,6 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     }
     _notesController.text = s?.notes ?? '';
     _winReasonController.text = s?.winReason ?? '';
-    _playersOnlyController.text = s == null ? '' : (s.players.join(', '));
     _coopVictory = s?.coopVictory;
     _coopTeamCount = s == null ? 1 : (seed?.coopTeamCount ?? 1);
     if (s != null && seed?.targetScore != null) {
@@ -631,6 +630,19 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     }
     _loadProfiles();
     _restoreDraft();
+  }
+
+  /// Parties « sans grille » historiques : seuls les noms sont enregistrés.
+  BoardgameScoreGrid _gridFromNames(List<String> names) {
+    final players = [
+      for (final name in names)
+        if (name.trim().isNotEmpty) name.trim(),
+    ];
+    if (players.isEmpty) return BoardgameScoreGrid.empty(playerCount: 0);
+    return BoardgameScoreGrid.empty(
+      playerCount: players.length,
+      roundCount: 1,
+    ).withPlayers(players);
   }
 
   BoardgameScoreGrid _gridAlignedToTemplate(
@@ -747,7 +759,13 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     _winReasonController.text = raw['reason']?.toString() ?? '';
     _notesController.text = raw['notes']?.toString() ?? '';
     _targetScoreController.text = raw['target']?.toString() ?? '';
-    _playersOnlyController.text = raw['playersOnly']?.toString() ?? '';
+    // Brouillons de l'ancien champ texte « Joueurs ».
+    if (_initialGrid.activePlayers.isEmpty) {
+      final legacy = raw['playersOnly']?.toString() ?? '';
+      if (legacy.trim().isNotEmpty) {
+        _initialGrid = _gridFromNames(legacy.split(','));
+      }
+    }
     _coopVictory = raw['coopVictory'] is bool ? raw['coopVictory'] as bool : null;
     final teams = raw['coopTeams'];
     if (teams is num) _coopTeamCount = teams.round().clamp(1, 12);
@@ -791,7 +809,6 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
           'motifManual': _motifManual,
           'notes': _notesController.text,
           'target': _targetScoreController.text,
-          'playersOnly': _playersOnlyController.text,
           'coopVictory': _coopVictory,
           'coopTeams': _coopTeamCount,
           'activePreset': _activePresetName,
@@ -810,6 +827,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   }
 
   Future<void> _loadProfiles() async {
+    if (Supabase.instance.client.auth.currentUser == null) return;
     final me = ProfileCacheService.instance.profile;
     final friends = await _friendService.fetchFriends();
     final list = <Map<String, dynamic>>[];
@@ -838,7 +856,6 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     _winnerController.dispose();
     _winReasonController.dispose();
     _notesController.dispose();
-    _playersOnlyController.dispose();
     _targetScoreController.dispose();
     super.dispose();
   }
@@ -1295,23 +1312,119 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   List<String> _contenderNames() {
     final fromGrid = _gridKey.currentState?.contenderNames() ?? const [];
     if (fromGrid.isNotEmpty) return fromGrid;
-    if (!_trackScores) {
-      return _playersOnlyController.text
-          .split(',')
-          .map((name) => name.trim())
-          .where((name) => name.isNotEmpty)
-          .toList();
-    }
+    return _initialGrid.activePlayers;
+  }
+
+  /// Camps de la scène VS : les équipes en mode équipes, sinon les joueurs.
+  List<VersusFighter> _fighters() {
     final grid = _gridKey.currentState?.buildGrid() ?? _initialGrid;
-    if (grid.hasTeams) {
-      final teams = <String>[];
-      for (final team in grid.teams) {
-        final name = team?.trim() ?? '';
-        if (name.isNotEmpty && !teams.contains(name)) teams.add(name);
-      }
-      if (teams.isNotEmpty) return teams;
+    Color colorAt(int? index, int fallback) {
+      final i = index ?? fallback;
+      return kBoardgameColumnPalette[i % kBoardgameColumnPalette.length];
     }
-    return grid.activePlayers;
+
+    final teamMode =
+        _confrontation == BoardgameConfrontationType.teams || _oneVsAll;
+    final fighters = <VersusFighter>[];
+    final seen = <String>{};
+    final teams = <String, List<String>>{};
+    for (var i = 0; i < grid.players.length; i++) {
+      final name = grid.players[i].trim();
+      if (name.isEmpty) continue;
+      final team = i < grid.teams.length ? grid.teams[i]?.trim() ?? '' : '';
+      if (teamMode && team.isNotEmpty) {
+        final members = teams.putIfAbsent(team, () {
+          final members = <String>[];
+          fighters.add(
+            VersusFighter(
+              name: team,
+              color: colorAt(grid.teamColorMap[team], fighters.length),
+              members: members,
+            ),
+          );
+          return members;
+        });
+        members.add(name);
+      } else if (seen.add(name.toLowerCase())) {
+        fighters.add(
+          VersusFighter(
+            name: name,
+            color: colorAt(
+              i < grid.playerColors.length ? grid.playerColors[i] : null,
+              i,
+            ),
+          ),
+        );
+      }
+    }
+    return fighters;
+  }
+
+  void _setManualWinner(String name) {
+    setState(() {
+      _winnerManuallyForced = true;
+      _winnerController.text = name;
+    });
+    _scheduleDraft();
+  }
+
+  Widget _versusWinner(ColorScheme scheme) {
+    final fighters = _fighters();
+    var current = _winnerManuallyForced ? _winnerController.text.trim() : '';
+    // Un joueur retiré perd sa couronne ; l'historique reste affiché.
+    if (current != (widget.initial?.winner?.trim() ?? '') &&
+        !fighters.any((f) => f.name.toLowerCase() == current.toLowerCase())) {
+      current = '';
+    }
+    final lower = current.toLowerCase();
+    // Une équipe peut contenir « & » : on tente le nom entier d'abord.
+    final winners = fighters.any((f) => f.name.toLowerCase() == lower)
+        ? {lower}
+        : lower.split('&').map((n) => n.trim()).toSet();
+    final unknown = current.isNotEmpty &&
+        !fighters.any((f) => winners.contains(f.name.toLowerCase()));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Gagnant', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 4),
+        Text(
+          fighters.isEmpty
+              ? 'Ajoute des joueurs à la table pour lancer le duel.'
+              : 'Touche la carte du gagnant.',
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        PlayVersusScene(
+          fighters: fighters,
+          winners: winners,
+          onTapFighter: (name) => _setManualWinner(
+            winners.length == 1 && winners.contains(name.toLowerCase())
+                ? ''
+                : name,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              label: const Text('Aucun / Égalité'),
+              selected: current.isEmpty,
+              onSelected: (_) => _setManualWinner(''),
+            ),
+            // Gagnant d'une ancienne partie absent de la table.
+            if (unknown)
+              ChoiceChip(
+                label: Text(current),
+                selected: true,
+                onSelected: (_) {},
+              ),
+          ],
+        ),
+      ],
+    );
   }
 
   /// Gagnants calculés depuis la grille (hors forçage manuel).
@@ -1512,11 +1625,10 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
       }
       if (grid.hasScores) scores = grid.toLegacyScores();
     } else {
-      players = _playersOnlyController.text
-          .split(',')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
+      final table = _gridKey.currentState?.buildGrid() ?? _initialGrid;
+      players = table.activePlayers;
+      // Équipes et couleurs conservées, scores écartés.
+      grid = table.withoutScores();
       if (players.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Indique au moins un joueur.')),
@@ -1547,13 +1659,22 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
         : _template;
     final autoNames = noScore
         ? const <String>[]
-        : grid?.winnerNames(
-              _winCondition,
-              targetScore: _targetScore,
-              template: savedTemplate,
-            ) ??
-            const <String>[];
-    final manualWinner = _winnerController.text.trim();
+        : grid.winnerNames(
+            _winCondition,
+            targetScore: _targetScore,
+            template: savedTemplate,
+          );
+    // Sans grille, seul un couronnement explicite compte (pas l'ancien auto).
+    var manualWinner = noScore && !_winnerManuallyForced
+        ? ''
+        : _winnerController.text.trim();
+    // Joueur retiré ou renommé depuis son couronnement.
+    if (noScore && manualWinner != (widget.initial?.winner?.trim() ?? '')) {
+      final known = _fighters().any(
+        (f) => f.name.toLowerCase() == manualWinner.toLowerCase(),
+      );
+      if (!known) manualWinner = '';
+    }
     final autoWinnerStr = _isCoop
             ? null
         : (autoNames.isEmpty ? null : autoNames.join(' & '));
@@ -1615,7 +1736,11 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
     if (state == null || grid == null) return;
     _initialGrid = grid;
     _scheduleDraft();
-    if (_isCoop || _winCondition == BoardgameWinCondition.noScore) return;
+    if (_isCoop) return;
+    if (_winCondition == BoardgameWinCondition.noScore) {
+      if (mounted) setState(() {});
+      return;
+    }
     BoardgameScoreTemplate? template;
     if (_winCondition == BoardgameWinCondition.customTemplate) {
       final specs = state.lineSpecs();
@@ -1988,7 +2113,10 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
           final footer = <Widget>[
               if (!_isCoop) ...[
                 const SizedBox(height: 16),
-                _winnerPicker(scheme),
+                if (_trackScores)
+                  _winnerPicker(scheme)
+                else
+                  _versusWinner(scheme),
               const SizedBox(height: 8),
                 TextField(
                   controller: _winReasonController,
@@ -2099,21 +2227,10 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   ...header,
-                  if (_trackScores) ...[
-                    ...setup,
-                    const SizedBox(height: 8),
-                    editor(false),
-          ] else ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: _playersOnlyController,
-              decoration: const InputDecoration(
-                labelText: 'Joueurs',
-                      ),
-                      onTapOutside: (_) =>
-                          FocusManager.instance.primaryFocus?.unfocus(),
-                    ),
-                  ],
+                  if (_trackScores || _isCoop) ...setup,
+                  const SizedBox(height: 8),
+                  // Même bloc « Joueurs à la table » avec ou sans grille.
+                  editor(false),
                   ...footer,
                 ],
               ),

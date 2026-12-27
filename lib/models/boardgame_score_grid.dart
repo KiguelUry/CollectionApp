@@ -110,6 +110,32 @@ class BoardgameScoreGrid {
     );
   }
 
+  BoardgameScoreGrid withPlayers(List<String> names) => BoardgameScoreGrid(
+        players: names,
+        rounds: rounds,
+        teams: teams,
+        playerColors: playerColors,
+        teamColorMap: teamColorMap,
+        teamScoreMode: teamScoreMode,
+      );
+
+  /// Même table (joueurs, équipes, couleurs), cases de score vidées.
+  BoardgameScoreGrid withoutScores() => BoardgameScoreGrid(
+        players: players,
+        rounds: [
+          for (final round in rounds)
+            BoardgameScoreRound(
+              label: round.label,
+              scores: List<int?>.filled(round.scores.length, null),
+              malus: round.malus,
+            ),
+        ],
+        teams: teams,
+        playerColors: playerColors,
+        teamColorMap: teamColorMap,
+        teamScoreMode: teamScoreMode,
+      );
+
   Map<String, dynamic> toJson() => {
         'players': players,
         'rounds': rounds.map((r) => r.toJson()).toList(),

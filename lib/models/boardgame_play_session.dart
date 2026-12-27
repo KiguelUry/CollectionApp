@@ -152,7 +152,9 @@ class BoardgamePlaySession {
           'created_at': createdAt!.toUtc().toIso8601String(),
         if (players.isNotEmpty) 'players': players,
         if (winner != null && winner!.isNotEmpty) 'winner': winner,
-        if (trackScores && scoreGrid != null) 'score_grid': scoreGrid!.toJson(),
+        if ((trackScores || winCondition == BoardgameWinCondition.noScore) &&
+            scoreGrid != null)
+          'score_grid': scoreGrid!.toJson(),
         if (scores != null && scores!.isNotEmpty) 'scores': scores,
         'track_scores': trackScores,
         'win_condition': winCondition.dbValue,
