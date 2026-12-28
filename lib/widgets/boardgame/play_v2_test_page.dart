@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,19 +8,32 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/boardgame_play_session.dart';
 import '../../models/boardgame_score_grid.dart';
 import '../../models/collection_item.dart';
+import '../../models/win_ways.dart';
+import '../../services/player_alias_service.dart';
 import '../../utils/boardgame_past_players.dart';
+import '../../utils/player_play_counts.dart';
+import '../boardgame_play_history_panel.dart' show BoardgameTemplateFields;
 import '../boardgame_score_grid_editor.dart';
 import '../play_versus_scene.dart';
+import 'play_v2_end_page.dart';
 
-/// Essai du nouvel écran de partie. **N'écrit jamais dans la base** : seules les
-/// « façons de gagner » ajoutées ici sont gardées sur l'appareil.
+/// Essai du nouvel écran de partie. **N'écrit jamais dans la base** : les
+/// façons de gagner et la partie en pause restent sur l'appareil.
 class PlayV2TestPage extends StatefulWidget {
   final CollectionItem item;
 
   /// Ancienne partie rechargée pour vérifier qu'elle s'affiche bien.
   final BoardgamePlaySession? initial;
 
-  const PlayV2TestPage({super.key, required this.item, this.initial});
+  /// Revanche : mêmes joueurs et réglages, scores vides.
+  final BoardgamePlaySession? rematch;
+
+  const PlayV2TestPage({
+    super.key,
+    required this.item,
+    this.initial,
+    this.rematch,
+  });
 
   @override
   State<PlayV2TestPage> createState() => _PlayV2TestPageState();
@@ -40,12 +56,18 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   late DateTime _date;
   final _notes = TextEditingController();
   final _target = TextEditingController();
-  List<String> _ways = [];
-  String? _way;
+  WinWaySet _wayset = const WinWaySet();
+  final Set<String> _checked = {};
+  Map<String, int> _playCounts = const {};
+  Timer? _draftTimer;
+  bool _resumed = false;
+  bool _finished = false;
   String? _forcedWinner;
   bool? _coopWon;
 
-  String get _waysKey => 'parties_v2_ways_${widget.item.id}';
+  String get _waysKey => 'parties_v2_winset_${widget.item.id}';
+  String get _draftKey => 'parties_v2_draft_${widget.item.id}';
+  bool get _instant => _wayset.instant(_checked);
   bool get _isCoop => _confrontation == BoardgameConfrontationType.cooperative;
   bool get _scored => _win != BoardgameWinCondition.noScore;
   bool get _useTeams =>
@@ -58,9 +80,14 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   @override
   void initState() {
     super.initState();
-    final old = widget.initial;
-    // Les réglages reprennent ceux de la dernière partie de ce jeu.
-    final seed = old ?? _sessions.firstOrNull;
+    _apply(widget.initial, widget.rematch ?? _sessions.firstOrNull);
+    _load();
+  }
+
+  /// Remplit l'écran depuis une partie relue ([old]) ou, à défaut, avec les
+  /// réglages de la dernière ([last]).
+  void _apply(BoardgamePlaySession? old, BoardgamePlaySession? last) {
+    final seed = old ?? last;
     _confrontation = seed?.isCooperative == true
         ? BoardgameConfrontationType.cooperative
         : seed?.confrontationType ?? BoardgameConfrontationType.freeForAll;
@@ -73,22 +100,110 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
     _template = seed?.scoreTemplate ?? BoardgameScoreTemplate.empty;
     _presetName = seed?.presetName;
-    if (seed?.targetScore != null) _target.text = '${seed!.targetScore}';
+    _target.text = seed?.targetScore == null ? '' : '${seed!.targetScore}';
     _date = old?.date ?? DateTime.now();
     _notes.text = old?.notes ?? '';
     _coopWon = old?.coopVictory;
-    if (old != null && BoardgamePlaySession.inferWinnerManuallyForced(old)) {
-      _forcedWinner = old.winner ?? '';
-    }
+    _forcedWinner =
+        old != null && BoardgamePlaySession.inferWinnerManuallyForced(old)
+            ? old.winner ?? ''
+            : null;
+    _checked.clear();
     final reason = old?.winReason;
-    if (reason != null && !_autoReason.hasMatch(reason)) _way = reason;
-    _ways = _knownWays(const []);
+    if (reason != null && !_autoReason.hasMatch(reason)) {
+      _checked.addAll(reason.split(WinWaySet.separator));
+    }
     _grid = old?.scoreGrid?.detached() ?? _freshGrid(seed);
-    _loadWays();
+  }
+
+  Future<void> _load() async {
+    await PlayerAliasService.instance.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    var wayset = WinWaySet.decode(prefs.getString(_waysKey));
+    // Première ouverture : reprendre les motifs déjà écrits pour ce jeu.
+    if (prefs.getString(_waysKey) == null) {
+      final names = <String>{
+        for (final s in _sessions)
+          if (s.winReason != null && !_autoReason.hasMatch(s.winReason!))
+            ...s.winReason!.split(WinWaySet.separator),
+      };
+      wayset = WinWaySet(ways: [for (final n in names) WinWay(n)]);
+    }
+    BoardgamePlaySession? draft;
+    var draftWays = const <String>[];
+    if (widget.initial == null && widget.rematch == null) {
+      try {
+        final raw = prefs.getString(_draftKey);
+        if (raw != null) {
+          final json = jsonDecode(raw) as Map<String, dynamic>;
+          draft = BoardgamePlaySession.fromJson(json);
+          draftWays = [for (final w in json['ways'] as List? ?? []) '$w'];
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    super.setState(() {
+      _wayset = wayset;
+      if (draft != null) {
+        _apply(draft, null);
+        _checked
+          ..clear()
+          ..addAll(draftWays);
+        _resumed = true;
+        _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
+      }
+    });
+    final counts = await loadPlayerPlayCounts();
+    if (mounted) super.setState(() => _playCounts = counts);
+  }
+
+  /// Toute modification est gardée : fermer l'écran met la partie en pause.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleDraft();
+  }
+
+  void _scheduleDraft() {
+    if (widget.initial != null) return;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 400), _saveDraft);
+  }
+
+  Future<void> _saveDraft() async {
+    if (_finished || widget.initial != null) return;
+    // Lu avant tout `await` : l'écran peut être en train de se fermer.
+    final json = _grid.activePlayers.isEmpty
+        ? null
+        : jsonEncode({
+            ..._session(_grid, _grid.activePlayers).toJson(),
+            'ways': _checked.toList(),
+          });
+    final prefs = await SharedPreferences.getInstance();
+    if (json == null) {
+      await prefs.remove(_draftKey);
+    } else {
+      await prefs.setString(_draftKey, json);
+    }
+  }
+
+  Future<void> _restart() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKey);
+    if (!mounted) return;
+    super.setState(() {
+      _apply(null, _sessions.firstOrNull);
+      _resumed = false;
+      _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
+    });
   }
 
   @override
   void dispose() {
+    if (_draftTimer?.isActive ?? false) {
+      _draftTimer!.cancel();
+      _saveDraft();
+    }
     _notes.dispose();
     _target.dispose();
     super.dispose();
@@ -137,67 +252,140 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     ];
   }
 
-  List<String> _knownWays(List<String> saved) {
-    final out = <String>{...saved};
-    for (final s in _sessions) {
-      final r = s.winReason?.trim();
-      if (r != null && r.isNotEmpty && !_autoReason.hasMatch(r)) out.add(r);
-    }
-    if (_way != null) out.add(_way!);
-    return out.toList();
-  }
-
-  Future<void> _loadWays() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList(_waysKey) ?? const [];
-    if (mounted) setState(() => _ways = _knownWays([...saved, ..._ways]));
-  }
-
   Future<void> _storeWays() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_waysKey, _ways);
+    await prefs.setString(_waysKey, _wayset.encode());
   }
 
-  Future<void> _addWay() async {
+  Future<void> _editWays() async {
     var typed = '';
-    final name = await showDialog<String>(
+    final field = TextEditingController();
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Façon de gagner'),
-        content: TextField(
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Ex. Conquête'),
-          onChanged: (v) => typed = v,
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, typed),
-            child: const Text('Ajouter'),
-          ),
-        ],
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          void change(List<WinWay> ways, [int? needed]) {
+            setState(() {
+              _wayset = WinWaySet(
+                ways: ways,
+                needed: needed ?? _wayset.needed,
+              );
+              _checked.retainAll(ways.map((w) => w.name));
+            });
+            _storeWays();
+            setSheet(() {});
+          }
+
+          void add() {
+            final name = typed.trim();
+            if (name.isEmpty || _wayset.ways.any((w) => w.name == name)) return;
+            change([..._wayset.ways, WinWay(name)]);
+            typed = '';
+            field.clear();
+          }
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              16 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Façons de gagner à ${widget.item.title}',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                for (final (i, way) in _wayset.ways.indexed)
+                  Card(
+                    child: ListTile(
+                      title: Text(way.name),
+                      subtitle: DropdownButton<WinWayKind>(
+                        value: way.kind,
+                        isExpanded: true,
+                        underline: const SizedBox.shrink(),
+                        items: [
+                          for (final k in WinWayKind.values)
+                            DropdownMenuItem(value: k, child: Text(k.label)),
+                        ],
+                        onChanged: (k) {
+                          final next = [..._wayset.ways];
+                          next[i] = WinWay(way.name, k ?? way.kind);
+                          change(next);
+                        },
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Supprimer',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () =>
+                            change([..._wayset.ways]..removeAt(i)),
+                      ),
+                    ),
+                  ),
+                if (_wayset.hasGroup)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Combien il en faut (hors « seule »)'),
+                      ),
+                      IconButton(
+                        onPressed: () =>
+                            change(_wayset.ways, _wayset.minimum - 1),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '${_wayset.minimum}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () =>
+                            change(_wayset.ways, _wayset.minimum + 1),
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: field,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: 'Nouvelle façon (ex. Conquête)',
+                    suffixIcon: IconButton(
+                      tooltip: 'Ajouter',
+                      icon: const Icon(Icons.add),
+                      onPressed: add,
+                    ),
+                  ),
+                  onChanged: (v) => typed = v,
+                  onSubmitted: (_) => add(),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () {
+                    add();
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
-    final clean = name?.trim() ?? '';
-    if (clean.isEmpty || !mounted) return;
-    setState(() {
-      if (!_ways.contains(clean)) _ways = [..._ways, clean];
-      _way = clean;
-    });
-    await _storeWays();
-  }
-
-  void _removeWay(String way) {
-    setState(() {
-      _ways = [..._ways]..remove(way);
-      if (_way == way) _way = null;
-    });
-    _storeWays();
+    field.dispose();
   }
 
   /// Change les réglages en gardant joueurs, couleurs et scores saisis.
@@ -333,6 +521,24 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                             _presetName = null;
                           }, newLines: _win == BoardgameWinCondition.customTemplate),
                         ),
+                    ChoiceChip(
+                      label: const Text('Feuille personnalisée'),
+                      selected:
+                          _win == BoardgameWinCondition.customTemplate &&
+                              _presetName == null,
+                      onSelected: (_) => apply(() {
+                        _win = BoardgameWinCondition.customTemplate;
+                        _presetName = null;
+                        if (_template.lines.isEmpty) {
+                          _template = const BoardgameScoreTemplate(
+                            lines: [
+                              ScoreLineSpec('Catégorie 1'),
+                              ScoreLineSpec('Catégorie 2'),
+                            ],
+                          );
+                        }
+                      }, newLines: true),
+                    ),
                   ],
                 ),
                 if (_presets.isNotEmpty) ...[
@@ -378,23 +584,192 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     );
   }
 
-  Widget _rulesTile() {
+  Widget _rulesLine() {
     final how = _win == BoardgameWinCondition.customTemplate
-        ? _presetName ?? 'Feuille de score'
+        ? _presetName ?? 'Feuille personnalisée'
         : _win.label;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: ListTile(
-        leading: const Icon(Icons.tune_rounded),
-        title: Text('${_confrontation.label} · $how'),
-        subtitle: const Text('Comme la dernière fois'),
-        trailing: TextButton(
+    final date = DateFormat('d MMM', 'fr_FR').format(_date);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ActionChip(
+          avatar: const Icon(Icons.tune_rounded, size: 18),
+          label: Text('${_confrontation.label} · $how'),
           onPressed: _editRules,
-          child: const Text('Changer'),
         ),
-        onTap: _editRules,
+        ActionChip(
+          avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+          label: Text(date),
+          onPressed: _pickDate,
+        ),
+      ],
+    );
+  }
+
+  String _canonical(String name) =>
+      PlayerAliasService.instance.canonical(name).toLowerCase();
+
+  /// Toutes les personnes connues : toi, puis les plus fréquentes.
+  List<String> get _people {
+    final aliases = PlayerAliasService.instance;
+    final counts = <String, int>{};
+    for (final e in _playCounts.entries) {
+      final name = aliases.canonical(e.key);
+      counts[name] = (counts[name] ?? 0) + e.value;
+    }
+    for (final name in pastPlayerNamesFromSessions(_sessions)) {
+      counts.putIfAbsent(aliases.canonical(name), () => 0);
+    }
+    for (final identity in aliases.identities) {
+      counts.putIfAbsent(identity.primary, () => 0);
+    }
+    final me = aliases.meIdentity?.primary;
+    return counts.keys.toList()
+      ..sort((a, b) {
+        if (a == me) return -1;
+        if (b == me) return 1;
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0
+            ? byCount
+            : a.toLowerCase().compareTo(b.toLowerCase());
+      });
+  }
+
+  void _togglePlayer(String name) {
+    final editor = _gridKey.currentState;
+    if (editor == null) return;
+    final seated = editor
+        .buildGrid()
+        .activePlayers
+        .where((n) => _canonical(n) == _canonical(name))
+        .firstOrNull;
+    if (seated != null) {
+      editor.removePlayer(seated);
+    } else {
+      editor.addPlayer(name);
+    }
+  }
+
+  Widget _bubble(String name, bool on) {
+    final color = kBoardgameColumnPalette[
+        name.toLowerCase().hashCode.abs() % kBoardgameColumnPalette.length];
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _togglePlayer(name),
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: on ? color : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+              child: CircleAvatar(
+                radius: 24,
+                backgroundColor: color.withValues(alpha: on ? 1 : 0.3),
+                child: on
+                    ? const Icon(Icons.check_rounded, color: Colors.white)
+                    : Text(
+                        name.substring(0, 1).toUpperCase(),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+              ),
+            ),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: on ? FontWeight.w800 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _playerBubbles() {
+    final people = _people;
+    if (people.isEmpty) return const SizedBox.shrink();
+    final seated = _liveGrid.activePlayers.map(_canonical).toSet();
+    bool on(String n) => seated.contains(_canonical(n));
+    const limit = 9;
+    final shown = [
+      ...people.take(limit),
+      ...people.skip(limit).where(on),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 8,
+        children: [
+          for (final name in shown) _bubble(name, on(name)),
+          if (people.length > limit)
+            TextButton.icon(
+              onPressed: () => _searchPeople(people),
+              icon: const Icon(Icons.search_rounded),
+              label: Text('Tous (${people.length})'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _searchPeople(List<String> people) async {
+    var query = '';
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+          ),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.6,
+            child: Column(
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Chercher quelqu’un',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                  onChanged: (v) => setSheet(() => query = v.toLowerCase()),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final name in people)
+                        if (name.toLowerCase().contains(query))
+                          ListTile(
+                            title: Text(name),
+                            onTap: () => Navigator.pop(ctx, name),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) _gridKey.currentState?.addPlayer(picked);
   }
 
   Widget _winnerBlock() {
@@ -402,9 +777,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     final grid = _liveGrid;
     final fighters = _fighters(grid);
     final auto = _autoWinners(grid);
-    final winners = _forcedWinner != null
-        ? _forcedWinner!.toLowerCase().split('&').map((n) => n.trim()).toSet()
-        : auto.map((n) => n.toLowerCase()).toSet();
+    final winners = _winnerNames(auto);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -426,7 +799,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             onSelectionChanged: (s) => setState(() => _coopWon = s.firstOrNull),
           )
         else if (fighters.isEmpty)
-          const Text('Ajoute des joueurs à la table.')
+          const Text('Choisis des joueurs.')
         else ...[
           PlayVersusScene(
             fighters: fighters,
@@ -446,7 +819,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                 selected: winners.every((w) => w.isEmpty),
                 onSelected: (_) => setState(() => _forcedWinner = ''),
               ),
-              if (_scored && _forcedWinner != null)
+              if (_scored && !_instant && _forcedWinner != null)
                 ActionChip(
                   avatar: const Icon(Icons.auto_awesome, size: 16),
                   label: const Text('Selon les scores'),
@@ -456,57 +829,106 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
           ),
         ],
         const SizedBox(height: 14),
-        Text('Comment ?', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Comment ?', style: theme.textTheme.labelLarge),
+            ),
+            TextButton.icon(
+              onPressed: _editWays,
+              icon: const Icon(Icons.rule_rounded, size: 18),
+              label: const Text('Conditions'),
+            ),
+          ],
+        ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final way in _ways)
-              InputChip(
-                label: Text(way),
+            for (final way in _wayset.ways)
+              FilterChip(
+                label: Text(
+                  '${way.kind == WinWayKind.sole ? '⚡ ' : ''}${way.name}'
+                  '${way.kind == WinWayKind.required ? ' *' : ''}',
+                ),
                 labelPadding: const EdgeInsets.symmetric(
                   horizontal: 6,
                   vertical: 6,
                 ),
-                selected: _way == way,
-                onSelected: (on) => setState(() => _way = on ? way : null),
-                onDeleted: () => _removeWay(way),
+                selected: _checked.contains(way.name),
+                onSelected: (on) => setState(() {
+                  on ? _checked.add(way.name) : _checked.remove(way.name);
+                }),
               ),
-            ActionChip(
-              avatar: const Icon(Icons.add, size: 18),
-              label: const Text('Façon de gagner'),
-              onPressed: _addWay,
-            ),
+            if (_wayset.ways.isEmpty)
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('Façon de gagner'),
+                onPressed: _editWays,
+              ),
           ],
         ),
+        if (_checked.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _instant
+                  ? '⚡ Victoire immédiate : les points ne comptent pas, '
+                      'touche le gagnant.'
+                  : _wayset.missing(_checked) ?? '✓ Conditions remplies',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _options() {
-    final date = DateFormat('EEEE d MMMM yyyy', 'fr_FR').format(_date);
-    return ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-      title: const Text('Plus d’options'),
-      subtitle: Text(date),
-      children: [
-        OutlinedButton.icon(
-          onPressed: _pickDate,
-          icon: const Icon(Icons.calendar_today_outlined, size: 18),
-          label: const Text('Changer la date'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _notes,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Notes (optionnel)',
-            alignLabelWithHint: true,
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
+  /// Gagnants en minuscules. Une victoire immédiate ignore les points.
+  Set<String> _winnerNames(List<String> auto) {
+    if (_forcedWinner != null) {
+      return _forcedWinner!
+          .toLowerCase()
+          .split('&')
+          .map((n) => n.trim())
+          .where((n) => n.isNotEmpty)
+          .toSet();
+    }
+    return _instant ? const {} : auto.map((n) => n.toLowerCase()).toSet();
+  }
+
+  BoardgamePlaySession _session(
+    BoardgameScoreGrid grid,
+    List<String> players,
+  ) {
+    final auto = _instant ? const <String>[] : _autoWinners(grid);
+    final winner = _isCoop
+        ? null
+        : _forcedWinner ?? (auto.isEmpty ? null : auto.join(' & '));
+    final reason = [
+      for (final w in _wayset.ways)
+        if (_checked.contains(w.name)) w.name,
+    ].join(WinWaySet.separator);
+    return BoardgamePlaySession(
+      date: _date,
+      players: players,
+      winner: winner,
+      scoreGrid: _scored ? grid : grid.withoutScores(),
+      scores: _scored && grid.hasScores ? grid.toLegacyScores() : null,
+      trackScores: _scored,
+      winCondition: _win,
+      confrontationType: _confrontation,
+      useTeams: _useTeams,
+      coopVictory: _isCoop ? _coopWon : null,
+      winnerManuallyForced: _forcedWinner != null || _instant,
+      winReason: reason.isEmpty ? null : reason,
+      notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      targetScore: _needsTarget ? int.tryParse(_target.text.trim()) : null,
+      scoreTemplate:
+          _win == BoardgameWinCondition.customTemplate ? _template : null,
+      presetName: _presetName,
     );
   }
 
@@ -519,48 +941,44 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       );
       return;
     }
-    final auto = _autoWinners(grid);
-    final winner = _isCoop
-        ? null
-        : _forcedWinner ?? (auto.isEmpty ? null : auto.join(' & '));
-    final session = BoardgamePlaySession(
-      date: _date,
-      players: players,
-      winner: winner,
-      scoreGrid: _scored ? grid : grid.withoutScores(),
-      trackScores: _scored,
-      winCondition: _win,
-      confrontationType: _confrontation,
-      useTeams: _useTeams,
-      coopVictory: _isCoop ? _coopWon : null,
-      winnerManuallyForced: _forcedWinner != null,
-    );
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Essai terminé'),
-        content: Text(
-          [
-            session.summaryLine(),
-            if (_way != null) 'Victoire par : $_way',
-            '\nRien n’a été enregistré.',
-          ].join('\n'),
+    final session = _session(grid, players);
+    _finished = true;
+    _draftTimer?.cancel();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKey);
+    if (!mounted) return;
+    final rematch = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlayV2EndPage(
+          gameTitle: widget.item.title,
+          session: session,
+          previous: _sessions,
+          fighters: _fighters(grid),
+          winners: _winnerNames(_autoWinners(grid)),
         ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
-          ),
-        ],
       ),
     );
+    if (!mounted) return;
+    if (rematch == true) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) =>
+              PlayV2TestPage(item: widget.item, rematch: session),
+        ),
+      );
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   Widget _finishButton() => FilledButton.icon(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         onPressed: _finish,
         icon: const Icon(Icons.flag_rounded),
-        label: const Text('Terminer l’essai'),
+        label: const Text('Finir la partie'),
       );
 
   void _openOld(BoardgamePlaySession session) {
@@ -637,24 +1055,74 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                       suggestedPlayerNames:
                           pastPlayerNamesFromSessions(_sessions),
                       onScoresChanged: () {
-                        if (mounted) setState(() {});
+                        if (!mounted) return;
+                        final live = _gridKey.currentState?.buildGrid();
+                        setState(() {
+                          if (live != null) _grid = live;
+                        });
                       },
+                      scorePad: constraints.maxWidth < 700,
                       onQuickSave: _finish,
                     );
+                final header = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_resumed)
+                      Card(
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.pause_circle_outline),
+                          title: const Text('Partie en pause reprise'),
+                          trailing: TextButton(
+                            onPressed: _restart,
+                            child: const Text('Recommencer'),
+                          ),
+                        ),
+                      ),
+                    _rulesLine(),
+                    if (_win == BoardgameWinCondition.customTemplate &&
+                        _presetName == null)
+                      BoardgameTemplateFields(
+                        template: _template,
+                        onChanged: (next) {
+                          final editor = _gridKey.currentState;
+                          editor?.setLineSpecs(next.lines);
+                          setState(() {
+                            _template = BoardgameScoreTemplate(
+                              lines: editor?.lineSpecs() ?? next.lines,
+                              rules: next.rules,
+                              matchAll: next.matchAll,
+                            );
+                          });
+                        },
+                      ),
+                    _playerBubbles(),
+                    const SizedBox(height: 8),
+                  ],
+                );
                 final footer = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const SizedBox(height: 16),
                     _winnerBlock(),
-                    const SizedBox(height: 8),
-                    _options(),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _notes,
+                      minLines: 1,
+                      maxLines: 4,
+                      onChanged: (_) => _scheduleDraft(),
+                      decoration: const InputDecoration(
+                        labelText: 'Un souvenir de cette partie ?',
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     _finishButton(),
                   ],
                 );
                 if (wide) {
-                  return editor(leading: _rulesTile(), trailing: footer);
+                  return editor(leading: header, trailing: footer);
                 }
                 return Align(
                   alignment: Alignment.topCenter,
@@ -663,13 +1131,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                     child: ListView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                      children: [
-                        _rulesTile(),
-                        const SizedBox(height: 8),
-                        editor(),
-                        footer,
-                      ],
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                      children: [header, editor(), footer],
                     ),
                   ),
                 );

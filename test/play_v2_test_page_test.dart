@@ -47,6 +47,36 @@ void main() {
 
       expect(find.textContaining('rien n’est enregistré'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      // Case de score : au pavé sur téléphone.
+      if (size.width < 700) {
+        final cell = find.byKey(const ValueKey('cell_0_0'));
+        await tester.ensureVisible(cell);
+        await tester.pumpAndSettle();
+        await tester.tap(cell);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '7'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Suivant ›'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '9'));
+        await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+        await tester.pumpAndSettle();
+      }
+
+      // Finir : écran de fin, sans rien enregistrer.
+      final finish = find.text('Finir la partie');
+      await tester.scrollUntilVisible(
+        finish,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(finish);
+      await tester.pumpAndSettle();
+      expect(find.text('Revanche'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // Laisse passer le délai d'enregistrement du brouillon.
+      await tester.pump(const Duration(seconds: 1));
     });
   }
 }

@@ -501,6 +501,13 @@ class PlayerAliasService {
     await _persist();
   }
 
+  /// Remet un état antérieur (annulation d'une liaison).
+  Future<void> restore(List<PlayerIdentity> previous) async {
+    await ensureLoaded();
+    _identities = [...previous];
+    await _persist();
+  }
+
   Future<void> deleteGroup(String id) async {
     await ensureLoaded();
     _identities = _identities.where((g) => g.id != id).toList();

@@ -120,6 +120,9 @@ class BoardgameScoreGridEditor extends StatefulWidget {
   /// Scores ou joueurs modifiés (recalcul gagnant auto côté parent).
   final VoidCallback? onScoresChanged;
 
+  /// Saisie des cases au pavé de gros chiffres plutôt qu'au clavier.
+  final bool scorePad;
+
   const BoardgameScoreGridEditor({
     super.key,
     required this.initialGrid,
@@ -141,6 +144,7 @@ class BoardgameScoreGridEditor extends StatefulWidget {
     this.onFriendLinked,
     this.random,
     this.onScoresChanged,
+    this.scorePad = false,
   });
 
   @override
@@ -1055,6 +1059,127 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
       name: name,
       team: team.isEmpty ? null : team,
       colorIndex: _newPlayerColorIndex,
+    );
+  }
+
+  int _indexOfPlayer(String name) => _playerControllers.indexWhere(
+    (c) => c.text.trim().toLowerCase() == name.trim().toLowerCase(),
+  );
+
+  /// Ajoute un joueur à la table, s'il n'y est pas déjà.
+  void addPlayer(String name) {
+    if (name.trim().isEmpty || _indexOfPlayer(name) >= 0) return;
+    _addSuggestedPlayer(name.trim());
+  }
+
+  void removePlayer(String name) => _removePlayer(_indexOfPlayer(name));
+
+  Future<void> _openScorePad(int row, int col) async {
+    var r = row;
+    var c = col;
+    var fresh = true;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      barrierColor: Colors.black26,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPad) {
+          final cell = _cellController(r, c);
+          void write(String value) {
+            cell.text = value;
+            fresh = false;
+            _localRefresh();
+            setPad(() {});
+          }
+
+          void digit(String d) {
+            final base = fresh || cell.text == '0' ? '' : cell.text;
+            if (base.length < 5) write('$base$d');
+          }
+
+          void next() {
+            if (c + 1 < _playerControllers.length) {
+              c++;
+            } else if (r + 1 < _cellControllers.length) {
+              r++;
+              c = 0;
+            } else {
+              Navigator.pop(ctx);
+              return;
+            }
+            fresh = true;
+            setPad(() {});
+          }
+
+          Widget key(Widget child, VoidCallback onTap) => Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  textStyle: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                onPressed: onTap,
+                child: child,
+              ),
+            ),
+          );
+          Widget number(String d) => key(Text(d), () => digit(d));
+
+          final player = _playerControllers[c].text.trim();
+          final round = _roundLabelControllers[r].text.trim();
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$player · $round',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: _colorForColumn(c),
+                    ),
+                  ),
+                  Text(
+                    cell.text.isEmpty ? '·' : cell.text,
+                    style: const TextStyle(
+                      fontSize: 44,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Row(children: [number('1'), number('2'), number('3')]),
+                  Row(children: [number('4'), number('5'), number('6')]),
+                  Row(children: [number('7'), number('8'), number('9')]),
+                  Row(
+                    children: [
+                      key(const Text('±'), () {
+                        final v = cell.text;
+                        write(v.startsWith('-') ? v.substring(1) : '-$v');
+                      }),
+                      number('0'),
+                      key(const Icon(Icons.backspace_outlined), () {
+                        final v = cell.text;
+                        if (v.isNotEmpty) write(v.substring(0, v.length - 1));
+                      }),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      key(const Text('OK'), () => Navigator.pop(ctx)),
+                      key(const Text('Suivant ›'), next),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -2525,6 +2650,9 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
             controller: _cellController(row, col),
             textAlign: TextAlign.center,
             keyboardType: const TextInputType.numberWithOptions(signed: true),
+            readOnly: widget.scorePad,
+            showCursor: !widget.scorePad,
+            onTap: widget.scorePad ? () => _openScorePad(row, col) : null,
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'-?\d*')),
             ],

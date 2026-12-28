@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/friend_choice.dart';
+import '../models/boardgame_play_session.dart';
+import '../models/collection_item.dart';
+import '../utils/player_play_counts.dart';
 import '../services/friend_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/player_alias_service.dart';
@@ -99,6 +102,9 @@ class PlayerAliasLinkerSheet extends StatefulWidget {
 class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
   bool _saving = false;
   List<FriendChoice> _friends = const [];
+  String _query = '';
+  Future<void> Function()? _undo;
+  String _undoLabel = '';
 
   @override
   void initState() {
@@ -121,20 +127,135 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
         .map(PlayerAliasService.instance.identityFor)
         .whereType<PlayerIdentity>()
         .firstOrNull;
-    setState(() => _saving = true);
-    try {
-      final identity = await PlayerAliasService.instance.linkNames(
+    final display = existing?.displayName ?? names.first;
+    await _confirmAndLink(
+      names: names,
+      display: display,
+      link: () => PlayerAliasService.instance.linkNames(
         names,
-        displayName: existing?.displayName ?? names.first,
+        displayName: display,
         isMe: existing?.isMe ?? false,
         gender: existing?.gender ?? PlayerGender.masculine,
+      ),
+    );
+  }
+
+  /// Confirme la liaison, propose de renommer les anciennes parties, et garde
+  /// de quoi l'annuler.
+  Future<void> _confirmAndLink({
+    required List<String> names,
+    required String display,
+    required Future<PlayerIdentity> Function() link,
+  }) async {
+    final others = names.where((n) => n != display).toList();
+    var rename = false;
+    if (others.isNotEmpty) {
+      final counts = await loadPlayerPlayCounts();
+      if (!mounted) return;
+      final touched = others.fold<int>(0, (sum, n) => sum + (counts[n] ?? 0));
+      rename = true;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: const Text('C’est la même personne ?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${others.map((n) => '« $n »').join(', ')} et « $display » '
+                  'compteront comme « $display » dans les classements.',
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: rename,
+                  onChanged: (v) => setLocal(() => rename = v ?? false),
+                  title: const Text('Renommer aussi dans les anciennes parties'),
+                  subtitle: Text(
+                    touched == 0
+                        ? 'Aucune partie de tes jeux concernée'
+                        : '$touched partie${touched > 1 ? 's' : ''} '
+                            'concernée${touched > 1 ? 's' : ''}',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Oui, lier'),
+              ),
+            ],
+          ),
+        ),
       );
-      await GlobalPlayHistoryService().renamePlayerAcrossHistory(
-        fromNames: identity.names,
-        toName: identity.displayName,
-      );
+      if (ok != true || !mounted) return;
+    }
+
+    setState(() {
+      _saving = true;
+      _undo = null;
+    });
+    try {
+      final identitiesBefore = [...PlayerAliasService.instance.identities];
+      var items = const <CollectionItem>[];
+      var orphans = const <OrphanBoardgamePlay>[];
+      if (rename) {
+        final history = GlobalPlayHistoryService();
+        items = await history.fetchBoardgameItems();
+        orphans = await history.loadOrphans();
+      }
+      final identity = await link();
+      var renamed = 0;
+      if (rename) {
+        renamed = await GlobalPlayHistoryService().renamePlayerAcrossHistory(
+          fromNames: identity.names,
+          toName: identity.displayName,
+        );
+      }
       widget.onMutated?.call();
-      if (mounted) setState(() {});
+      _undoLabel = renamed == 0
+          ? 'Noms liés'
+          : 'Noms liés · $renamed partie${renamed > 1 ? 's' : ''} '
+              'renommée${renamed > 1 ? 's' : ''}';
+      _undo = () async {
+        await PlayerAliasService.instance.restore(identitiesBefore);
+        if (renamed == 0) return;
+        final history = GlobalPlayHistoryService();
+        final touchedKeys = identity.names.map((n) => n.toLowerCase()).toSet();
+        for (final item in items) {
+          final old = parseBoardgamePlays(item.metadata);
+          final concerned = old.any(
+            (s) => s.players.any(
+              (n) => touchedKeys.contains(n.trim().toLowerCase()),
+            ),
+          );
+          if (concerned) await history.saveSessionToItem(item, old);
+        }
+        await history.saveOrphans([...orphans]);
+      };
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _runUndo() async {
+    final undo = _undo;
+    if (undo == null) return;
+    setState(() {
+      _saving = true;
+      _undo = null;
+    });
+    try {
+      await undo();
+      widget.onMutated?.call();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -406,30 +527,51 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
             existing?.gender ??
             PlayerGender.masculine);
 
-    setState(() => _saving = true);
-    try {
-      final identity = await PlayerAliasService.instance.linkNames(
-        names,
-        displayName: display.isEmpty ? names.first : display,
-        isMe: isMe,
-        gender: gender,
-        friendProfileId: isMe ? null : friend?.profileId,
-        friendUsername: isMe ? null : friend?.username,
-      );
-      await GlobalPlayHistoryService().renamePlayerAcrossHistory(
-        fromNames: identity.names,
-        toName: identity.displayName,
-      );
-      widget.onMutated?.call();
-      if (mounted) setState(() {});
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final chosen = display.isEmpty ? names.first : display;
+    // Amis pas encore chargés : ne pas perdre le compte déjà lié.
+    final keepFriend = _friends.isEmpty;
+    await _confirmAndLink(
+      names: names,
+      display: chosen,
+      link: () async {
+        // Repartir de zéro pour qu'un pseudo décoché soit bien retiré.
+        if (existing != null) {
+          await PlayerAliasService.instance.deleteGroup(existing.id);
+        }
+        return PlayerAliasService.instance.linkNames(
+          names,
+          displayName: chosen,
+          isMe: isMe,
+          gender: gender,
+          friendProfileId: isMe
+              ? null
+              : friend?.profileId ??
+                  (keepFriend ? existing?.friendProfileId : null),
+          friendUsername: isMe
+              ? null
+              : friend?.username ??
+                  (keepFriend ? existing?.friendUsername : null),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final identities = PlayerAliasService.instance.identities;
+    final all = PlayerAliasService.instance.identities;
+    final query = _query.trim().toLowerCase();
+    final identities = [
+      for (final i in all)
+        if (query.isEmpty ||
+            [i.displayName, ...i.names]
+                .any((n) => n.toLowerCase().contains(query)))
+          i,
+    ]..sort((a, b) {
+        if (a.isMe != b.isMe) return a.isMe ? -1 : 1;
+        return a.displayName
+            .toLowerCase()
+            .compareTo(b.displayName.toLowerCase());
+      });
     final scheme = Theme.of(context).colorScheme;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
@@ -453,6 +595,28 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
             ),
           ),
           const SizedBox(height: 10),
+          if (_undo != null)
+            Card(
+              child: ListTile(
+                dense: true,
+                title: Text(_undoLabel),
+                trailing: TextButton(
+                  onPressed: _saving ? null : _runUndo,
+                  child: const Text('Annuler'),
+                ),
+              ),
+            ),
+          if (all.length > 6) ...[
+            TextField(
+              decoration: const InputDecoration(
+                hintText: 'Chercher quelqu’un',
+                prefixIcon: Icon(Icons.search, size: 18),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (identities.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -556,31 +720,27 @@ class _CompactIdentityRow extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    Text(
-                      identity.displayName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                    for (final pseudo in extras.take(6))
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          pseudo,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: scheme.onSurfaceVariant,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          identity.displayName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
                           ),
                         ),
-                      ),
+                        if (extras.isNotEmpty)
+                          Text(
+                            'aussi : ${extras.join(', ')}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                     if (linkedName.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),

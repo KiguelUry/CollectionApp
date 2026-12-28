@@ -2061,7 +2061,7 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
                 if (_winCondition == BoardgameWinCondition.customTemplate &&
                     !_isCoop) ...[
                   _presetPicker(),
-                  _TemplateFields(
+                  BoardgameTemplateFields(
                     template: _template,
                     onChanged: (next) {
                       _gridKey.currentState?.setLineSpecs(next.lines);
@@ -2265,17 +2265,18 @@ class _BoardgamePlaySessionPageState extends State<BoardgamePlaySessionPage> {
   }
 }
 
-class _TemplateFields extends StatefulWidget {
+/// Lignes et règles d'une feuille de score personnalisée.
+class BoardgameTemplateFields extends StatefulWidget {
   final BoardgameScoreTemplate template;
   final ValueChanged<BoardgameScoreTemplate> onChanged;
 
-  const _TemplateFields({required this.template, required this.onChanged});
+  const BoardgameTemplateFields({super.key, required this.template, required this.onChanged});
 
   @override
-  State<_TemplateFields> createState() => _TemplateFieldsState();
+  State<BoardgameTemplateFields> createState() => BoardgameTemplateFieldsState();
 }
 
-class _TemplateFieldsState extends State<_TemplateFields> {
+class BoardgameTemplateFieldsState extends State<BoardgameTemplateFields> {
   late List<ScoreLineSpec> _lines;
   late List<ScoreRule> _rules;
   late List<TextEditingController> _values;
@@ -2302,7 +2303,7 @@ class _TemplateFieldsState extends State<_TemplateFields> {
   }
 
   @override
-  void didUpdateWidget(covariant _TemplateFields oldWidget) {
+  void didUpdateWidget(covariant BoardgameTemplateFields oldWidget) {
     super.didUpdateWidget(oldWidget);
     final incoming = widget.template.lines;
     final same = incoming.length == _lines.length &&
