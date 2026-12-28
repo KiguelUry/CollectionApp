@@ -105,6 +105,8 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
   String _query = '';
   Future<void> Function()? _undo;
   String _undoLabel = '';
+  /// Noms remplacés depuis l'ouverture : ne plus les proposer.
+  final Set<String> _replaced = {};
 
   @override
   void initState() {
@@ -118,7 +120,10 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
   }
 
   List<List<String>> get _collisions => findAliasCollisions(
-        widget.knownNames,
+        [
+          for (final n in widget.knownNames)
+            if (!_replaced.contains(n.toLowerCase())) n,
+        ],
         identityIdOf: (n) => PlayerAliasService.instance.identityFor(n)?.id,
       );
 
@@ -150,9 +155,9 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
     final others = names.where((n) => n != display).toList();
     var rename = false;
     if (others.isNotEmpty) {
-      final counts = await loadPlayerPlayCounts();
+      final counts = await loadPlayerPlayStats();
       if (!mounted) return;
-      final touched = others.fold<int>(0, (sum, n) => sum + (counts[n] ?? 0));
+      final touched = others.fold<int>(0, (sum, n) => sum + (counts[n]?.count ?? 0));
       rename = true;
       final ok = await showDialog<bool>(
         context: context,
@@ -164,8 +169,12 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${others.map((n) => '« $n »').join(', ')} et « $display » '
-                  'compteront comme « $display » dans les classements.',
+                  rename
+                      ? '${others.map((n) => '« $n »').join(', ')} sera remplacé '
+                          'par « $display » et ne sera plus proposé.'
+                      : '${others.map((n) => '« $n »').join(', ')} et '
+                          '« $display » compteront ensemble, y compris les '
+                          'prochaines parties saisies sous ces noms.',
                 ),
                 const SizedBox(height: 8),
                 CheckboxListTile(
@@ -214,11 +223,24 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
       }
       final identity = await link();
       var renamed = 0;
+      final replaced = <String>{};
       if (rename) {
         renamed = await GlobalPlayHistoryService().renamePlayerAcrossHistory(
           fromNames: identity.names,
           toName: identity.displayName,
         );
+        // Le nom est remplacé : l'ancien redevient libre (un autre « Loïc »
+        // ne doit pas être compté comme cette personne).
+        final keep = {
+          identity.displayName.toLowerCase(),
+          ?identity.friendUsername?.toLowerCase(),
+        };
+        for (final name in identity.names) {
+          if (keep.contains(name.toLowerCase())) continue;
+          await PlayerAliasService.instance.unlinkName(name);
+          replaced.add(name.toLowerCase());
+        }
+        _replaced.addAll(replaced);
       }
       widget.onMutated?.call();
       _undoLabel = renamed == 0
@@ -227,6 +249,7 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
               'renommée${renamed > 1 ? 's' : ''}';
       _undo = () async {
         await PlayerAliasService.instance.restore(identitiesBefore);
+        _replaced.removeAll(replaced);
         if (renamed == 0) return;
         final history = GlobalPlayHistoryService();
         final touchedKeys = identity.names.map((n) => n.toLowerCase()).toSet();
@@ -322,7 +345,7 @@ class _PlayerAliasLinkerSheetState extends State<PlayerAliasLinkerSheet> {
               .where((n) {
                 final key = n.toLowerCase();
                 if (selected.any((s) => s.toLowerCase() == key)) return true;
-                return !usedElsewhere.contains(key);
+                return !usedElsewhere.contains(key) && !_replaced.contains(key);
               })
               .toList()
             ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));

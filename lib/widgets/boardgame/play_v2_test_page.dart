@@ -58,7 +58,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   final _target = TextEditingController();
   WinWaySet _wayset = const WinWaySet();
   final Set<String> _checked = {};
-  Map<String, int> _playCounts = const {};
+  Map<String, PlayerPlayStat> _playStats = const {};
   Timer? _draftTimer;
   bool _resumed = false;
   bool _finished = false;
@@ -153,8 +153,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
       }
     });
-    final counts = await loadPlayerPlayCounts();
-    if (mounted) super.setState(() => _playCounts = counts);
+    final stats = await loadPlayerPlayStats();
+    if (mounted) super.setState(() => _playStats = stats);
   }
 
   /// Toute modification est gardée : fermer l'écran met la partie en pause.
@@ -614,9 +614,9 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   List<String> get _people {
     final aliases = PlayerAliasService.instance;
     final counts = <String, int>{};
-    for (final e in _playCounts.entries) {
+    for (final e in _playStats.entries) {
       final name = aliases.canonical(e.key);
-      counts[name] = (counts[name] ?? 0) + e.value;
+      counts[name] = (counts[name] ?? 0) + e.value.count;
     }
     for (final name in pastPlayerNamesFromSessions(_sessions)) {
       counts.putIfAbsent(aliases.canonical(name), () => 0);
@@ -634,6 +634,91 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             ? byCount
             : a.toLowerCase().compareTo(b.toLowerCase());
       });
+  }
+
+  /// Un nom tapé qui existe déjà : même personne, ou un homonyme ?
+  Future<String?> _resolveNewName(String typed) async {
+    final people = _people;
+    final wanted = _canonical(typed);
+    final known =
+        people.where((n) => _canonical(n) == wanted).firstOrNull;
+    if (known == null) return typed;
+
+    var count = 0;
+    DateTime? last;
+    for (final e in _playStats.entries) {
+      if (_canonical(e.key) != wanted) continue;
+      count += e.value.count;
+      if (last == null || e.value.last.isAfter(last)) last = e.value.last;
+    }
+    final same = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('« $known » existe déjà'),
+        content: Text(
+          last == null
+              ? 'Est-ce la même personne ?'
+              : '$count partie${count > 1 ? 's' : ''}, la dernière le '
+                  '${DateFormat('d MMMM yyyy', 'fr_FR').format(last)}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Quelqu’un d’autre'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('C’est la même personne'),
+          ),
+        ],
+      ),
+    );
+    if (same == null || !mounted) return null;
+    if (same) return known;
+
+    bool taken(String n) => people.any((p) => _canonical(p) == _canonical(n));
+    var number = 2;
+    while (taken('$typed $number')) {
+      number++;
+    }
+    var name = '$typed $number';
+    var error = false;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void submit() {
+            final clean = name.trim();
+            if (clean.isEmpty || taken(clean)) {
+              setLocal(() => error = true);
+            } else {
+              Navigator.pop(ctx, clean);
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Comment l’appeler ?'),
+            content: TextFormField(
+              initialValue: name,
+              autofocus: true,
+              maxLength: 18,
+              decoration: InputDecoration(
+                errorText: error ? 'Ce nom est déjà pris' : null,
+              ),
+              onChanged: (v) => name = v,
+              onFieldSubmitted: (_) => submit(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(onPressed: submit, child: const Text('Ajouter')),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   void _togglePlayer(String name) {
@@ -1063,6 +1148,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                       },
                       scorePad: constraints.maxWidth < 700,
                       onQuickSave: _finish,
+                      resolveNewName: _resolveNewName,
                     );
                 final header = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

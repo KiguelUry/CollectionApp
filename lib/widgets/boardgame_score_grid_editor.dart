@@ -123,6 +123,10 @@ class BoardgameScoreGridEditor extends StatefulWidget {
   /// Saisie des cases au pavé de gros chiffres plutôt qu'au clavier.
   final bool scorePad;
 
+  /// Vérifie un nom tapé à la main (homonymes). Renvoie le nom à utiliser,
+  /// ou null pour renoncer.
+  final Future<String?> Function(String typed)? resolveNewName;
+
   const BoardgameScoreGridEditor({
     super.key,
     required this.initialGrid,
@@ -145,6 +149,7 @@ class BoardgameScoreGridEditor extends StatefulWidget {
     this.random,
     this.onScoresChanged,
     this.scorePad = false,
+    this.resolveNewName,
   });
 
   @override
@@ -1704,6 +1709,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
                       if (name.isEmpty) return;
                       Navigator.pop(ctx, {
                         'name': name,
+                        'typed': nameCtrl.text.trim(),
                         'team': teamCtrl.text.trim(),
                         'color': colorIndex,
                         if (isFriend && friend != null) 'friend': friend,
@@ -1722,7 +1728,19 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
     );
     if (result == null || !mounted) return;
 
-    final name = result['name'] as String;
+    var name = result['name'] as String;
+    final resolve = widget.resolveNewName;
+    if (resolve != null && result['friend'] == null) {
+      final resolved = await resolve(result['typed'] as String);
+      if (resolved == null || !mounted) return;
+      name = resolved;
+      if (_indexOfPlayer(name) >= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$name est déjà à la table.')),
+        );
+        return;
+      }
+    }
     var team = (result['team'] as String?)?.trim();
     if (widget.useTeams && (team == null || team.isEmpty)) {
       team = _firstFreeTeam();

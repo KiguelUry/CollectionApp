@@ -63,6 +63,22 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // Un nom déjà connu tapé à la main : homonyme à distinguer.
+      final add = find.text('Ajouter un joueur');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Nom'), 'kiki');
+      await tester.tap(find.widgetWithText(FilledButton, 'Ajouter'));
+      await tester.pumpAndSettle();
+      expect(find.text('« Kiki » existe déjà'), findsOneWidget);
+      await tester.tap(find.text('Quelqu’un d’autre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Ajouter'));
+      await tester.pumpAndSettle();
+      expect(find.text('kiki 2'), findsWidgets);
+
       // Finir : écran de fin, sans rien enregistrer.
       final finish = find.text('Finir la partie');
       await tester.scrollUntilVisible(
