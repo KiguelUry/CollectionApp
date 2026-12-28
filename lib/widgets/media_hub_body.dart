@@ -307,7 +307,7 @@ class _MediaHubBodyState extends State<MediaHubBody>
       child: VinylWallHome(
         data: _wall,
         onOpenItem: widget.onOpenOwned,
-        padding: EdgeInsets.fromLTRB(12, desktopHub ? 4 : 12, 12, desktopHub ? 16 : 36),
+        padding: EdgeInsets.fromLTRB(12, desktopHub ? 4 : 12, 12, 96),
         maxContentWidth: widget.maxContentWidth ?? 1200,
         header: Center(
             child: useOrbit

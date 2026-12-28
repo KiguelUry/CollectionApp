@@ -19,6 +19,8 @@ Future<Map<String, String>?> showMediaQuickSearchSheet(
   BuildContext context, {
   MediaFormat initialFormat = MediaFormat.vinyl,
   VoidCallback? onManualEntry,
+  /// Ouvre directement la caméra par-dessus la recherche.
+  bool scanNow = false,
 }) {
   return showModalBottomSheet<Map<String, String>>(
     context: context,
@@ -28,6 +30,7 @@ Future<Map<String, String>?> showMediaQuickSearchSheet(
     builder: (ctx) => _MediaQuickSearchSheet(
       initialFormat: initialFormat,
       onManualEntry: onManualEntry,
+      scanNow: scanNow,
     ),
   );
 }
@@ -43,10 +46,12 @@ String? barcodeFromQuery(String query) {
 class _MediaQuickSearchSheet extends StatefulWidget {
   final MediaFormat initialFormat;
   final VoidCallback? onManualEntry;
+  final bool scanNow;
 
   const _MediaQuickSearchSheet({
     required this.initialFormat,
     this.onManualEntry,
+    this.scanNow = false,
   });
 
   @override
@@ -83,6 +88,11 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   void initState() {
     super.initState();
     _queryController.addListener(_scheduleSearch);
+    if (widget.scanNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scanBarcode();
+      });
+    }
   }
 
   @override

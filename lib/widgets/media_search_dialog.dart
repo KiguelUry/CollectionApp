@@ -7,10 +7,12 @@ Future<Map<String, String>?> showMediaSearch(
   BuildContext context, {
   required MediaFormat format,
   VoidCallback? onManualEntry,
+  bool scanNow = false,
 }) {
   return showMediaQuickSearchSheet(
     context,
     initialFormat: format,
     onManualEntry: onManualEntry,
+    scanNow: scanNow,
   );
 }

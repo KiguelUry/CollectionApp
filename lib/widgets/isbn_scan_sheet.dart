@@ -101,7 +101,9 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   DateTime? _lastIsbnAt;
   final List<IsbnRafaleHistoryEntry> _history = [];
   bool _detectFlash = false;
-  bool _cameraHintsApplied = false;
+  bool _cameraTuned = false;
+  bool _canZoom = false;
+  bool _zoomed = false;
   Timer? _liveTimer;
   bool _liveBusy = false;
 
@@ -128,9 +130,11 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     _scanner = MobileScannerController(
       facing: CameraFacing.back,
       cameraResolution: const Size(1280, 720),
-      // Web : unrestricted pour tenter plus de frames (focus navigateur faible).
+      // Web : un essai de temps en temps seulement, la boucle `_scanLiveFrame`
+      // fait le gros du travail et les deux partagent le même fil.
       detectionSpeed:
-          kIsWeb ? DetectionSpeed.unrestricted : DetectionSpeed.noDuplicates,
+          kIsWeb ? DetectionSpeed.normal : DetectionSpeed.noDuplicates,
+      detectionTimeoutMs: 600,
       formats: const [
         BarcodeFormat.ean13,
         BarcodeFormat.ean8,
@@ -140,10 +144,9 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
         BarcodeFormat.code39,
       ],
     );
-    _scanner.addListener(_onScannerState);
-    if (kIsWeb && hasNativeBarcodeDetector) {
+    if (kIsWeb) {
       _liveTimer = Timer.periodic(
-        const Duration(milliseconds: 250),
+        const Duration(milliseconds: 300),
         (_) => _scanLiveFrame(),
       );
     }
@@ -181,18 +184,25 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     }
   }
 
-  void _onScannerState() {
-    if (!kIsWeb || _cameraHintsApplied) return;
-    if (!_scanner.value.isInitialized || !_scanner.value.isRunning) return;
-    _cameraHintsApplied = true;
-    unawaited(applyWebBarcodeCameraHints());
+  /// La vidéo n'existe qu'après l'affichage : réglage au premier passage utile.
+  Future<void> _tuneCamera() async {
+    final canZoom = await tuneWebBarcodeCamera(zoom: _zoomed ? 2 : 1);
+    if (canZoom == null || !mounted) return;
+    _cameraTuned = true;
+    if (canZoom != _canZoom) setState(() => _canZoom = canZoom);
   }
 
-  /// Lecteur natif du navigateur sur la vidéo ouverte par mobile_scanner.
+  Future<void> _toggleZoom() async {
+    setState(() => _zoomed = !_zoomed);
+    await _tuneCamera();
+  }
+
+  /// Lit la vidéo ouverte par mobile_scanner, sans prendre de photo.
   Future<void> _scanLiveFrame() async {
     if (_liveBusy || _busy || _handled || !mounted || !_canScan) return;
     _liveBusy = true;
     try {
+      if (!_cameraTuned) await _tuneCamera();
       final raw = await detectBarcodeInLiveVideo();
       if (raw == null || !mounted || _handled) return;
       if (extractBarcode(raw) == null) return;
@@ -313,7 +323,6 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   @override
   void dispose() {
     _liveTimer?.cancel();
-    _scanner.removeListener(_onScannerState);
     _scanner.dispose();
     _manualController.dispose();
     _focusNode.dispose();
@@ -516,6 +525,17 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                         if (_detectFlash)
                           const Positioned.fill(
                             child: ColoredBox(color: Color(0x6622C55E)),
+                          ),
+                        // Zoom : tenir le téléphone plus loin aide la mise
+                        // au point.
+                        if (_canZoom)
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: FilledButton.tonal(
+                              onPressed: _toggleZoom,
+                              child: Text(_zoomed ? '1×' : '2×'),
+                            ),
                           ),
                         // La lampe n'est pas pilotable depuis le Web.
                         if (!kIsWeb) Positioned(

@@ -9,7 +9,6 @@ import '../models/collection_group.dart';
 import '../models/collection_item.dart';
 import '../models/card_subcategory.dart';
 import '../models/category_metadata.dart';
-import '../models/media_format_ui.dart';
 import '../services/boardgame_collection_preferences.dart';
 import '../services/collection_display_preferences.dart';
 import '../services/bgg_catalog_cache.dart';
@@ -785,85 +784,21 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  void _showMediaAddChooser() {
-    final locked = widget.fixedMediaFormat;
-    final format = locked ?? MediaFormat.vinyl;
+  /// Recherche directe : le format se choisit dans la feuille, et un
+  /// code-barres le donne tout seul.
+  void _showMediaAddChooser() =>
+      _showMediaSearchDialog(widget.fixedMediaFormat ?? MediaFormat.vinyl);
 
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                locked == null ? 'Ajouter un album' : 'Ajouter — ${format.label}',
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              if (locked == null) ...[
-                for (final f in MediaFormat.values) ...[
-                  AddOptionTile(
-                    icon: f.icon,
-                    color: f.color,
-                    title: f.label,
-                    subtitle: 'Recherche / scan filtrés ${f.label}',
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _showMediaSearchDialog(f);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                AddOptionTile(
-                  icon: Icons.search_rounded,
-                  color: Colors.teal.shade700,
-                  title: 'Tous formats',
-                  subtitle: MediaCatalogService.catalogLabel(),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showMediaSearchDialog(MediaFormat.vinyl);
-                  },
-                ),
-                const SizedBox(height: 8),
-              ] else
-                AddOptionTile(
-                  icon: Icons.search_rounded,
-                  color: format.color,
-                  title: 'Rechercher / scanner',
-                  subtitle: MediaCatalogService.catalogLabel(format: format),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showMediaSearchDialog(format);
-                  },
-                ),
-              if (locked != null) const SizedBox(height: 8),
-              AddOptionTile(
-                icon: Icons.edit_outlined,
-                color: format.color,
-                title: 'Saisir à la main',
-                subtitle: 'Titre, artiste, photo…',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showManualAddFlow(mediaFormat: format);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  void _scanMedia() => _showMediaSearchDialog(
+        widget.fixedMediaFormat ?? MediaFormat.vinyl,
+        scanNow: true,
+      );
 
-  void _showMediaSearchDialog(MediaFormat format) {
+  void _showMediaSearchDialog(MediaFormat format, {bool scanNow = false}) {
     showMediaSearch(
       context,
       format: format,
+      scanNow: scanNow,
       onManualEntry: () => _showManualAddFlow(mediaFormat: format),
     ).then((album) {
       if (album == null || !mounted) return;
@@ -1837,7 +1772,12 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         CategoryQuickAction(
-          label: 'Chercher / scanner',
+          label: 'Scanner',
+          icon: Icons.qr_code_scanner_rounded,
+          onTap: _scanMedia,
+        ),
+        CategoryQuickAction(
+          label: 'Chercher',
           icon: Icons.album_rounded,
           onTap: _showMediaAddChooser,
         ),
@@ -2062,7 +2002,12 @@ class _HomeScreenState extends State<HomeScreen>
           onPressed: () => showDiscogsImportSheet(context),
         ),
         CategoryEmptyAction(
-          label: 'Chercher / scanner',
+          label: 'Scanner un code-barres',
+          icon: Icons.qr_code_scanner_rounded,
+          onPressed: _scanMedia,
+        ),
+        CategoryEmptyAction(
+          label: 'Chercher un album',
           icon: Icons.album_rounded,
           onPressed: _showMediaAddChooser,
         ),

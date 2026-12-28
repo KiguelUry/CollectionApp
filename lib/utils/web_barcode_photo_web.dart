@@ -11,9 +11,15 @@ extension type _BarcodeDetector._(JSObject _) implements JSObject {
   external JSPromise<JSArray<JSObject>> detect(JSAny image);
 }
 
+@JS('Map')
+extension type _JsMap._(JSObject _) implements JSObject {
+  external factory _JsMap();
+  external void set(JSAny key, JSAny value);
+}
+
 @JS('ZXing.BrowserMultiFormatReader')
 extension type _ZxingBrowserMultiFormatReader._(JSObject _) implements JSObject {
-  external factory _ZxingBrowserMultiFormatReader();
+  external factory _ZxingBrowserMultiFormatReader([JSObject hints]);
   external JSPromise<_ZxingResult?> decodeFromImageUrl(String url);
 }
 
@@ -155,19 +161,55 @@ web.HTMLCanvasElement? _downscale(web.HTMLImageElement image, int maxSide) {
 /// Lecteur intégré au navigateur (Chrome Android) disponible ?
 bool get hasNativeBarcodeDetector => web.window.has('BarcodeDetector');
 
-/// Lit une image de la caméra déjà ouverte, sans prendre de photo.
-/// ZXing (mobile_scanner) continue en parallèle pour les autres navigateurs.
-Future<String?> detectBarcodeInLiveVideo() async {
+/// Vidéo caméra ouverte par mobile_scanner, ou null si pas encore prête.
+web.HTMLVideoElement? _liveVideo() {
   final videos = web.document.querySelectorAll('video');
   for (var i = 0; i < videos.length; i++) {
     final node = videos.item(i);
     if (node == null || !node.isA<web.HTMLVideoElement>()) continue;
     final video = node as web.HTMLVideoElement;
-    if (video.readyState < 2 || video.srcObject == null) continue;
-    final code = await _detectWithBarcodeDetector(video);
-    if (code != null) return code;
+    if (video.readyState >= 2 && video.srcObject != null) return video;
   }
   return null;
+}
+
+/// Lit l'image en cours de la caméra, sans prendre de photo : lecteur natif,
+/// sinon le même décodeur que « Scanner une photo » sur la bande centrale.
+Future<String?> detectBarcodeInLiveVideo() async {
+  final video = _liveVideo();
+  if (video == null) return null;
+  final native = await _detectWithBarcodeDetector(video);
+  if (native != null) return native;
+  final band = _centerBand(video);
+  if (band == null) return null;
+  return _detectWithZxing(band.toDataUrl('image/jpeg', 0.92));
+}
+
+/// Zone centrale de l'image (là où se trouve le cadre vert), en pleine
+/// définition : moins de pixels à analyser, code-barres plus net.
+web.HTMLCanvasElement? _centerBand(web.HTMLVideoElement video) {
+  final w = video.videoWidth;
+  final h = video.videoHeight;
+  if (w == 0 || h == 0) return null;
+  final bandW = (w * 0.9).round();
+  final bandH = (h * 0.45).round();
+  final canvas = web.HTMLCanvasElement()
+    ..width = bandW
+    ..height = bandH;
+  final context = canvas.getContext('2d') as web.CanvasRenderingContext2D?;
+  if (context == null) return null;
+  context.drawImage(
+    video,
+    (w - bandW) / 2,
+    (h - bandH) / 2,
+    bandW,
+    bandH,
+    0,
+    0,
+    bandW,
+    bandH,
+  );
+  return canvas;
 }
 
 Future<String?> _detectWithBarcodeDetector(JSObject source) async {
@@ -198,7 +240,9 @@ Future<String?> _detectWithBarcodeDetector(JSObject source) async {
 Future<String?> _detectWithZxing(String imageUrl) async {
   try {
     await _ensureZxing();
-    final reader = _ZxingBrowserMultiFormatReader();
+    // 3 = DecodeHintType.TRY_HARDER.
+    final hints = _JsMap()..set(3.toJS, true.toJS);
+    final reader = _ZxingBrowserMultiFormatReader(hints);
     final result = await reader.decodeFromImageUrl(imageUrl).toDart;
     final text = result?.getText().trim();
     if (text == null || text.isEmpty) return null;
@@ -236,37 +280,41 @@ Future<void> _ensureZxing() {
   }();
 }
 
-/// Demande 1280×720 et un focus continu sur la piste vidéo déjà ouverte.
-Future<void> applyWebBarcodeCameraHints() async {
+/// Passe la caméra ouverte en HD avec mise au point continue et zoom.
+/// Renvoie null tant que la vidéo n'est pas prête, sinon « zoom disponible ».
+///
+/// Une seule demande : `applyConstraints` remplace les réglages précédents.
+Future<bool?> tuneWebBarcodeCamera({double zoom = 1}) async {
+  final video = _liveVideo();
+  if (video == null) return null;
+  final stream = video.srcObject;
+  if (stream == null || !stream.isA<web.MediaStream>()) return null;
+  final tracks = (stream as web.MediaStream).getVideoTracks().toDart;
+  if (tracks.isEmpty) return null;
+  final track = tracks.first;
+
+  num? maxZoom;
   try {
-    final videos = web.document.querySelectorAll('video');
-    for (var i = 0; i < videos.length; i++) {
-      final node = videos.item(i);
-      if (node == null || !node.isA<web.HTMLVideoElement>()) continue;
-      final video = node as web.HTMLVideoElement;
-      final stream = video.srcObject;
-      if (stream == null || !stream.isA<web.MediaStream>()) continue;
-      final media = stream as web.MediaStream;
-      for (final track in media.getVideoTracks().toDart) {
-        try {
-          await track
-              .applyConstraints(
-                web.MediaTrackConstraints(
-                  width: <String, int>{'ideal': 1280}.jsify()!,
-                  height: <String, int>{'ideal': 720}.jsify()!,
-                  facingMode: 'environment'.toJS,
-                ),
-              )
-              .toDart;
-        } catch (_) {}
-        try {
-          await track
-              .applyConstraints(
-                web.MediaTrackConstraints(focusMode: 'continuous'.toJS),
-              )
-              .toDart;
-        } catch (_) {}
-      }
+    final capabilities = track.getCapabilities() as JSObject;
+    if (capabilities.has('zoom')) {
+      final range = capabilities.getProperty('zoom'.toJS) as JSObject;
+      maxZoom = (range.getProperty('max'.toJS) as JSNumber).toDartDouble;
     }
   } catch (_) {}
+
+  final constraints = <String, Object?>{
+    'width': {'ideal': 1920},
+    'height': {'ideal': 1080},
+    'facingMode': 'environment',
+    'advanced': [
+      {'focusMode': 'continuous'},
+      if (maxZoom != null) {'zoom': zoom > maxZoom ? maxZoom : zoom},
+    ],
+  }.jsify();
+  try {
+    await track
+        .applyConstraints(constraints as web.MediaTrackConstraints)
+        .toDart;
+  } catch (_) {}
+  return maxZoom != null && maxZoom >= 2;
 }

@@ -70,8 +70,8 @@ class MediaCollectionScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _openSearch(BuildContext context) async {
-    final hit = await showMediaQuickSearchSheet(context);
+  Future<void> _openSearch(BuildContext context, {bool scanNow = false}) async {
+    final hit = await showMediaQuickSearchSheet(context, scanNow: scanNow);
     if (hit != null && context.mounted) {
       await _openCatalogHit(context, hit);
     }
@@ -89,6 +89,14 @@ class MediaCollectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Ajout en un geste : la caméra s'ouvre tout de suite.
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openSearch(context, scanNow: true),
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.qr_code_scanner_rounded),
+        label: const Text('Scanner'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

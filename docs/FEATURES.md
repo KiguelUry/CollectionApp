@@ -84,7 +84,7 @@ Source : code réel (`lib/screens/`, `lib/widgets/`, `lib/services/`), décembre
 - Files et suivi : À écouter, Écoutés récemment, Cette semaine, Favoris.
 - Journal musique ; rails Découvrir ; Top 500 Rolling Stone.
 - Aperçu artiste et albums de l’artiste.
-- Catalogues : Discogs d’abord, repli MusicBrainz (1 req/s) ; scan EAN (lecteur natif du navigateur si disponible, ZXing sinon) ; un catalogue saturé est distingué d’un album introuvable, avec réessai du code.
+- Catalogues : Discogs d’abord, repli MusicBrainz (1 req/s) ; scan EAN en direct, caméra HD avec zoom 2× quand l’appareil le permet (lecteur natif du navigateur, sinon ZXing sur le centre de l’image) ; bouton « Scanner » sur le hub, le format vient du code-barres ; un catalogue saturé est distingué d’un album introuvable, avec réessai du code.
 - Token Discogs personnel (Paramètres) : recherches et scan sur le quota de l’utilisateur.
 - Import Discogs par pseudo.
 - Formats : vinyle, CD, cassette.
