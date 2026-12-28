@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/parties_v2_test_store.dart';
+import 'boardgame/play_v2_test_page.dart';
 import '../models/boardgame_play_session.dart';
 import '../models/boardgame_score_grid.dart';
 import '../models/collection_item.dart';
@@ -227,6 +229,26 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
                 ),
             ],
           ),
+          if (!widget.readOnly)
+            ValueListenableBuilder<bool>(
+              valueListenable: PartiesV2TestStore.enabled,
+              builder: (context, enabled, _) => !enabled
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            fullscreenDialog: true,
+                            builder: (_) => PlayV2TestPage(item: widget.item),
+                          ),
+                        ),
+                        icon: const Icon(Icons.science_outlined, size: 18),
+                        label: const Text('Essayer la 2.0 (test)'),
+                      ),
+                    ),
+            ),
           if (sessions.isNotEmpty) ...[
             const SizedBox(height: 10),
             ...List.generate(visible.length, (i) {

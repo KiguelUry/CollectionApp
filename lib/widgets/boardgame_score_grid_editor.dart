@@ -2243,7 +2243,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           ),
           if (widget.enabled) ...[
             const SizedBox(height: 8),
-            Row(
+            Wrap(
               children: [
                 TextButton.icon(
                   onPressed: _addRound,

@@ -10,6 +10,7 @@ import '../services/account_export_service.dart';
 import '../services/bgg_collection_import_service.dart';
 import '../services/discogs_token_store.dart';
 import '../services/oauth_link_notice.dart';
+import '../services/parties_v2_test_store.dart';
 import '../services/settings_service.dart';
 import '../utils/network_feedback.dart';
 import '../utils/supabase_error_messages.dart';
@@ -438,6 +439,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                   ],
                 ),
+              ),
+              SwitchListTile(
+                title: const Text('Mode test : Parties 2.0'),
+                subtitle: const Text(
+                  'Ajoute un bouton d’essai dans les parties d’un jeu',
+                ),
+                value: PartiesV2TestStore.enabled.value,
+                onChanged: (v) async {
+                  await PartiesV2TestStore.set(v);
+                  if (mounted) setState(() {});
+                },
               ),
               SwitchListTile(
                 title: const Text('Notifications'),

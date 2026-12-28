@@ -19,6 +19,7 @@ import 'config/app_env.dart';
 import 'config/app_brand.dart';
 import 'package:flutter/services.dart';
 import 'services/discogs_token_store.dart';
+import 'services/parties_v2_test_store.dart';
 import 'services/image_resume_service.dart';
 import 'services/settings_service.dart';
 import 'services/web_update_checker.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
   // Prefs + cache profil hors du chemin critique du 1er rendu.
   unawaited(Future(() async {
     await DiscogsTokenStore.load();
+    await PartiesV2TestStore.load();
     await SettingsService.instance.load();
     if (Supabase.instance.client.auth.currentUser != null) {
       unawaited(SocialDirectoryCache.instance.warm());
