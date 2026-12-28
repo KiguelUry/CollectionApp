@@ -40,7 +40,7 @@ Source : code réel (`lib/screens/`, `lib/widgets/`, `lib/services/`), décembre
 ## 1. Jeux de société — maturité : abouti
 
 - Hub Ludothèque Interactive : caméras Table / Ludothèque, bento dernières parties, à sortir, prêts ou coups de cœur.
-- **Parties 2.0 (essai)** : activable dans Paramètres (« Mode test », par appareil). Joueurs en bulles (identités et habitués de tous les jeux), pavé de points sur téléphone, conditions de victoire combinables (seule, obligatoire, au moins N), partie en pause, écran de fin avec record, face-à-face et revanche. Un nom déjà connu tapé à la main demande s’il s’agit de la même personne, avec ses dernières parties et ses partenaires habituels. N’écrit rien en base.
+- **Parties 2.0 (essai)** : activable dans Paramètres (« Mode test », par appareil). Joueurs en bulles (identités et habitués de tous les jeux), pavé de points sur téléphone, conditions de victoire combinables (seule, obligatoire, au moins N), partie en pause, écran de fin avec record, face-à-face et revanche. Un nom déjà connu tapé à la main demande s’il s’agit de la même personne, avec ses dernières parties et ses partenaires habituels. N’écrit rien en base. Paramètres → « Dev · essais » ouvre aussi le menu 2.0 (journal, classement, jeux) sur les parties existantes, en lecture seule.
 - **Identités joueurs** : confirmation avant de lier, renommage des anciennes parties au choix (l’ancien nom redevient alors libre), annulation immédiate, recherche.
 - Armoire Kallax en U (32 cases), portes, bois, vitrine d’étagère ; layout synchronisé.
 - Table : surface, boîtes 3D, disposition Éventail / rangé, sablier, dés.

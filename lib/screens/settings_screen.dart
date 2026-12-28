@@ -23,6 +23,7 @@ import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
 import 'import_duplicates_screen.dart';
+import 'parties_v2_screen.dart';
 import 'privacy_visibility_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -68,9 +69,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       await OAuthLinkNotice.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(humanizeSupabaseError(e))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(humanizeSupabaseError(e))));
     }
   }
 
@@ -110,21 +111,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await auth.unlinkProvider(provider);
       if (!mounted) return;
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Compte $label dissocié.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Compte $label dissocié.')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(humanizeSupabaseError(e))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(humanizeSupabaseError(e))));
     }
   }
 
   Future<void> _changeEmail() async {
     final auth = AuthService();
-    final currentEmail =
-        Supabase.instance.client.auth.currentUser?.email ?? '';
+    final currentEmail = Supabase.instance.client.auth.currentUser?.email ?? '';
     final emailCtrl = TextEditingController(text: currentEmail);
     await showDialog<void>(
       context: context,
@@ -229,7 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await Share.share(json, subject: 'Export Paloma');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Export JSON prêt à enregistrer ou partager')),
+        const SnackBar(
+          content: Text('Export JSON prêt à enregistrer ou partager'),
+        ),
       );
     } catch (e) {
       if (mounted) showNetworkErrorSnackBar(context, e, prefix: 'Export');
@@ -321,10 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Importer BoardGameGeek'),
-        content: const SizedBox(
-          width: 420,
-          child: BggCollectionImportCard(),
-        ),
+        content: const SizedBox(width: 420, child: BggCollectionImportCard()),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -391,7 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: SegmentedButton<AppThemePreference>(
-              showSelectedIcon: false,
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(
                       value: AppThemePreference.system,
@@ -416,7 +415,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.star_rounded, color: RatingColors.personal),
+                leading: const Icon(
+                  Icons.star_rounded,
+                  color: RatingColors.personal,
+                ),
                 title: const Text('Affichage de la note'),
                 subtitle: Text(_settings.tileRatingDisplayMode.label),
               ),
@@ -434,22 +436,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: mode,
                         activeColor:
                             mode == TileRatingDisplayMode.alwaysCommunity
-                                ? RatingColors.community
-                                : RatingColors.personal,
+                            ? RatingColors.community
+                            : RatingColors.personal,
                       ),
                   ],
                 ),
-              ),
-              SwitchListTile(
-                title: const Text('Mode test : Parties 2.0'),
-                subtitle: const Text(
-                  'Ajoute un bouton d’essai dans les parties d’un jeu',
-                ),
-                value: PartiesV2TestStore.enabled.value,
-                onChanged: (v) async {
-                  await PartiesV2TestStore.set(v);
-                  if (mounted) setState(() {});
-                },
               ),
               SwitchListTile(
                 title: const Text('Notifications'),
@@ -543,6 +534,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           _SettingsCard(
+            title: 'Dev · essais',
+            children: [
+              SwitchListTile(
+                title: const Text('Mode test : Parties 2.0'),
+                subtitle: const Text(
+                  'Ajoute aussi un bouton d’essai dans les parties d’un jeu',
+                ),
+                value: PartiesV2TestStore.enabled.value,
+                onChanged: (v) async {
+                  await PartiesV2TestStore.set(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.science_outlined),
+                title: const Text('Ouvrir le menu Parties 2.0'),
+                subtitle: const Text('Tes parties, en lecture seule'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PartiesV2Screen()),
+                ),
+              ),
+            ],
+          ),
+          _SettingsCard(
             title: 'Confidentialité & Données',
             children: [
               SwitchListTile(
@@ -581,7 +598,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.table_chart_outlined),
                 title: const Text('Exporter ma collection (CSV)'),
-                subtitle: const Text('Tout ou une catégorie — backup / tableur'),
+                subtitle: const Text(
+                  'Tout ou une catégorie — backup / tableur',
+                ),
                 onTap: () => showCollectionCsvExportSheet(context),
               ),
               ListTile(
@@ -619,9 +638,9 @@ class _SettingsCard extends StatelessWidget {
               child: Text(
                 title,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             ...children,
@@ -650,9 +669,7 @@ class _LinkedProviderTile extends StatelessWidget {
     final ink = Theme.of(context).colorScheme.onSurface;
     return ListTile(
       leading: Icon(linked ? Icons.check_circle : Icons.link),
-      title: Text(
-        linked ? '$label · Associé' : 'Associer mon compte $label',
-      ),
+      title: Text(linked ? '$label · Associé' : 'Associer mon compte $label'),
       trailing: linked
           ? TextButton(
               style: TextButton.styleFrom(foregroundColor: ink),
