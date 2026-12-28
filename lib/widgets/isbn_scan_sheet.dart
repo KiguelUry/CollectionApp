@@ -102,6 +102,8 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   final List<IsbnRafaleHistoryEntry> _history = [];
   bool _detectFlash = false;
   bool _cameraHintsApplied = false;
+  Timer? _liveTimer;
+  bool _liveBusy = false;
 
   /// Caméra native mobile ; web mobile étroit ; ou forcée sur PC web.
   bool get _canScan {
@@ -139,6 +141,12 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
       ],
     );
     _scanner.addListener(_onScannerState);
+    if (kIsWeb && hasNativeBarcodeDetector) {
+      _liveTimer = Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _scanLiveFrame(),
+      );
+    }
     if (widget.onRafaleScan != null) {
       SharedPreferences.getInstance().then((prefs) {
         if (!mounted) return;
@@ -178,6 +186,24 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     if (!_scanner.value.isInitialized || !_scanner.value.isRunning) return;
     _cameraHintsApplied = true;
     unawaited(applyWebBarcodeCameraHints());
+  }
+
+  /// Lecteur natif du navigateur sur la vidéo ouverte par mobile_scanner.
+  Future<void> _scanLiveFrame() async {
+    if (_liveBusy || _busy || _handled || !mounted || !_canScan) return;
+    _liveBusy = true;
+    try {
+      final raw = await detectBarcodeInLiveVideo();
+      if (raw == null || !mounted || _handled) return;
+      if (extractBarcode(raw) == null) return;
+      if (_rafaleEnabled) {
+        await _enqueueRafale(raw);
+      } else {
+        _submitUnitary(raw);
+      }
+    } finally {
+      _liveBusy = false;
+    }
   }
 
   Future<void> _feedbackDetected() async {
@@ -286,6 +312,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
 
   @override
   void dispose() {
+    _liveTimer?.cancel();
     _scanner.removeListener(_onScannerState);
     _scanner.dispose();
     _manualController.dispose();
@@ -490,7 +517,8 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                           const Positioned.fill(
                             child: ColoredBox(color: Color(0x6622C55E)),
                           ),
-                        Positioned(
+                        // La lampe n'est pas pilotable depuis le Web.
+                        if (!kIsWeb) Positioned(
                           right: 8,
                           bottom: 8,
                           child: Material(

@@ -8,6 +8,7 @@ import '../services/account_deletion_service.dart';
 import '../services/auth_service.dart';
 import '../services/account_export_service.dart';
 import '../services/bgg_collection_import_service.dart';
+import '../services/discogs_token_store.dart';
 import '../services/oauth_link_notice.dart';
 import '../services/settings_service.dart';
 import '../utils/network_feedback.dart';
@@ -16,6 +17,7 @@ import '../widgets/app_app_bar.dart';
 import '../widgets/bgg_collection_import_card.dart';
 import '../widgets/collection_csv_export_sheet.dart';
 import '../widgets/collection_import_sheets.dart';
+import '../widgets/discogs_token_dialog.dart';
 import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
@@ -480,6 +482,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Import Letterboxd (films)'),
                 subtitle: const Text('CSV diary / watched / watchlist'),
                 onTap: () => showLetterboxdImportSheet(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.key_rounded),
+                title: const Text('Mon token Discogs'),
+                subtitle: Text(
+                  DiscogsTokenStore.hasToken
+                      ? 'Configuré sur cet appareil'
+                      : 'Recommandé pour le scan de vinyles',
+                ),
+                onTap: () async {
+                  if (await showDiscogsTokenDialog(context) && mounted) {
+                    setState(() {});
+                  }
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.album_rounded),

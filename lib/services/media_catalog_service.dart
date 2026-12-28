@@ -1,6 +1,7 @@
 import '../models/category_metadata.dart';
 import '../models/collection_item.dart';
 import '../utils/media_catalog_clean.dart';
+import 'catalog_unavailable_exception.dart';
 import 'discogs_service.dart';
 import 'musicbrainz_service.dart';
 import 'rolling_stone_catalog.dart';
@@ -82,38 +83,66 @@ class MediaCatalogService {
     }
   }
 
+  /// Discogs puis MusicBrainz. `null` = introuvable ; lève
+  /// [CatalogUnavailableException] si un catalogue n'a pas pu répondre et
+  /// que l'autre n'a rien trouvé.
   static Future<Map<String, String>?> lookupByBarcode(
     String barcode, {
     MediaFormat? format,
   }) async {
+    CatalogUnavailableException? issue;
     if (discogsEnabled) {
-      final discogs = await DiscogsService.lookupByBarcode(
-        barcode,
-        format: format,
-      );
-      if (discogs != null) return discogs;
+      try {
+        final discogs = await DiscogsService.lookupByBarcode(
+          barcode,
+          format: format,
+        );
+        if (discogs != null) return discogs;
+      } on CatalogUnavailableException catch (e) {
+        issue = e;
+      }
     }
-    return MusicbrainzService.lookupByBarcode(barcode);
+    try {
+      final mb = await MusicbrainzService.lookupByBarcode(barcode);
+      if (mb != null) return mb;
+    } on CatalogUnavailableException catch (e) {
+      issue ??= e;
+    }
+    if (issue != null) throw issue;
+    return null;
   }
 
   /// EAN numérique, sinon n° catalogue (ABCS 1502…), sinon null.
+  /// Même contrat d'erreur que [lookupByBarcode].
   static Future<Map<String, String>?> lookupByCodeOrCatno(
     String raw, {
     MediaFormat? format,
   }) async {
     final input = raw.trim();
     if (input.isEmpty) return null;
+    CatalogUnavailableException? issue;
 
     if (looksLikeCatalogNumber(input) && discogsEnabled) {
-      final byCat = await DiscogsService.lookupByCatno(input, format: format);
-      if (byCat != null) return byCat;
+      try {
+        final byCat = await DiscogsService.lookupByCatno(input, format: format);
+        if (byCat != null) return byCat;
+      } on CatalogUnavailableException catch (e) {
+        issue = e;
+      }
     }
 
     final digits = input.replaceAll(RegExp(r'\D'), '');
     if (digits.length >= 8) {
-      final byEan = await lookupByBarcode(digits, format: format);
-      if (byEan != null) return byEan;
+      try {
+        final byEan = await lookupByBarcode(digits, format: format);
+        if (byEan != null) return byEan;
+      } on CatalogUnavailableException catch (e) {
+        issue ??= e;
+      }
     }
+
+    // Inutile d'insister sur un catalogue qui vient d'échouer.
+    if (issue != null) throw issue;
 
     // Dernier recours catno même si le motif est ambigu.
     if (discogsEnabled && input.length >= 3) {

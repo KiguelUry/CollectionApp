@@ -9,24 +9,30 @@ import '../config/app_brand.dart';
 import '../models/category_metadata.dart';
 import '../utils/keyed_catalog_proxy.dart';
 import '../utils/media_catalog_clean.dart';
+import 'catalog_unavailable_exception.dart';
+import 'discogs_token_store.dart';
 
 /// API Discogs — idéal pour vinyles (pochettes, pressages, catalogues).
 /// Token personnel : https://www.discogs.com/settings/developers → `DISCOGS_TOKEN` dans `.env`
 class DiscogsService {
   static const _userAgent = kAppHttpUserAgent;
 
+  /// Jeton envoyé par l'app : celui de l'utilisateur, sinon (hors Web
+  /// uniquement) celui du `.env` local.
   static String? get _token {
+    final own = DiscogsTokenStore.token;
+    if (own != null || kIsWeb) return own;
     final t = dotenv.env['DISCOGS_TOKEN']?.trim();
     return (t != null && t.isNotEmpty) ? t : null;
   }
 
-  /// Web : le Worker injecte `DISCOGS_TOKEN`. Hors Web : jeton local.
+  /// Web sans jeton personnel : le Worker injecte `DISCOGS_TOKEN`.
   static bool get isConfigured => _token != null || catalogUsesServerSecret();
 
   static Map<String, String> get _headers {
     final headers = <String, String>{
       'Accept': 'application/json',
-      if (!kIsWeb && _token != null) 'Authorization': 'Discogs token=$_token',
+      if (_token != null) 'Authorization': 'Discogs token=$_token',
     };
     if (!kIsWeb) headers['User-Agent'] = _userAgent;
     return headers;
@@ -46,13 +52,53 @@ class DiscogsService {
     return future;
   }
 
+  /// URL ayant reçu un 429 : le navigateur peut avoir gardé la réponse.
+  static final Set<String> _throttled = {};
+
+  /// Avec un jeton, appel direct : le proxy partage une IP que Discogs bride.
+  @visibleForTesting
+  static Uri requestUriFor(Uri url, {required bool web, required bool token}) =>
+      token ? url : catalogApiUri(url, web: web);
+
+  static Uri _requestUri(Uri url) {
+    final uri = requestUriFor(url, web: kIsWeb, token: _token != null);
+    if (uri == url || !_throttled.contains(url.toString())) return uri;
+    return uri.replace(queryParameters: {
+      ...uri.queryParameters,
+      '_r': '${DateTime.now().millisecondsSinceEpoch}',
+    });
+  }
+
   static Future<http.Response> _getOnce(Uri url) async {
-    var response = await http.get(catalogApiUri(url), headers: _headers);
+    var response = await http.get(_requestUri(url), headers: _headers);
     if (response.statusCode == 429) {
+      _throttled.add(url.toString());
       await Future<void>.delayed(const Duration(milliseconds: 1100));
-      response = await http.get(catalogApiUri(url), headers: _headers);
+      response = await http.get(_requestUri(url), headers: _headers);
     }
+    if (response.statusCode == 200) _throttled.remove(url.toString());
     return response;
+  }
+
+  /// Recherche exacte (code-barres, n° catalogue). Lève
+  /// [CatalogUnavailableException] plutôt que de répondre « rien ».
+  static Future<List<dynamic>> _exactSearch(Uri url) async {
+    try {
+      final response = await _get(url);
+      if (response.statusCode != 200) {
+        throw CatalogUnavailableException.fromStatus(
+          'Discogs',
+          response.statusCode,
+        );
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['results'] as List<dynamic>? ?? const [];
+    } on CatalogUnavailableException {
+      rethrow;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Discogs exact search: $e');
+      throw const CatalogUnavailableException('Discogs');
+    }
   }
 
   static String? _formatParam(MediaFormat format) => switch (format) {
@@ -164,26 +210,16 @@ class DiscogsService {
     if (!isConfigured) return null;
     final q = catno.trim();
     if (q.length < 3) return null;
-    try {
-      final fmt = format == null ? null : _formatParam(format);
-      final url = Uri.https('api.discogs.com', '/database/search', {
-        'catno': q,
-        'type': 'release',
-        'format': ?fmt,
-        'per_page': '8',
-      });
-      final response = await _get(url);
-      if (response.statusCode != 200) return null;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final results = data['results'] as List<dynamic>? ?? [];
-      for (final raw in results) {
-        final mapped = _mapSearchResult(raw as Map<String, dynamic>);
-        if (mapped != null) {
-          return await enrichReleaseImages(mapped);
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) debugPrint('Discogs catno: $e');
+    final fmt = format == null ? null : _formatParam(format);
+    final url = Uri.https('api.discogs.com', '/database/search', {
+      'catno': q,
+      'type': 'release',
+      'format': ?fmt,
+      'per_page': '8',
+    });
+    for (final raw in await _exactSearch(url)) {
+      final mapped = _mapSearchResult(raw as Map<String, dynamic>);
+      if (mapped != null) return enrichReleaseImages(mapped);
     }
     return null;
   }
@@ -192,28 +228,19 @@ class DiscogsService {
     String cleaned, {
     MediaFormat? format,
   }) async {
-    try {
-      final fmt = format == null ? null : _formatParam(format);
-      final url = Uri.https('api.discogs.com', '/database/search', {
-        'barcode': cleaned,
-        'type': 'release',
-        'format': ?fmt,
-        'per_page': '8',
-      });
-      final response = await _get(url);
-      if (response.statusCode != 200) return null;
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final results = data['results'] as List<dynamic>? ?? [];
-      for (final raw in results) {
-        final mapped = _mapSearchResult(raw as Map<String, dynamic>);
-        if (mapped != null) {
-          mapped['barcode'] = cleaned;
-          return await enrichReleaseImages(mapped);
-        }
+    final fmt = format == null ? null : _formatParam(format);
+    final url = Uri.https('api.discogs.com', '/database/search', {
+      'barcode': cleaned,
+      'type': 'release',
+      'format': ?fmt,
+      'per_page': '8',
+    });
+    for (final raw in await _exactSearch(url)) {
+      final mapped = _mapSearchResult(raw as Map<String, dynamic>);
+      if (mapped != null) {
+        mapped['barcode'] = cleaned;
+        return enrichReleaseImages(mapped);
       }
-    } catch (e) {
-      if (kDebugMode) debugPrint('Discogs barcode: $e');
     }
     return null;
   }
@@ -641,6 +668,29 @@ class DiscogsService {
 
   static String releaseUrl(int releaseId) =>
       'https://www.discogs.com/release/$releaseId';
+
+  /// Nom du compte lié à [token], ou null si Discogs le refuse.
+  /// Lève [CatalogUnavailableException] si la vérification est impossible.
+  static Future<String?> verifyToken(String token) async {
+    final http.Response response;
+    try {
+      response = await http.get(
+        Uri.https('api.discogs.com', '/oauth/identity'),
+        headers: {..._headers, 'Authorization': 'Discogs token=${token.trim()}'},
+      );
+    } catch (_) {
+      throw const CatalogUnavailableException('Discogs');
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) return null;
+    if (response.statusCode != 200) {
+      throw CatalogUnavailableException.fromStatus(
+        'Discogs',
+        response.statusCode,
+      );
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return data['username']?.toString() ?? '';
+  }
 
   /// Recherche artiste Discogs.
   static Future<List<Map<String, String>>> searchArtists(

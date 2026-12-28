@@ -5,6 +5,7 @@ import '../config/auth_redirect.dart';
 import 'collection_local_cache.dart';
 import 'profile_cache_service.dart';
 import 'profile_service.dart';
+import 'discogs_token_store.dart';
 
 class AuthService {
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -133,6 +134,7 @@ class AuthService {
     await _supabase.auth.signOut();
     await ProfileCacheService.instance.clear();
     await CollectionLocalCache.clearAll();
+    await DiscogsTokenStore.clear();
   }
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');

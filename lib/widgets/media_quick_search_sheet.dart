@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../models/category_metadata.dart';
 import '../models/media_format_ui.dart';
 import '../screens/media_artist_overview_screen.dart';
+import '../services/catalog_unavailable_exception.dart';
 import '../services/discogs_service.dart';
+import '../services/discogs_token_store.dart';
 import '../services/media_catalog_service.dart';
 import '../utils/debounced_runner.dart';
-import '../utils/media_catalog_clean.dart';
+import 'barcode_lookup_notice.dart';
 import 'bgg_network_image.dart';
+import 'discogs_token_dialog.dart';
 import 'isbn_scan_sheet.dart';
 import 'media_tracklist_panel.dart';
 import 'ui/empty_state.dart';
@@ -51,6 +54,10 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   bool _loading = false;
   bool _searched = false;
   int _searchGen = 0;
+
+  /// Dernier scan sans résultat (code conservé pour réessayer).
+  String? _failedCode;
+  CatalogUnavailableException? _failedIssue;
 
   bool get _artistOnlyQuery {
     final artist = _artistController.text.trim();
@@ -137,33 +144,42 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     );
     final code = outcome?.singleIsbn;
     if (code == null || !mounted) return;
+    await _lookupCode(code);
+  }
 
-    setState(() => _loading = true);
-    final album = await MediaCatalogService.lookupByCodeOrCatno(
-      code,
-      format: _format,
-    );
+  Future<void> _lookupCode(String code) async {
+    setState(() {
+      _loading = true;
+      _failedCode = null;
+      _failedIssue = null;
+    });
+    Map<String, String>? album;
+    CatalogUnavailableException? issue;
+    try {
+      album = await MediaCatalogService.lookupByCodeOrCatno(
+        code,
+        format: _format,
+      );
+    } on CatalogUnavailableException catch (e) {
+      issue = e;
+    }
     if (!mounted) return;
     setState(() => _loading = false);
 
     if (album != null) {
       Navigator.pop(context, album);
-    } else {
-      final looksCat = looksLikeCatalogNumber(code);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            looksCat
-                ? 'Aucun album pour le n° catalogue « $code ». '
-                    'Essaie artiste + titre (ex. Ray Charles Greatest).'
-                : 'Aucun album pour « $code ». '
-                    'Vérifie l’EAN, ou cherche par artiste / titre '
-                    '(un n° type ABCS 1502 n’est pas un EAN).',
-          ),
-          duration: const Duration(seconds: 5),
-        ),
-      );
+      return;
     }
+    setState(() {
+      _failedCode = code;
+      _failedIssue = issue;
+    });
+  }
+
+  Future<void> _addTokenAndRetry() async {
+    final code = _failedCode;
+    if (!await showDiscogsTokenDialog(context) || !mounted) return;
+    if (code != null) await _lookupCode(code);
   }
 
   Future<void> _openArtist() async {
@@ -260,6 +276,20 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
               label: const Text('Scanner un code-barres ou entrer un ISBN/EAN'),
             ),
           ),
+          if (_failedCode != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: BarcodeLookupNotice(
+                code: _failedCode!,
+                issue: _failedIssue?.message,
+                onAddToken: _failedIssue?.catalog == 'Discogs' &&
+                        !DiscogsTokenStore.hasToken
+                    ? _addTokenAndRetry
+                    : null,
+                onRetry: () => _lookupCode(_failedCode!),
+                onClose: () => setState(() => _failedCode = null),
+              ),
+            ),
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -8,3 +8,7 @@ Future<String?> decodeBarcodeFromImageBytes(Uint8List bytes) async => null;
 
 /// Affine la caméra web (résolution + focus continu). No-op hors web.
 Future<void> applyWebBarcodeCameraHints() async {}
+
+bool get hasNativeBarcodeDetector => false;
+
+Future<String?> detectBarcodeInLiveVideo() async => null;

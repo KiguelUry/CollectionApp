@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../config/app_brand.dart';
 import '../utils/media_catalog_clean.dart';
 import '../utils/musicbrainz_gate.dart';
+import 'catalog_unavailable_exception.dart';
 
 /// MusicBrainz + Cover Art Archive (gratuit, sans clé).
 /// https://musicbrainz.org/doc/MusicBrainz_API
@@ -63,7 +64,12 @@ class MusicbrainzService {
         'limit': '5',
       });
       final response = await _mbGet(url);
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        throw CatalogUnavailableException.fromStatus(
+          'MusicBrainz',
+          response.statusCode,
+        );
+      }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final releases = data['releases'] as List<dynamic>? ?? [];
@@ -74,8 +80,11 @@ class MusicbrainzService {
           return mapped;
         }
       }
+    } on CatalogUnavailableException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) debugPrint('MusicBrainz barcode: $e');
+      throw const CatalogUnavailableException('MusicBrainz');
     }
     return null;
   }

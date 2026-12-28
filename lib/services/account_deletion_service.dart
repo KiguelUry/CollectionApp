@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'collection_local_cache.dart';
 import 'player_alias_service.dart';
 import 'profile_cache_service.dart';
+import 'discogs_token_store.dart';
 
 /// Suppression de compte : données Supabase puis déconnexion Auth.
 class AccountDeletionService {
@@ -17,5 +18,6 @@ class AccountDeletionService {
     await ProfileCacheService.instance.clear();
     await CollectionLocalCache.clearAll();
     await _client.auth.signOut();
+    await DiscogsTokenStore.clear();
   }
 }
