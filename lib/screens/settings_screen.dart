@@ -489,7 +489,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(
                   DiscogsTokenStore.hasToken
                       ? 'Configuré sur cet appareil'
-                      : 'Recommandé pour le scan de vinyles',
+                      : 'Facultatif : ton propre quota de recherche',
                 ),
                 onTap: () async {
                   if (await showDiscogsTokenDialog(context) && mounted) {

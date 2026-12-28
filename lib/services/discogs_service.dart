@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_brand.dart';
+import '../config/app_env.dart';
 import '../models/category_metadata.dart';
-import '../utils/keyed_catalog_proxy.dart';
+import '../utils/keyed_catalog_proxy.dart' show catalogUsesServerSecret;
 import '../utils/media_catalog_clean.dart';
 import 'catalog_unavailable_exception.dart';
 import 'discogs_token_store.dart';
@@ -26,7 +28,7 @@ class DiscogsService {
     return (t != null && t.isNotEmpty) ? t : null;
   }
 
-  /// Web sans jeton personnel : le Worker injecte `DISCOGS_TOKEN`.
+  /// Web sans jeton personnel : la fonction `discogs-api` injecte le sien.
   static bool get isConfigured => _token != null || catalogUsesServerSecret();
 
   static Map<String, String> get _headers {
@@ -52,31 +54,37 @@ class DiscogsService {
     return future;
   }
 
-  /// URL ayant reçu un 429 : le navigateur peut avoir gardé la réponse.
-  static final Set<String> _throttled = {};
-
-  /// Avec un jeton, appel direct : le proxy partage une IP que Discogs bride.
+  /// Web sans jeton personnel : Edge Function Supabase (Discogs bride l'IP du
+  /// Worker Cloudflare). Avec un jeton ou hors Web : appel direct.
   @visibleForTesting
-  static Uri requestUriFor(Uri url, {required bool web, required bool token}) =>
-      token ? url : catalogApiUri(url, web: web);
+  static Uri requestUriFor(Uri url, {required bool web, required bool token}) {
+    if (!web || token) return url;
+    final base = AppEnv.supabaseUrl.replaceAll(RegExp(r'/+$'), '');
+    return Uri.parse('$base/functions/v1/discogs-api')
+        .replace(queryParameters: {'url': url.toString()});
+  }
 
-  static Uri _requestUri(Uri url) {
+  /// La fonction n'accepte que les utilisateurs connectés.
+  static Map<String, String> get _relayHeaders {
+    final session = Supabase.instance.client.auth.currentSession;
+    return {
+      'Accept': 'application/json',
+      'apikey': AppEnv.supabaseAnonKey,
+      if (session != null) 'Authorization': 'Bearer ${session.accessToken}',
+    };
+  }
+
+  static Future<http.Response> _send(Uri url) {
     final uri = requestUriFor(url, web: kIsWeb, token: _token != null);
-    if (uri == url || !_throttled.contains(url.toString())) return uri;
-    return uri.replace(queryParameters: {
-      ...uri.queryParameters,
-      '_r': '${DateTime.now().millisecondsSinceEpoch}',
-    });
+    return http.get(uri, headers: uri == url ? _headers : _relayHeaders);
   }
 
   static Future<http.Response> _getOnce(Uri url) async {
-    var response = await http.get(_requestUri(url), headers: _headers);
+    var response = await _send(url);
     if (response.statusCode == 429) {
-      _throttled.add(url.toString());
       await Future<void>.delayed(const Duration(milliseconds: 1100));
-      response = await http.get(_requestUri(url), headers: _headers);
+      response = await _send(url);
     }
-    if (response.statusCode == 200) _throttled.remove(url.toString());
     return response;
   }
 

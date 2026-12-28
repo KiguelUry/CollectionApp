@@ -32,6 +32,14 @@ Future<Map<String, String>?> showMediaQuickSearchSheet(
   );
 }
 
+/// Code-barres contenu dans la saisie (8 à 14 chiffres, espaces et tirets
+/// tolérés), sinon null : la saisie est alors un nom d'artiste ou d'album.
+@visibleForTesting
+String? barcodeFromQuery(String query) {
+  final compact = query.replaceAll(RegExp(r'[\s-]'), '');
+  return RegExp(r'^\d{8,14}$').hasMatch(compact) ? compact : null;
+}
+
 class _MediaQuickSearchSheet extends StatefulWidget {
   final MediaFormat initialFormat;
   final VoidCallback? onManualEntry;
@@ -47,8 +55,8 @@ class _MediaQuickSearchSheet extends StatefulWidget {
 
 class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   late MediaFormat _format = widget.initialFormat;
-  final _artistController = TextEditingController();
-  final _titleController = TextEditingController();
+  final _queryController = TextEditingController();
+  String _lastQuery = '';
   final _debounce = DebouncedRunner();
   List<MediaAlbumGroup> _groups = [];
   bool _loading = false;
@@ -59,31 +67,43 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   String? _failedCode;
   CatalogUnavailableException? _failedIssue;
 
-  bool get _artistOnlyQuery {
-    final artist = _artistController.text.trim();
-    final title = _titleController.text.trim();
-    return artist.length >= 2 && title.isEmpty;
+  String get _query => _queryController.text.trim();
+
+  /// Propose la fiche artiste quand la saisie ressemble à un artiste trouvé.
+  bool get _showArtistEntry {
+    final q = _query.toLowerCase();
+    if (q.length < 2 || barcodeFromQuery(q) != null) return false;
+    if (_groups.isEmpty) return !_loading;
+    return _groups.any(
+      (g) => (g.representative['artist'] ?? '').toLowerCase().contains(q),
+    );
   }
 
   @override
   void initState() {
     super.initState();
-    _artistController.addListener(_scheduleSearch);
-    _titleController.addListener(_scheduleSearch);
+    _queryController.addListener(_scheduleSearch);
   }
 
   @override
   void dispose() {
-    _artistController.dispose();
-    _titleController.dispose();
+    _queryController.dispose();
     _debounce.dispose();
     super.dispose();
   }
 
   void _scheduleSearch() {
-    final artist = _artistController.text.trim();
-    final title = _titleController.text.trim();
-    if (artist.length < 2 && title.length < 2) {
+    final q = _query;
+    // Le contrôleur notifie aussi les déplacements du curseur.
+    if (q == _lastQuery) return;
+    _lastQuery = q;
+    final code = barcodeFromQuery(q);
+    // Un code encore incomplet n'est pas cherché : attendre 12 ou 13 chiffres.
+    final partialCode = RegExp(r'^[\d\s-]+$').hasMatch(q) &&
+        q.length > 4 &&
+        (code == null || (code.length != 12 && code.length != 13));
+    if (q.length < 2 || partialCode) {
+      _debounce.cancel();
       _searchGen++;
       setState(() {
         _groups = [];
@@ -99,15 +119,22 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   }
 
   Future<void> _search() async {
+    final q = _query;
+    if (q.length < 2) return;
+    final code = barcodeFromQuery(q);
+    if (code != null) {
+      await _lookupCode(code);
+      return;
+    }
     final gen = ++_searchGen;
     setState(() {
       _loading = true;
       _searched = true;
+      _failedCode = null;
     });
     try {
       final res = await MediaCatalogService.searchReleasesAdvanced(
-        artist: _artistController.text,
-        title: _titleController.text,
+        query: q,
         format: _format,
       );
       if (!mounted || gen != _searchGen) return;
@@ -128,11 +155,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   void _onFormatSelected(MediaFormat f) {
     if (_format == f) return;
     setState(() => _format = f);
-    final artist = _artistController.text.trim();
-    final title = _titleController.text.trim();
-    if (artist.length >= 2 || title.length >= 2 || _searched) {
-      _scheduleSearch();
-    }
+    if (_query.length >= 2) _search();
   }
 
   Future<void> _scanBarcode() async {
@@ -148,6 +171,8 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   }
 
   Future<void> _lookupCode(String code) async {
+    _debounce.cancel();
+    final gen = ++_searchGen;
     setState(() {
       _loading = true;
       _failedCode = null;
@@ -163,7 +188,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     } on CatalogUnavailableException catch (e) {
       issue = e;
     }
-    if (!mounted) return;
+    if (!mounted || gen != _searchGen) return;
     setState(() => _loading = false);
 
     if (album != null) {
@@ -183,7 +208,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
   }
 
   Future<void> _openArtist() async {
-    final name = _artistController.text.trim();
+    final name = _query;
     if (name.length < 2) return;
     final selected = await Navigator.push<Map<String, String>>(
       context,
@@ -268,14 +293,6 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: FilledButton.tonalIcon(
-              onPressed: _loading ? null : _scanBarcode,
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: const Text('Scanner un code-barres ou entrer un ISBN/EAN'),
-            ),
-          ),
           if (_failedCode != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -294,25 +311,12 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
-              controller: _artistController,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                hintText: 'Artiste',
-                prefixIcon: Icon(Icons.person_outline),
-                isDense: true,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              controller: _titleController,
+              controller: _queryController,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _search(),
               decoration: InputDecoration(
-                hintText: 'Titre d\'album',
-                prefixIcon: const Icon(Icons.album_outlined),
+                hintText: 'Artiste, album ou code-barres',
+                prefixIcon: const Icon(Icons.search_rounded),
                 isDense: true,
                 suffixIcon: _loading
                     ? const Padding(
@@ -324,8 +328,9 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
                         ),
                       )
                     : IconButton(
-                        icon: const Icon(Icons.search_rounded),
-                        onPressed: _search,
+                        tooltip: 'Scanner un code-barres',
+                        icon: const Icon(Icons.qr_code_scanner_rounded),
+                        onPressed: _scanBarcode,
                       ),
               ),
             ),
@@ -365,9 +370,8 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
     if (!_searched) {
       return EmptyState(
         icon: Icons.album_outlined,
-        title: 'Artiste et/ou titre',
-        message:
-            'Renseigne au moins 2 caractères, ou scanne / saisis un EAN.',
+        title: 'Que cherches-tu ?',
+        message: 'Un artiste, un album, ou le code-barres (saisi ou scanné).',
         iconColor: _format.color,
       );
     }
@@ -375,7 +379,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final showArtistEntry = _artistOnlyQuery;
+    final showArtistEntry = _showArtistEntry;
     if (_groups.isEmpty && !showArtistEntry) {
       return const EmptyState(
         icon: Icons.music_off_outlined,
@@ -392,7 +396,7 @@ class _MediaQuickSearchSheetState extends State<_MediaQuickSearchSheet> {
       itemBuilder: (context, i) {
         if (showArtistEntry && i == 0) {
           return _ArtistEntryTile(
-            name: _artistController.text.trim(),
+            name: _query,
             color: _format.color,
             onTap: _openArtist,
           );

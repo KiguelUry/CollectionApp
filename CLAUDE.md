@@ -13,7 +13,7 @@ Avant un gros chantier ou un brainstorming, lire `docs/FEATURES.md` (inventaire 
 - Si `cloudflare/paloma-catalog-proxy.js` change : le signaler clairement. Le Worker Cloudflare se redéploie à la main **avant** le push. Ne pas pousser en silence.
 - Web moderne : pas de `dart:html` ; I/O navigateur via `package:web` + `dart:js_interop`. Vérifier les contraintes PWA mobile : clavier IME, tactile, viewport `360×800`.
 - Ne pas committer `.env` racine. `web_deploy/` est un reliquat de l’ancien déploiement, plus utilisé : ne pas le régénérer ni le modifier.
-- Secrets catalogues (`DISCOGS_TOKEN`, `TMDB_API_KEY`, `REBRICKABLE_API_KEY`, `BGG_APPLICATION_TOKEN`, `RAWG_API_KEY`) : natif = `.env` local ; Web = Worker Cloudflare ou Edge Function, jamais le bundle. Exception voulue : le token Discogs **personnel** saisi dans les Paramètres (`DiscogsTokenStore`, stocké sur l’appareil) fait appeler Discogs en direct, car l’IP du Worker est saturée chez Discogs (429).
+- Secrets catalogues (`DISCOGS_TOKEN`, `TMDB_API_KEY`, `REBRICKABLE_API_KEY`, `BGG_APPLICATION_TOKEN`, `RAWG_API_KEY`) : natif = `.env` local ; Web = Worker Cloudflare ou Edge Function, jamais le bundle. Exception voulue : le token Discogs **personnel** saisi dans les Paramètres (`DiscogsTokenStore`, stocké sur l’appareil) fait appeler Discogs en direct. Sans lui, le Web passe par l’Edge Function `discogs-api` (l’IP du Worker est saturée chez Discogs, 429).
 - Logos TCGdex : uniquement l’URL fournie par l’API. Ne jamais inventer `assets.tcgdex.net/.../logo.webp`.
 - MusicBrainz : passer par `MusicbrainzGate` (1 requête / seconde). Discogs : debounce UI, dédoublonnage in-flight, un seul retry 429.
 
@@ -40,8 +40,8 @@ Avant un gros chantier ou un brainstorming, lire `docs/FEATURES.md` (inventaire 
 
 ## Catalogues (rappel de routage)
 
-- Worker Cloudflare : MangaDex, iTunes, Google Books, Open Library, BGG, Discogs, TMDB, Rebrickable, SWU-DB.
-- Edge Functions : `rawg-api` (JV), `bgg-api` (prix BGG Web et repli), `riftscribe-proxy` (Riftbound Web).
+- Worker Cloudflare : MangaDex, iTunes, Google Books, Open Library, BGG, TMDB, Rebrickable, SWU-DB.
+- Edge Functions : `discogs-api` (vinyles / CD Web), `rawg-api` (JV), `bgg-api` (prix BGG Web et repli), `riftscribe-proxy` (Riftbound Web).
 - Direct : MusicBrainz, TCGdex, Scryfall et autres APIs TCG CORS, Open Library, wiki Lego, AniList, iTunes films.
 - Détail des replis et TTL : `docs/ARCHITECTURE.md`.
 

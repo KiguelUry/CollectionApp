@@ -82,8 +82,8 @@ class _DiscogsTokenDialogState extends State<_DiscogsTokenDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Avec ton propre token (gratuit), les recherches et le scan de '
-              'vinyles utilisent ton quota. Sur Discogs : Settings → '
+              'Facultatif. Si la recherche de vinyles est saturée, ton propre '
+              'token (gratuit) te donne ton quota. Sur Discogs : Settings → '
               'Developers → « Generate new token ».',
             ),
             const SizedBox(height: 4),

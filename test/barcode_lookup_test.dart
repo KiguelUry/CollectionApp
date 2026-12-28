@@ -64,14 +64,15 @@ void main() {
     );
   });
 
-  test('token personnel : appel direct à Discogs, sans le proxy', () {
+  test('Web : relais Supabase, sauf avec un token personnel', () {
     final url = Uri.https('api.discogs.com', '/database/search', {'q': 'a'});
     final direct =
         DiscogsService.requestUriFor(url, web: true, token: true);
     final proxied =
         DiscogsService.requestUriFor(url, web: true, token: false);
     expect(direct.host, 'api.discogs.com');
-    expect(proxied.host, isNot('api.discogs.com'));
+    expect(proxied.path, endsWith('/functions/v1/discogs-api'));
+    expect(proxied.queryParameters['url'], url.toString());
   });
 
   test('token personnel envoyé puis effaçable', () async {

@@ -65,7 +65,7 @@ Hôtes JSON : MangaDex, iTunes, Google Books, Open Library, BoardGameGeek, Geekd
 Côté Dart Web :
 
 - `catalogApiUri` : Discogs, TMDB, Rebrickable, SWU-DB (clés retirées de l’URL client).
-- Discogs : avec un token personnel (Paramètres), appel direct sans proxy. Discogs compte le quota par IP et celle du Worker est souvent épuisée.
+- Discogs : Edge Function `discogs-api` (utilisateurs connectés, chemins en liste blanche, secret `DISCOGS_TOKEN`, déploiement sans « Verify JWT ») ; appel direct avec un token personnel. Le Worker n’est plus utilisé : son IP est bridée par Discogs.
 - `buildCatalogProxyUri` : BGG XML / galerie, et imports `steamcommunity.com` — **ce dernier hôte n’est pas dans l’allowlist Worker**.
 - `proxiedCatalogUri` : MangaDex, iTunes livres, Google Books, et quelques couvertures.
 
