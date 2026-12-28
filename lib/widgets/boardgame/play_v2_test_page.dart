@@ -15,6 +15,7 @@ import '../../utils/player_play_counts.dart';
 import '../boardgame_play_history_panel.dart' show BoardgameTemplateFields;
 import '../boardgame_score_grid_editor.dart';
 import '../play_versus_scene.dart';
+import 'namesake_dialog.dart';
 import 'play_v2_end_page.dart';
 
 /// Essai du nouvel écran de partie. **N'écrit jamais dans la base** : les
@@ -644,35 +645,12 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         people.where((n) => _canonical(n) == wanted).firstOrNull;
     if (known == null) return typed;
 
-    var count = 0;
-    DateTime? last;
-    for (final e in _playStats.entries) {
-      if (_canonical(e.key) != wanted) continue;
-      count += e.value.count;
-      if (last == null || e.value.last.isAfter(last)) last = e.value.last;
+    var games = await loadAllGameSessions();
+    if (games.isEmpty) {
+      games = [(title: widget.item.title, sessions: _sessions)];
     }
-    final same = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('« $known » existe déjà'),
-        content: Text(
-          last == null
-              ? 'Est-ce la même personne ?'
-              : '$count partie${count > 1 ? 's' : ''}, la dernière le '
-                  '${DateFormat('d MMMM yyyy', 'fr_FR').format(last)}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Quelqu’un d’autre'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('C’est la même personne'),
-          ),
-        ],
-      ),
-    );
+    if (!mounted) return null;
+    final same = await showNamesakeDialog(context, name: known, games: games);
     if (same == null || !mounted) return null;
     if (same) return known;
 

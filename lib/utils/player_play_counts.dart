@@ -27,3 +27,17 @@ Future<Map<String, PlayerPlayStat>> loadPlayerPlayStats() async {
   } catch (_) {}
   return out;
 }
+
+typedef GameSessions = ({String title, List<BoardgamePlaySession> sessions});
+
+/// Parties de tous les jeux, lecture seule ; vide si indisponible.
+Future<List<GameSessions>> loadAllGameSessions() async {
+  try {
+    return [
+      for (final item in await GlobalPlayHistoryService().fetchBoardgameItems())
+        (title: item.title, sessions: parseBoardgamePlays(item.metadata)),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}

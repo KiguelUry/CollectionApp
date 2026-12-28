@@ -73,6 +73,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Ajouter'));
       await tester.pumpAndSettle();
       expect(find.text('« Kiki » existe déjà'), findsOneWidget);
+      expect(find.textContaining('souvent avec Ghighi'), findsOneWidget);
+      expect(find.textContaining(': Sea Salt & Paper 🏆'), findsOneWidget);
       await tester.tap(find.text('Quelqu’un d’autre'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Ajouter'));
