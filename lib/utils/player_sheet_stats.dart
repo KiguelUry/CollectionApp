@@ -54,7 +54,7 @@ class PlayerSheetStats {
         }
       }
 
-      final winners = _winners(s, key);
+      final winners = winnersOf(s, key);
       if (winners.contains(me)) wins++;
       for (final other in people.keys) {
         if (other == me) continue;
@@ -86,8 +86,8 @@ class PlayerSheetStats {
     );
   }
 
-  /// Gagnants d'une partie, équipes dépliées en joueurs.
-  static Set<String> _winners(
+  /// Gagnants d’une partie (clés), équipes dépliées en joueurs.
+  static Set<String> winnersOf(
     BoardgamePlaySession s,
     String Function(String) key,
   ) {

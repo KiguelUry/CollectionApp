@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import '../utils/platform_input.dart';
@@ -13,7 +14,11 @@ import '../services/play_share_service.dart';
 import '../services/player_alias_service.dart';
 import '../utils/player_sheet_stats.dart';
 import '../widgets/boardgame/player_sheet_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../widgets/boardgame/play_filter_bar.dart';
+import '../widgets/boardgame/play_result_tags.dart';
+import '../widgets/boardgame/player_face.dart';
 import '../widgets/boardgame/play_v2_test_page.dart';
 import '../widgets/boardgame_play_history_panel.dart';
 import '../widgets/boardgame_ranking_panel.dart';
@@ -65,6 +70,8 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   final _expanded = <String>{};
   String? _rankingGame;
   String? _playerPick;
+  Map<String, PlayerPhoto> _photos = const {};
+  Map<String, int> _favourites = const {};
   String? _gamePick;
   bool _mobileActionsCompact = false;
   /// false = filtre ami actif ; true = toutes les parties.
@@ -93,6 +100,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     PlayerAliasService.instance.ensureLoaded().then((_) {
       if (mounted) setState(() {});
     });
+    if (widget.trial) unawaited(_loadFaces());
     final seeded = widget.initialEntries;
     if (seeded != null) {
       _entries = List<GlobalPlayHistoryEntry>.from(seeded);
@@ -107,6 +115,21 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
       _loading = false;
     }
     unawaited(_load(silent: cached != null && cached.isNotEmpty));
+  }
+
+  /// Couleurs préférées (essai) puis photos des comptes reliés.
+  Future<void> _loadFaces() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final raw = prefs.getString('parties_v2_favcolors');
+      if (raw != null && mounted) {
+        setState(
+          () => _favourites = Map<String, int>.from(jsonDecode(raw) as Map),
+        );
+      }
+    } catch (_) {}
+    final faces = await loadPlayerPhotos();
+    if (mounted) setState(() => _photos = faces.photos);
   }
 
   @override
@@ -176,18 +199,20 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     CollectionItem item, {
     BoardgamePlaySession? initial,
     BoardgamePlaySession? rematch,
-  }) =>
-      Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => PlayV2TestPage(
-            item: item,
-            initial: initial,
-            rematch: rematch,
-          ),
+  }) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PlayV2TestPage(
+          item: item,
+          initial: initial,
+          rematch: rematch,
         ),
-      );
+      ),
+    );
+    if (mounted) await _loadFaces();
+  }
 
   Future<void> _load({bool silent = false}) async {
     if (widget.initialEntries != null) {
@@ -852,6 +877,14 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                     title: group.title,
                     imageUrl: group.imageUrl,
                     nested: true,
+                    result: widget.trial
+                        ? PlayResultTags(
+                            session: entry.session,
+                            photos: _photos,
+                            favourites: _favourites,
+                            onPlayer: _openPlayer,
+                          )
+                        : null,
                     onTap: () => _openEntry(entry),
                     onRelaunch:
                         _friendScoped ? null : () => _relaunchEntry(entry),
@@ -1219,7 +1252,11 @@ class _EntryTile extends StatefulWidget {
   final String? imageUrl;
   final bool nested;
 
+  /// Remplace les scores, le gagnant et « x joueurs » (essai 2.0).
+  final Widget? result;
+
   const _EntryTile({
+    this.result,
     required this.entry,
     required this.dateFmt,
     required this.title,
@@ -1337,14 +1374,20 @@ class _EntryTileState extends State<_EntryTile> {
                         ),
                       ),
                     ],
-                    if (scores != null && scores.isNotEmpty) ...[
+                    if (widget.result != null) ...[
+                      const SizedBox(height: 8),
+                      widget.result!,
+                    ],
+                    if (widget.result == null &&
+                        scores != null &&
+                        scores.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
                         scores,
                         style: const TextStyle(fontSize: 13),
                       ),
                     ],
-                    if (hasWinner) ...[
+                    if (widget.result == null && hasWinner) ...[
                       const SizedBox(height: 6),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -1378,7 +1421,7 @@ class _EntryTileState extends State<_EntryTile> {
                         ),
                       ),
                     ],
-                    if (players.isNotEmpty) ...[
+                    if (widget.result == null && players.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       if (_playersExpanded)
                         Wrap(

@@ -87,6 +87,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Carte dépliée : une étiquette par joueur, sans « x joueurs ».
+    await tester.tap(find.text('1 partie jouée'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tag-Kiki')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tag-ghi')), findsOneWidget);
+    expect(find.text('2 joueurs'), findsNothing);
+    expect(tester.takeException(), isNull);
+
     await tester.tap(find.text('Classement'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('filter_players')), findsOneWidget);
