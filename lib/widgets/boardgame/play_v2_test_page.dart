@@ -16,6 +16,7 @@ import '../boardgame_play_history_panel.dart' show BoardgameTemplateFields;
 import '../boardgame_score_grid_editor.dart';
 import '../play_versus_scene.dart';
 import 'namesake_dialog.dart';
+import 'player_face.dart';
 import 'play_v2_end_page.dart';
 
 /// Essai du nouvel écran de partie. **N'écrit jamais dans la base** : les
@@ -55,8 +56,19 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   var _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
   late final List<BoardgamePlaySession> _sessions =
       parseBoardgamePlays(widget.item.metadata);
-  late final List<NamedScorePreset> _presets =
+  late final List<NamedScorePreset> _itemPresets =
       NamedScorePreset.listFrom(widget.item.metadata);
+  /// Feuilles enregistrées pendant l'essai : sur cet appareil seulement.
+  List<NamedScorePreset> _localPresets = const [];
+  Map<String, PlayerPhoto> _photos = const {};
+  final _sheetName = TextEditingController();
+
+  List<NamedScorePreset> get _presets => [
+        ..._localPresets,
+        for (final p in _itemPresets)
+          if (!_localPresets.any((l) => l.name == p.name)) p,
+      ];
+  String get _sheetsKey => 'parties_v2_sheets_${widget.item.id}';
   late BoardgameScoreGrid _grid;
   late BoardgameConfrontationType _confrontation;
   late BoardgameWinCondition _win;
@@ -160,6 +172,16 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       };
       wayset = WinWaySet(ways: [for (final n in names) WinWay(n)]);
     }
+    var local = const <NamedScorePreset>[];
+    try {
+      final raw = prefs.getString(_sheetsKey);
+      if (raw != null) {
+        local = [
+          for (final p in jsonDecode(raw) as List)
+            ?NamedScorePreset.fromJson(p),
+        ];
+      }
+    } catch (_) {}
     BoardgamePlaySession? draft;
     var draftWays = const <String>[];
     if (widget.initial == null && widget.rematch == null) {
@@ -174,6 +196,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
     if (!mounted) return;
     super.setState(() {
+      _localPresets = local;
       _wayset = wayset;
       if (draft != null) {
         _apply(draft, null);
@@ -184,8 +207,56 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
       }
     });
+    _syncFromEditor();
     final stats = await loadPlayerPlayStats();
     if (mounted) super.setState(() => _playStats = stats);
+    final photos = await loadPlayerPhotos();
+    if (mounted) super.setState(() => _photos = photos);
+  }
+
+  /// L'éditeur attribue les couleurs : les reprendre dès qu'il est monté.
+  void _syncFromEditor() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final live = _gridKey.currentState?.buildGrid();
+      if (mounted && live != null) super.setState(() => _grid = live);
+    });
+  }
+
+  PlayerPhoto? _photoOf(String name) =>
+      _photos[PlayerAliasService.instance.identityFor(name)?.id];
+
+  Future<void> _storeSheets(List<NamedScorePreset> sheets) async {
+    setState(() => _localPresets = sheets);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _sheetsKey,
+      jsonEncode([for (final p in sheets) p.toJson()]),
+    );
+  }
+
+  Future<void> _saveSheet() async {
+    final name = _sheetName.text.trim().isEmpty
+        ? _presetName ?? ''
+        : _sheetName.text.trim();
+    if (name.isEmpty) return;
+    _sheetName.clear();
+    setState(() => _presetName = name);
+    await _storeSheets([
+      NamedScorePreset(
+        name: name,
+        confrontation: _confrontation,
+        template: _template,
+      ),
+      for (final p in _localPresets)
+        if (p.name != name) p,
+    ]);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Feuille « $name » gardée sur cet appareil (essai).'),
+        ),
+      );
+    }
   }
 
   /// Toute modification est gardée : fermer l'écran met la partie en pause.
@@ -227,6 +298,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _resumed = false;
       _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
     });
+    _syncFromEditor();
   }
 
   @override
@@ -238,6 +310,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     _notes.dispose();
     _target.dispose();
     _newName.dispose();
+    _sheetName.dispose();
     _newWay.dispose();
     super.dispose();
   }
@@ -407,6 +480,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _forcedWinner = null;
       _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
     });
+    _syncFromEditor();
   }
 
   BoardgameScoreGrid get _liveGrid =>
@@ -421,6 +495,13 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     );
   }
 
+  Widget _face(String name, Color color, double size) => PlayerFace(
+        name: name,
+        photo: _photoOf(name),
+        color: color,
+        size: size,
+      );
+
   List<VersusFighter> _fighters(BoardgameScoreGrid grid) {
     Color color(int? index, int fallback) => kBoardgameColumnPalette[
         (index ?? fallback) % kBoardgameColumnPalette.length];
@@ -433,20 +514,31 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       if (_useTeams && team.isNotEmpty) {
         teams.putIfAbsent(team, () {
           final members = <String>[];
+          final tint = color(grid.teamColorMap[team], fighters.length);
           fighters.add(VersusFighter(
             name: team,
-            color: color(grid.teamColorMap[team], fighters.length),
+            color: tint,
             members: members,
+            // La liste se remplit ensuite : construite à l'affichage.
+            avatar: Builder(
+              builder: (_) => Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                children: [for (final m in members) _face(m, tint, 40)],
+              ),
+            ),
           ));
           return members;
         }).add(name);
       } else {
+        final tint = color(
+          i < grid.playerColors.length ? grid.playerColors[i] : null,
+          i,
+        );
         fighters.add(VersusFighter(
           name: name,
-          color: color(
-            i < grid.playerColors.length ? grid.playerColors[i] : null,
-            i,
-          ),
+          color: tint,
+          avatar: _face(name, tint, 56),
         ));
       }
     }
@@ -464,19 +556,41 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (picked != null && mounted) setState(() => _date = picked);
   }
 
-  Widget _sheetFields() => BoardgameTemplateFields(
-        template: _template,
-        onChanged: (next) {
-          final editor = _gridKey.currentState;
-          editor?.setLineSpecs(next.lines);
-          setState(() {
-            _template = BoardgameScoreTemplate(
-              lines: editor?.lineSpecs() ?? next.lines,
-              rules: next.rules,
-              matchAll: next.matchAll,
-            );
-          });
-        },
+  Widget _sheetFields() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          BoardgameTemplateFields(
+            template: _template,
+            onChanged: (next) {
+              final editor = _gridKey.currentState;
+              editor?.setLineSpecs(next.lines);
+              setState(() {
+                _template = BoardgameScoreTemplate(
+                  lines: editor?.lineSpecs() ?? next.lines,
+                  rules: next.rules,
+                  matchAll: next.matchAll,
+                );
+              });
+            },
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _sheetName,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: _presetName == null
+                  ? 'Nom de la feuille à enregistrer'
+                  : 'Nouveau nom (vide : mettre à jour « $_presetName »)',
+              suffixIcon: IconButton(
+                tooltip: 'Enregistrer la feuille',
+                icon: const Icon(Icons.save_outlined),
+                onPressed: _saveSheet,
+              ),
+            ),
+            onSubmitted: (_) => _saveSheet(),
+          ),
+        ],
       );
 
   Widget _rulesPanel() {
@@ -521,9 +635,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                         ),
                     ChoiceChip(
                       label: const Text('Feuille personnalisée'),
-                      selected:
-                          _win == BoardgameWinCondition.customTemplate &&
-                              _presetName == null,
+                      selected: _win == BoardgameWinCondition.customTemplate,
                       onSelected: (_) => apply(() {
                         _win = BoardgameWinCondition.customTemplate;
                         _presetName = null;
@@ -546,8 +658,14 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                     runSpacing: 8,
                     children: [
                       for (final p in _presets)
-                        ChoiceChip(
+                        InputChip(
                           label: Text(p.name),
+                          onDeleted: _localPresets.contains(p)
+                              ? () => _storeSheets(
+                                    [..._localPresets]..remove(p),
+                                  )
+                              : null,
+                          showCheckmark: true,
                           selected: _win == BoardgameWinCondition.customTemplate &&
                               _presetName == p.name,
                           onSelected: (_) => apply(() {
@@ -560,6 +678,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                     ],
                   ),
                 ],
+                if (_win == BoardgameWinCondition.customTemplate)
+                  _sheetFields(),
                 if (_needsTarget) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -786,6 +906,10 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             )
           else
             const SizedBox(width: 14),
+          if (_photoOf(name) != null) ...[
+            _face(name, color, 28),
+            const SizedBox(width: 6),
+          ],
           Text(
             name,
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
@@ -943,6 +1067,9 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
 
     Widget suggestion(String name) => ActionChip(
+          avatar: _photoOf(name) == null
+              ? null
+              : _face(name, Theme.of(context).colorScheme.outline, 24),
           label: Text(name),
           labelPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           onPressed: () => _togglePlayer(name),
@@ -1149,8 +1276,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             ),
           ],
         ),
-        if (_win == BoardgameWinCondition.customTemplate &&
-            _template.hasRules) ...[
+        if (_win == BoardgameWinCondition.customTemplate) ...[
           ..._sheetConditions(grid),
           Align(
             alignment: Alignment.centerLeft,
@@ -1163,7 +1289,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
               label: const Text('Modifier la feuille'),
             ),
           ),
-          if (_sheetOpen) _sheetFields(),
+          if (_sheetOpen && !_rulesOpen) _sheetFields(),
         ],
         Wrap(
           spacing: 8,
@@ -1407,9 +1533,6 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                         ),
                       ),
                     _rulesLine(),
-                    if (_win == BoardgameWinCondition.customTemplate &&
-                        !_template.hasRules)
-                      _sheetFields(),
                     _playerPicker(),
                     const SizedBox(height: 8),
                   ],

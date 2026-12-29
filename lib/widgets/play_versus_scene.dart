@@ -6,7 +6,11 @@ class VersusFighter {
   final Color color;
   final List<String> members;
 
+  /// Remplace le rond à initiale (photo, pion, membres de l'équipe).
+  final Widget? avatar;
+
   const VersusFighter({
+    this.avatar,
     required this.name,
     required this.color,
     this.members = const [],
@@ -189,6 +193,7 @@ class _FighterCard extends StatelessWidget {
                           )
                         : null,
                   ),
+                  fighter.avatar ??
                   CircleAvatar(
                     radius: large ? 30 : 20,
                     backgroundColor: color,

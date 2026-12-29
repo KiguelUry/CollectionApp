@@ -89,6 +89,40 @@ void main() {
       expect(find.text('>= 4 catégories (valeur >= 1)'), findsNothing);
       expect(tester.takeException(), isNull);
 
+      // La feuille perso est bien cochée, et s'enregistre sur l'appareil.
+      final chip = find.text('Chacun pour soi · Feuille perso « 2 joueurs »');
+      await tester.scrollUntilVisible(
+        chip,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'Feuille personnalisée'),
+            )
+            .selected,
+        isTrue,
+      );
+      final name = find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            (w.decoration?.labelText?.startsWith('Nouveau nom') ?? false),
+      );
+      await show(name);
+      await tester.enterText(name, 'Duel');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('parties_v2_sheets_i1'), contains('Duel'));
+      // Laisser disparaître le message avant de toucher le bas de l'écran.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
       // Partie déjà enregistrée rejouée : elle ne compte qu'une fois.
       final finish = find.text('Finir la partie');
       await show(finish);

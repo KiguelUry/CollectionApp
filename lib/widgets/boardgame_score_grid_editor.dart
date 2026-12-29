@@ -864,6 +864,55 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
     );
   }
 
+  int? _teamPalette;
+
+  /// Couleur au choix ; l'équipe qui l'avait reçoit l'ancienne.
+  Widget _teamSwatches(String team) {
+    final current = _teamColorIndices[team];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (var i = 0; i < kBoardgameColumnPalette.length; i++)
+            InkWell(
+              key: ValueKey('team_swatch_$i'),
+              onTap: () {
+                setState(() {
+                  if (current != null) {
+                    for (final other in _plans) {
+                      if (other.name != team &&
+                          _teamColorIndices[other.name] == i) {
+                        _applyTeamColor(other.name, current);
+                      }
+                    }
+                  }
+                  _applyTeamColor(team, i);
+                  _teamPalette = null;
+                });
+                _localRefresh();
+              },
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: kBoardgameColumnPalette[i],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    width: 2.5,
+                    color: current == i
+                        ? Theme.of(context).colorScheme.onSurface
+                        : Colors.transparent,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _teamCard(int index, ColorScheme scheme) {
     final plan = _plans[index];
     final color = _teamColorIndices[plan.name];
@@ -893,6 +942,13 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
               children: [
                 InkWell(
                   onTap: () {
+                    if (widget.hideRoster) {
+                      setState(
+                        () => _teamPalette =
+                            _teamPalette == index ? null : index,
+                      );
+                      return;
+                    }
                     final next = _pickNextColorIndex();
                     if (next < 0) return;
                     setState(() => _applyTeamColor(plan.name, next));
@@ -920,6 +976,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
                 ),
               ],
             ),
+            if (_teamPalette == index) _teamSwatches(plan.name),
             const SizedBox(height: 6),
             if (!widget.hideRoster) Row(
               children: [
