@@ -23,7 +23,7 @@ import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
 import 'import_duplicates_screen.dart';
-import 'parties_v2_screen.dart';
+import 'global_play_history_screen.dart';
 import 'privacy_visibility_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -554,7 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const PartiesV2Screen()),
+                  MaterialPageRoute(builder: (_) => const GlobalPlayHistoryScreen(trial: true)),
                 ),
               ),
             ],

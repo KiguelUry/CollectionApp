@@ -11,6 +11,8 @@ import '../services/bgg_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/play_share_service.dart';
 import '../services/player_alias_service.dart';
+import '../widgets/boardgame/play_filter_bar.dart';
+import '../widgets/boardgame/play_v2_test_page.dart';
 import '../widgets/boardgame_play_history_panel.dart';
 import '../widgets/boardgame_ranking_panel.dart';
 import '../widgets/bgg_network_image.dart';
@@ -33,6 +35,9 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
   /// Lecture seule (profil ami) : pas de FAB / suppression.
   final bool readOnly;
 
+  /// Essai « Parties 2.0 » : mêmes écrans, mais aucune partie n'est écrite.
+  final bool trial;
+
   const GlobalPlayHistoryScreen({
     super.key,
     this.playerNameFilter,
@@ -40,6 +45,7 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
     this.startShowAllPlays = false,
     this.initialEntries,
     this.readOnly = false,
+    this.trial = false,
   });
 
   @override
@@ -48,7 +54,7 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
 }
 
 class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
-  final _service = GlobalPlayHistoryService();
+  late final _service = GlobalPlayHistoryService();
   final _searchController = TextEditingController();
   bool _loading = true;
   int _tabIndex = 0;
@@ -56,6 +62,8 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   List<GlobalPlayHistoryGroup> _groups = [];
   final _expanded = <String>{};
   String? _rankingGame;
+  String? _playerPick;
+  String? _gamePick;
   bool _mobileActionsCompact = false;
   /// false = filtre ami actif ; true = toutes les parties.
   late bool _showAllPlays = widget.startShowAllPlays;
@@ -119,13 +127,65 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     ];
   }
 
+  String _personKey(String name) =>
+      PlayerAliasService.instance.canonical(name).trim().toLowerCase();
+
   List<GlobalPlayHistoryGroup> get _visibleGroups {
     final q = _searchController.text.trim().toLowerCase();
-    if (q.isEmpty) return _groups;
-    return _groups
-        .where((g) => g.title.toLowerCase().contains(q))
-        .toList();
+    var groups = _groups;
+    final player = _playerPick;
+    if (player != null) {
+      final wanted = _personKey(player);
+      groups = groupPlayHistoryEntries([
+        for (final e in _entries)
+          if (e.session.players.any((p) => _personKey(p) == wanted)) e,
+      ]);
+    }
+    if (_gamePick != null) {
+      groups = groups.where((g) => g.title == _gamePick).toList();
+    }
+    if (q.isEmpty) return groups;
+    return groups.where((g) => g.title.toLowerCase().contains(q)).toList();
   }
+
+  /// Joueurs de l'historique, les plus fréquents d'abord.
+  List<String> get _pickablePlayers {
+    final counts = <String, int>{};
+    for (final e in _entries) {
+      for (final p in e.session.players) {
+        if (p.trim().isEmpty) continue;
+        final name = PlayerAliasService.instance.canonical(p.trim());
+        counts[name] = (counts[name] ?? 0) + 1;
+      }
+    }
+    return counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  }
+
+  List<({String title, String? imageUrl})> get _pickableGames {
+    final seen = <String>{};
+    return [
+      for (final g in _groups)
+        if (seen.add(g.title)) (title: g.title, imageUrl: g.imageUrl),
+    ];
+  }
+
+  Future<void> _openTrial(
+    CollectionItem item, {
+    BoardgamePlaySession? initial,
+    BoardgamePlaySession? rematch,
+  }) =>
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => PlayV2TestPage(
+            item: item,
+            initial: initial,
+            rematch: rematch,
+          ),
+        ),
+      );
 
   Future<void> _load({bool silent = false}) async {
     if (widget.initialEntries != null) {
@@ -203,6 +263,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   Future<void> _openEntry(GlobalPlayHistoryEntry entry) async {
     final item = await _itemForEntry(entry);
     if (!mounted) return;
+    if (widget.trial) return _openTrial(item, initial: entry.session);
     final edited = await Navigator.push<BoardgamePlaySession>(
       context,
       MaterialPageRoute(
@@ -223,6 +284,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   Future<void> _relaunchEntry(GlobalPlayHistoryEntry entry) async {
     final item = await _itemForEntry(entry);
     if (!mounted) return;
+    if (widget.trial) return _openTrial(item, rematch: entry.session);
     final session = await Navigator.push<BoardgamePlaySession>(
       context,
       MaterialPageRoute(
@@ -312,6 +374,9 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   Future<void> _addSession() async {
     final picked = await _pickGame();
     if (picked == null || !mounted) return;
+    if (widget.trial) {
+      return _openTrial(picked.owned ? picked.item! : picked.orphanItem);
+    }
 
     final session = await Navigator.push<BoardgamePlaySession>(
       context,
@@ -451,7 +516,9 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
         title: Text(
           !_showAllPlays && widget.filterTitle != null
               ? widget.filterTitle!
-              : 'Historique des parties',
+              : widget.trial
+                  ? 'Parties 2.0 · essai'
+                  : 'Historique des parties',
         ),
         actions: [
           if (compactActions) ...[
@@ -487,6 +554,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           : _GlobalPlayHistoryLayout(
               gameCount: _groups.length,
               playCount: allSessions.length,
+              gamesTitle: widget.trial ? 'Jeux joués' : 'Jeux distincts',
               topPlayed: topPlayed.take(5).toList(),
               onOpenTopGame: (title) {
                 setState(() {
@@ -544,7 +612,20 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                         setState(() => _tabIndex = s.first),
                   ),
                 ),
-                if (_tabIndex == 0 && _groups.isNotEmpty)
+                if (widget.trial && _tabIndex == 0 && _groups.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: PlayFilterBar(
+                      search: _searchController,
+                      players: _pickablePlayers,
+                      games: _pickableGames,
+                      player: _playerPick,
+                      game: _gamePick,
+                      onPlayer: (v) => setState(() => _playerPick = v),
+                      onGame: (v) => setState(() => _gamePick = v),
+                    ),
+                  )
+                else if (_tabIndex == 0 && _groups.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: TextField(
@@ -672,31 +753,63 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     if (_visibleGroups.isEmpty) {
       return Center(
         child: Text(
-          'Aucun jeu ne correspond à « ${_searchController.text.trim()} ».',
+          _searchController.text.trim().isEmpty
+              ? 'Aucune partie avec ces filtres.'
+              : 'Aucun jeu ne correspond à « ${_searchController.text.trim()} ».',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.grey.shade600),
         ),
       );
     }
+    final groups = _visibleGroups;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-        itemCount: _visibleGroups.length,
+        itemCount: groups.length,
         itemBuilder: (context, index) {
-          final group = _visibleGroups[index];
+          final group = groups[index];
           final expanded = _expanded.contains(group.streakKey);
+          Widget dated(Widget child) {
+            if (!widget.trial) return child;
+            final date = group.entries.first.session.date;
+            final previous =
+                index == 0 ? null : groups[index - 1].entries.first.session.date;
+            if (previous != null &&
+                previous.year == date.year &&
+                previous.month == date.month) {
+              return child;
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                  child: Text(
+                    DateFormat('MMMM yyyy', 'fr_FR').format(date),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            );
+          }
 
           if (!expanded) {
-            return _StreakTile(
-              group: group,
-              onTap: () => setState(() => _expanded.add(group.streakKey)),
-              onOpenGame: () => _openGameDetail(group.entries.first),
+            return dated(
+              _StreakTile(
+                group: group,
+                onTap: () => setState(() => _expanded.add(group.streakKey)),
+                onOpenGame: () => _openGameDetail(group.entries.first),
+              ),
             );
           }
 
           if (expanded) {
-            return Column(
+            return dated(Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _StreakTile(
@@ -716,17 +829,18 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                     onTap: () => _openEntry(entry),
                     onRelaunch:
                         _friendScoped ? null : () => _relaunchEntry(entry),
-                    onAttach: _friendScoped
+                    onAttach: _friendScoped || widget.trial
                         ? null
                         : (entry.isOrphan
                             ? () => _attachOrphan(entry)
                             : null),
-                    onDelete:
-                        _friendScoped ? null : () => _deleteEntry(entry),
+                    onDelete: _friendScoped || widget.trial
+                        ? null
+                        : () => _deleteEntry(entry),
                     onOpenGame: () => _openGameDetail(entry),
                   ),
               ],
-            );
+            ));
           }
           return const SizedBox.shrink();
         },
@@ -1044,7 +1158,9 @@ class _StreakTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: ListTile(
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
         leading: _historyThumb(
           group.imageUrl,
           size: _thumbSize(context),
@@ -1059,6 +1175,7 @@ class _StreakTile extends StatelessWidget {
         ),
         trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
         onTap: onTap,
+      ),
       ),
     );
   }
@@ -1340,6 +1457,7 @@ class _GlobalPlayHistoryLayout extends StatelessWidget {
 
   final int gameCount;
   final int playCount;
+  final String gamesTitle;
   final List<_PlayHistoryTopGame> topPlayed;
   final VoidCallback onOpenIdentities;
   final VoidCallback onOpenDraw;
@@ -1349,6 +1467,7 @@ class _GlobalPlayHistoryLayout extends StatelessWidget {
   const _GlobalPlayHistoryLayout({
     required this.gameCount,
     required this.playCount,
+    required this.gamesTitle,
     required this.topPlayed,
     required this.onOpenIdentities,
     required this.onOpenDraw,
@@ -1575,7 +1694,7 @@ class _GlobalPlayHistoryLayout extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     statCard(
-                      title: 'Jeux distincts',
+                      title: gamesTitle,
                       value: '$gameCount',
                       icon: Icons.extension_outlined,
                       caption: 'Historique global',

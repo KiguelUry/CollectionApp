@@ -175,7 +175,7 @@ class PlayV2EndPage extends StatelessWidget {
                         ),
                       ),
                     if (record != null) fact(Icons.star_rounded, record),
-                    if (duel != null) fact(Icons.sports_kabaddi_rounded, duel),
+                    if (duel != null) fact(Icons.compare_arrows_rounded, duel),
                     const SizedBox(height: 28),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(

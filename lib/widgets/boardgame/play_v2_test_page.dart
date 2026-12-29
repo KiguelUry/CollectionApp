@@ -65,6 +65,12 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   bool _finished = false;
   String? _forcedWinner;
   bool? _coopWon;
+  bool _rulesOpen = false;
+  bool _waysOpen = false;
+  bool _othersOpen = false;
+  bool _newOpen = false;
+  final _newName = TextEditingController();
+  final _newWay = TextEditingController();
 
   String get _waysKey => 'parties_v2_winset_${widget.item.id}';
   String get _draftKey => 'parties_v2_draft_${widget.item.id}';
@@ -207,6 +213,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
     _notes.dispose();
     _target.dispose();
+    _newName.dispose();
+    _newWay.dispose();
     super.dispose();
   }
 
@@ -258,136 +266,104 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     await prefs.setString(_waysKey, _wayset.encode());
   }
 
-  Future<void> _editWays() async {
-    var typed = '';
-    final field = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          void change(List<WinWay> ways, [int? needed]) {
-            setState(() {
-              _wayset = WinWaySet(
-                ways: ways,
-                needed: needed ?? _wayset.needed,
-              );
-              _checked.retainAll(ways.map((w) => w.name));
-            });
-            _storeWays();
-            setSheet(() {});
-          }
+  void _changeWays(List<WinWay> ways, [int? needed]) {
+    setState(() {
+      _wayset = WinWaySet(ways: ways, needed: needed ?? _wayset.needed);
+      _checked.retainAll(ways.map((w) => w.name));
+    });
+    _storeWays();
+  }
 
-          void add() {
-            final name = typed.trim();
-            if (name.isEmpty || _wayset.ways.any((w) => w.name == name)) return;
-            change([..._wayset.ways, WinWay(name)]);
-            typed = '';
-            field.clear();
-          }
+  void _addWay() {
+    final name = _newWay.text.trim();
+    if (name.isEmpty || _wayset.ways.any((w) => w.name == name)) return;
+    _newWay.clear();
+    _changeWays([..._wayset.ways, WinWay(name)]);
+  }
 
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              16 + MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _waysPanel() => _panel(
+        children: [
+          for (final (i, way) in _wayset.ways.indexed)
+            Row(
               children: [
-                Text(
-                  'Façons de gagner à ${widget.item.title}',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                Expanded(
+                  child: Text(
+                    way.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                for (final (i, way) in _wayset.ways.indexed)
-                  Card(
-                    child: ListTile(
-                      title: Text(way.name),
-                      subtitle: DropdownButton<WinWayKind>(
-                        value: way.kind,
-                        isExpanded: true,
-                        underline: const SizedBox.shrink(),
-                        items: [
-                          for (final k in WinWayKind.values)
-                            DropdownMenuItem(value: k, child: Text(k.label)),
-                        ],
-                        onChanged: (k) {
-                          final next = [..._wayset.ways];
-                          next[i] = WinWay(way.name, k ?? way.kind);
-                          change(next);
-                        },
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Supprimer',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () =>
-                            change([..._wayset.ways]..removeAt(i)),
-                      ),
-                    ),
-                  ),
-                if (_wayset.hasGroup)
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Combien il en faut (hors « seule »)'),
-                      ),
-                      IconButton(
-                        onPressed: () =>
-                            change(_wayset.ways, _wayset.minimum - 1),
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                      Text(
-                        '${_wayset.minimum}',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () =>
-                            change(_wayset.ways, _wayset.minimum + 1),
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: field,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    labelText: 'Nouvelle façon (ex. Conquête)',
-                    suffixIcon: IconButton(
-                      tooltip: 'Ajouter',
-                      icon: const Icon(Icons.add),
-                      onPressed: add,
-                    ),
-                  ),
-                  onChanged: (v) => typed = v,
-                  onSubmitted: (_) => add(),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () {
-                    add();
-                    Navigator.pop(ctx);
+                DropdownButton<WinWayKind>(
+                  value: way.kind,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final k in WinWayKind.values)
+                      DropdownMenuItem(value: k, child: Text(k.label)),
+                  ],
+                  onChanged: (k) {
+                    final next = [..._wayset.ways];
+                    next[i] = WinWay(way.name, k ?? way.kind);
+                    _changeWays(next);
                   },
-                  child: const Text('OK'),
+                ),
+                IconButton(
+                  tooltip: 'Supprimer',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () =>
+                      _changeWays([..._wayset.ways]..removeAt(i)),
                 ),
               ],
             ),
-          );
-        },
-      ),
-    );
-    field.dispose();
-  }
+          if (_wayset.hasGroup)
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Combien il en faut (hors « seule »)'),
+                ),
+                IconButton(
+                  onPressed: () =>
+                      _changeWays(_wayset.ways, _wayset.minimum - 1),
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+                Text(
+                  '${_wayset.minimum}',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () =>
+                      _changeWays(_wayset.ways, _wayset.minimum + 1),
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+              ],
+            ),
+          TextField(
+            controller: _newWay,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: 'Nouvelle façon (ex. Conquête)',
+              suffixIcon: IconButton(
+                tooltip: 'Ajouter',
+                icon: const Icon(Icons.add),
+                onPressed: _addWay,
+              ),
+            ),
+            onSubmitted: (_) => _addWay(),
+          ),
+        ],
+      );
+
+  Widget _panel({required List<Widget> children}) => Card(
+        margin: const EdgeInsets.only(top: 8),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      );
 
   /// Change les réglages en gardant joueurs, couleurs et scores saisis.
   void _rebuildEditor(VoidCallback change, {bool newLines = false}) {
@@ -464,35 +440,17 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (picked != null && mounted) setState(() => _date = picked);
   }
 
-  Future<void> _editRules() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          void apply(VoidCallback change, {bool newLines = false}) {
-            _rebuildEditor(change, newLines: newLines);
-            setSheet(() {});
-          }
+  Widget _rulesPanel() {
+    void apply(VoidCallback change, {bool newLines = false}) =>
+        _rebuildEditor(change, newLines: newLines);
 
-          Widget title(String t) => Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 6),
-                child: Text(t, style: Theme.of(ctx).textTheme.labelLarge),
-              );
+    Widget title(String t) => Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(t, style: Theme.of(context).textTheme.labelLarge),
+        );
 
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              16 + MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+    return _panel(
+      children: [
                 title('Comment on joue'),
                 Wrap(
                   spacing: 8,
@@ -572,16 +530,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK'),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+      ],
     );
   }
 
@@ -590,20 +539,29 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         ? _presetName ?? 'Feuille personnalisée'
         : _win.label;
     final date = DateFormat('d MMM', 'fr_FR').format(_date);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ActionChip(
-          avatar: const Icon(Icons.tune_rounded, size: 18),
-          label: Text('${_confrontation.label} · $how'),
-          onPressed: _editRules,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ActionChip(
+              avatar: Icon(
+                _rulesOpen ? Icons.expand_less : Icons.tune_rounded,
+                size: 18,
+              ),
+              label: Text('${_confrontation.label} · $how'),
+              onPressed: () => setState(() => _rulesOpen = !_rulesOpen),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+              label: Text(date),
+              onPressed: _pickDate,
+            ),
+          ],
         ),
-        ActionChip(
-          avatar: const Icon(Icons.calendar_today_outlined, size: 16),
-          label: Text(date),
-          onPressed: _pickDate,
-        ),
+        if (_rulesOpen) _rulesPanel(),
       ],
     );
   }
@@ -699,69 +657,172 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     );
   }
 
-  void _togglePlayer(String name) {
+  Future<void> _togglePlayer(String name) async {
     final editor = _gridKey.currentState;
     if (editor == null) return;
-    final seated = editor
-        .buildGrid()
-        .activePlayers
+    final grid = editor.buildGrid();
+    final seated = grid.activePlayers
         .where((n) => _canonical(n) == _canonical(name))
         .firstOrNull;
-    if (seated != null) {
-      editor.removePlayer(seated);
-    } else {
+    if (seated == null) {
       editor.addPlayer(name);
+      return;
     }
-  }
-
-  Widget _playerPicker() {
-    final people = _people;
-    final table = _liveGrid.activePlayers;
-    final seated = table.map(_canonical).toSet();
-    bool on(String n) => seated.contains(_canonical(n));
-    const limit = 8;
-    final known = people.map(_canonical).toSet();
-    final shown = [
-      ...people.take(limit),
-      ...people.skip(limit).where(on),
-      // Invités ajoutés à l'instant : il faut pouvoir les retirer.
-      ...table.where((n) => !known.contains(_canonical(n))),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionTitle(
-          seated.isEmpty ? 'Qui joue ?' : 'Qui joue ? · ${seated.length}',
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final name in shown)
-              FilterChip(
-                label: Text(name),
-                labelPadding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 6,
-                ),
-                selected: on(name),
-                onSelected: (_) => _togglePlayer(name),
-              ),
-            if (people.length > limit)
-              ActionChip(
-                avatar: const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Autres'),
-                labelPadding: const EdgeInsets.symmetric(vertical: 6),
-                onPressed: () => _searchPeople(people),
-              ),
-            ActionChip(
-              avatar: const Icon(Icons.person_add_alt_1, size: 18),
-              label: const Text('Nouveau'),
-              labelPadding: const EdgeInsets.symmetric(vertical: 6),
-              onPressed: () => _gridKey.currentState?.openAddPlayer(),
+    final points = _pointsOf(grid, seated);
+    if (points != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Retirer $seated ?'),
+          content: Text('Ses $points points déjà saisis seront effacés.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Garder'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Retirer'),
             ),
           ],
         ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    _gridKey.currentState?.removePlayer(seated);
+  }
+
+  /// Total saisi dans la colonne du joueur, ou null s'il n'a rien.
+  int? _pointsOf(BoardgameScoreGrid grid, String name) {
+    final i = grid.players.indexWhere((p) => p.trim() == name);
+    if (i < 0) return null;
+    int? total;
+    for (final round in grid.rounds) {
+      final value = i < round.scores.length ? round.scores[i] : null;
+      if (value != null) total = (total ?? 0) + value;
+    }
+    return total;
+  }
+
+  Future<void> _addTypedPlayer() async {
+    final typed = _newName.text.trim();
+    if (typed.isEmpty) return;
+    final name = await _resolveNewName(typed);
+    if (name == null || !mounted) return;
+    _newName.clear();
+    setState(() => _newOpen = false);
+    _gridKey.currentState?.addPlayer(name);
+  }
+
+  /// Carte d'un joueur assis : sa couleur est celle de sa colonne de score.
+  Widget _seat(String name, Color color) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      key: ValueKey('seat-$name'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _togglePlayer(name),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: color.withValues(alpha: 0.22),
+          border: Border.all(color: color, width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              name,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.close_rounded, size: 16, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _playerPicker() {
+    final grid = _liveGrid;
+    final table = grid.activePlayers;
+    final seated = table.map(_canonical).toSet();
+    final free = [
+      for (final n in _people)
+        if (!seated.contains(_canonical(n))) n,
+    ];
+    const limit = 6;
+    Color color(String name) {
+      final i = grid.players.indexWhere((p) => p.trim() == name);
+      final index =
+          i >= 0 && i < grid.playerColors.length ? grid.playerColors[i] : null;
+      return kBoardgameColumnPalette[
+          (index ?? (i < 0 ? 0 : i)) % kBoardgameColumnPalette.length];
+    }
+
+    Widget suggestion(String name) => ActionChip(
+          label: Text(name),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          onPressed: () => _togglePlayer(name),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle(
+          seated.isEmpty ? 'Qui joue ?' : 'À la table · ${seated.length}',
+        ),
+        if (table.isNotEmpty) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final n in table) _seat(n, color(n))],
+          ),
+          const SizedBox(height: 12),
+        ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final n in _othersOpen ? free : free.take(limit))
+              suggestion(n),
+            if (free.length > limit)
+              TextButton(
+                onPressed: () => setState(() => _othersOpen = !_othersOpen),
+                child: Text(
+                  _othersOpen ? 'Réduire' : '+ ${free.length - limit} autres',
+                ),
+              ),
+            TextButton.icon(
+              key: const ValueKey('new_player'),
+              onPressed: () => setState(() => _newOpen = !_newOpen),
+              icon: const Icon(Icons.person_add_alt_1, size: 18),
+              label: const Text('Nouveau'),
+            ),
+          ],
+        ),
+        if (_newOpen)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TextField(
+              controller: _newName,
+              autofocus: true,
+              maxLength: 18,
+              textInputAction: TextInputAction.done,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: 'Nom du joueur',
+                counterText: '',
+                suffixIcon: IconButton(
+                  tooltip: 'Ajouter',
+                  icon: const Icon(Icons.check_rounded),
+                  onPressed: _addTypedPlayer,
+                ),
+              ),
+              onSubmitted: (_) => _addTypedPlayer(),
+            ),
+          ),
       ],
     );
   }
@@ -776,50 +837,58 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         ),
       );
 
-  Future<void> _searchPeople(List<String> people) async {
-    var query = '';
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.6,
-            child: Column(
-              children: [
-                TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Chercher quelqu’un',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
-                  onChanged: (v) => setSheet(() => query = v.toLowerCase()),
-                ),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      for (final name in people)
-                        if (name.toLowerCase().contains(query))
-                          ListTile(
-                            title: Text(name),
-                            onTap: () => Navigator.pop(ctx, name),
-                          ),
-                    ],
-                  ),
-                ),
-              ],
+  /// Grand rectangle qui passe au vert quand la façon est atteinte.
+  Widget _wayTile(WinWay way) {
+    final scheme = Theme.of(context).colorScheme;
+    const green = Color(0xFF2E9E5B);
+    final on = _checked.contains(way.name);
+    final hint = switch (way.kind) {
+      WinWayKind.sole => 'victoire immédiate',
+      WinWayKind.required => 'obligatoire',
+      WinWayKind.counts => null,
+    };
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() {
+        on ? _checked.remove(way.name) : _checked.add(way.name);
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 150,
+        height: 68,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: on ? green : scheme.surfaceContainerHighest,
+          border: Border.all(color: on ? green : scheme.outlineVariant),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              way.name,
+              maxLines: hint == null ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: on ? Colors.white : scheme.onSurface,
+              ),
             ),
-          ),
+            if (hint != null)
+              Text(
+                hint,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: on ? Colors.white70 : scheme.onSurfaceVariant,
+                ),
+              ),
+          ],
         ),
       ),
     );
-    if (picked != null && mounted) _gridKey.currentState?.addPlayer(picked);
   }
 
   Widget _winnerBlock() {
@@ -852,6 +921,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
           const Text('Choisis des joueurs.')
         else ...[
           PlayVersusScene(
+            calm: true,
             fighters: fighters,
             winners: winners,
             onTapFighter: (name) => setState(() {
@@ -885,8 +955,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
               child: Text('Comment ?', style: theme.textTheme.labelLarge),
             ),
             TextButton.icon(
-              onPressed: _editWays,
-              icon: const Icon(Icons.rule_rounded, size: 18),
+              onPressed: () => setState(() => _waysOpen = !_waysOpen),
+              icon: Icon(
+                _waysOpen ? Icons.expand_less : Icons.rule_rounded,
+                size: 18,
+              ),
               label: const Text('Conditions'),
             ),
           ],
@@ -895,35 +968,22 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final way in _wayset.ways)
-              FilterChip(
-                label: Text(
-                  '${way.kind == WinWayKind.sole ? '⚡ ' : ''}${way.name}'
-                  '${way.kind == WinWayKind.required ? ' *' : ''}',
-                ),
-                labelPadding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 6,
-                ),
-                selected: _checked.contains(way.name),
-                onSelected: (on) => setState(() {
-                  on ? _checked.add(way.name) : _checked.remove(way.name);
-                }),
-              ),
-            if (_wayset.ways.isEmpty)
+            for (final way in _wayset.ways) _wayTile(way),
+            if (_wayset.ways.isEmpty && !_waysOpen)
               ActionChip(
                 avatar: const Icon(Icons.add, size: 18),
                 label: const Text('Façon de gagner'),
-                onPressed: _editWays,
+                onPressed: () => setState(() => _waysOpen = true),
               ),
           ],
         ),
+        if (_waysOpen) _waysPanel(),
         if (_checked.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               _instant
-                  ? '⚡ Victoire immédiate : les points ne comptent pas, '
+                  ? 'Victoire immédiate : les points ne comptent pas, '
                       'touche le gagnant.'
                   : _wayset.missing(_checked) ?? '✓ Conditions remplies',
               style: TextStyle(

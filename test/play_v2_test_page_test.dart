@@ -67,8 +67,25 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // Des points saisis (au pavé) : confirmation avant de retirer.
+      if (size.width < 700) {
+        final seat = find.byKey(const ValueKey('seat-Kiki'));
+        await tester.scrollUntilVisible(
+          seat,
+          -250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(seat);
+        await tester.pumpAndSettle();
+        expect(find.text('Retirer Kiki ?'), findsOneWidget);
+        await tester.tap(find.text('Garder'));
+        await tester.pumpAndSettle();
+        expect(seat, findsOneWidget);
+      }
+
       // Un nom déjà connu tapé à la main : homonyme à distinguer.
-      final add = find.widgetWithText(ActionChip, 'Nouveau');
+      final add = find.byKey(const ValueKey('new_player'));
       await tester.scrollUntilVisible(
         add,
         -250,
@@ -77,8 +94,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(add);
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Nom'), 'kiki');
-      await tester.tap(find.widgetWithText(FilledButton, 'Ajouter'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom du joueur'),
+        'kiki',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.text('« Kiki » existe déjà'), findsOneWidget);
       expect(find.textContaining('souvent avec Ghighi'), findsOneWidget);
