@@ -11,8 +11,10 @@ typedef PlayerPhoto = ({String url, String? accent});
 
 /// Photos par identité (id) : la tienne pour « c'est moi », celles des amis
 /// pour les identités liées.
-Future<Map<String, PlayerPhoto>> loadPlayerPhotos() async {
+Future<({Map<String, PlayerPhoto> photos, List<FriendChoice> friends})>
+    loadPlayerPhotos() async {
   final photos = <String, PlayerPhoto>{};
+  var friends = <FriendChoice>[];
   try {
     await PlayerAliasService.instance.ensureLoaded();
     final identities = PlayerAliasService.instance.identities;
@@ -27,22 +29,20 @@ Future<Map<String, PlayerPhoto>> loadPlayerPhotos() async {
         }
       } catch (_) {}
     }
-    if (identities.any((i) => i.isLinkedToFriend)) {
-      final friends = [
+    friends = [
         for (final row in await FriendService().fetchFriends())
           FriendChoice.fromFriendRow(row),
-      ];
-      for (final i in identities.where((i) => i.isLinkedToFriend)) {
+    ];
+    for (final i in identities.where((i) => i.isLinkedToFriend)) {
         final friend =
             friends.where((f) => f.profileId == i.friendProfileId).firstOrNull;
-        final url = friend?.avatarUrl;
-        if (url != null && url.isNotEmpty) {
-          photos[i.id] = (url: url, accent: friend!.accentColor);
-        }
+      final url = friend?.avatarUrl;
+      if (url != null && url.isNotEmpty) {
+        photos[i.id] = (url: url, accent: friend!.accentColor);
       }
     }
   } catch (_) {}
-  return photos;
+  return (photos: photos, friends: friends);
 }
 
 /// Photo du joueur, sinon un pion à sa couleur.

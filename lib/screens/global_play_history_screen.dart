@@ -11,6 +11,8 @@ import '../services/bgg_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/play_share_service.dart';
 import '../services/player_alias_service.dart';
+import '../utils/player_sheet_stats.dart';
+import '../widgets/boardgame/player_sheet_page.dart';
 import '../widgets/boardgame/play_filter_bar.dart';
 import '../widgets/boardgame/play_v2_test_page.dart';
 import '../widgets/boardgame_play_history_panel.dart';
@@ -559,6 +561,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
               onOpenTopGame: (title) {
                 setState(() {
                   _rankingGame = title;
+                  if (widget.trial) _gamePick = title;
                   _tabIndex = 1;
                 });
               },
@@ -612,7 +615,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                         setState(() => _tabIndex = s.first),
                   ),
                 ),
-                if (widget.trial && _tabIndex == 0 && _groups.isNotEmpty)
+                if (widget.trial && _groups.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: PlayFilterBar(
@@ -662,6 +665,22 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     );
   }
 
+  void _openPlayer(String name) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PlayerSheetPage(
+          name: name,
+          stats: PlayerSheetStats.of(
+            name,
+            [for (final e in _entries) (title: e.title, session: e.session)],
+            PlayerAliasService.instance.canonical,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAllTimeRanking(List<BoardgamePlaySession> sessions) {
     if (sessions.isEmpty) {
       return EmptyStateView(
@@ -676,9 +695,13 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
       );
     }
     final ranked = <GlobalPlayHistoryEntry>[
-      for (final entry in _entries)
-        if (_rankingGame == null || entry.title == _rankingGame) entry,
+      if (widget.trial)
+        for (final group in _visibleGroups) ...group.entries
+      else
+        for (final entry in _entries)
+          if (_rankingGame == null || entry.title == _rankingGame) entry,
     ];
+    final rankedGame = widget.trial ? _gamePick : _rankingGame;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -688,9 +711,9 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
             children: [
               Expanded(
                 child: Text(
-                  _rankingGame == null
+                  rankedGame == null
                       ? 'Classement général'
-                      : 'Classement · $_rankingGame',
+                      : 'Classement · $rankedGame',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -698,6 +721,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
               ),
             ],
           ),
+          if (!widget.trial) ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: ranked.any((entry) => entry.title == _rankingGame)
@@ -721,8 +745,10 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
               });
             },
           ),
+          ],
           const SizedBox(height: 16),
           BoardgameRankingPanel(
+            onPlayer: widget.trial ? _openPlayer : null,
             sessions: ranked.map((entry) => entry.session).toList(),
             gameTitles: ranked.map((entry) => entry.title).toList(),
             onOpenSession: (index) {

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/boardgame_play_session.dart';
 import '../../models/boardgame_score_grid.dart';
 import '../../models/collection_item.dart';
+import '../../models/friend_choice.dart';
 import '../../models/win_ways.dart';
 import '../../services/player_alias_service.dart';
 import '../../utils/boardgame_past_players.dart';
@@ -62,6 +63,15 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   List<NamedScorePreset> _localPresets = const [];
   Map<String, PlayerPhoto> _photos = const {};
   final _sheetName = TextEditingController();
+  final _groupName = TextEditingController();
+  List<FriendChoice> _friends = const [];
+  /// Couleur préférée par personne (nom canonique) : indice de la palette.
+  Map<String, int> _favourites = {};
+  List<({String name, List<String> players})> _groups = const [];
+  List<List<String>> _usualTables = const [];
+  bool _namingGroup = false;
+  static const _favouritesKey = 'parties_v2_favcolors';
+  static const _groupsKey = 'parties_v2_groups';
 
   List<NamedScorePreset> get _presets => [
         ..._localPresets,
@@ -99,7 +109,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   bool get _instant => _wayset.instant(_checked);
   bool get _isCoop => _confrontation == BoardgameConfrontationType.cooperative;
   bool get _scored => _win != BoardgameWinCondition.noScore;
+  /// Coopératif à plusieurs équipes qui s'affrontent.
+  bool _coopTeams = false;
+  bool get _singleCoop => _isCoop && !_coopTeams;
   bool get _useTeams =>
+      (_isCoop && _coopTeams) ||
       _confrontation == BoardgameConfrontationType.teams ||
       _confrontation == BoardgameConfrontationType.oneVsAll;
   bool get _needsTarget =>
@@ -138,6 +152,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     _date = old?.date ?? DateTime.now();
     _notes.text = old?.notes ?? '';
     _coopWon = old?.coopVictory;
+    _coopTeams = (seed?.coopTeamCount ?? 1) > 1;
     _forcedWinner =
         old != null && BoardgamePlaySession.inferWinnerManuallyForced(old)
             ? old.winner ?? ''
@@ -182,6 +197,24 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         ];
       }
     } catch (_) {}
+    var favourites = <String, int>{};
+    var groups = <({String name, List<String> players})>[];
+    try {
+      final colors = prefs.getString(_favouritesKey);
+      if (colors != null) {
+        favourites = Map<String, int>.from(jsonDecode(colors) as Map);
+      }
+      final saved = prefs.getString(_groupsKey);
+      if (saved != null) {
+        groups = [
+          for (final g in jsonDecode(saved) as List)
+            (
+              name: '${(g as Map)['name']}',
+              players: [for (final p in g['players'] as List) '$p'],
+            ),
+        ];
+      }
+    } catch (_) {}
     BoardgamePlaySession? draft;
     var draftWays = const <String>[];
     if (widget.initial == null && widget.rematch == null) {
@@ -197,6 +230,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (!mounted) return;
     super.setState(() {
       _localPresets = local;
+      _favourites = favourites;
+      _groups = groups;
       _wayset = wayset;
       if (draft != null) {
         _apply(draft, null);
@@ -207,11 +242,206 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.initial == null) _applyFavourites();
+    });
     _syncFromEditor();
+    unawaited(_loadUsualTables());
     final stats = await loadPlayerPlayStats();
     if (mounted) super.setState(() => _playStats = stats);
-    final photos = await loadPlayerPhotos();
-    if (mounted) super.setState(() => _photos = photos);
+    final faces = await loadPlayerPhotos();
+    if (mounted) {
+      super.setState(() {
+        _photos = faces.photos;
+        _friends = faces.friends;
+      });
+    }
+  }
+
+  /// Les tablées qui reviennent souvent, tous jeux confondus.
+  Future<void> _loadUsualTables() async {
+    List<({String title, List<BoardgamePlaySession> sessions})> games;
+    try {
+      games = await loadAllGameSessions();
+    } catch (_) {
+      games = const [];
+    }
+    if (games.isEmpty) {
+      games = [(title: widget.item.title, sessions: _sessions)];
+    }
+    final count = <String, int>{};
+    final tables = <String, List<String>>{};
+    for (final game in games) {
+      for (final s in game.sessions) {
+        final names = {
+          for (final p in s.players)
+            if (p.trim().isNotEmpty)
+              PlayerAliasService.instance.canonical(p.trim()),
+        }.toList()
+          ..sort();
+        if (names.length < 2) continue;
+        final key = names.join('|').toLowerCase();
+        tables[key] = names;
+        count[key] = (count[key] ?? 0) + 1;
+      }
+    }
+    final top = [
+      for (final k in count.keys)
+        if (count[k]! >= 2) k,
+    ]..sort((a, b) => count[b]!.compareTo(count[a]!));
+    if (mounted) {
+      super.setState(
+        () => _usualTables = [for (final k in top.take(3)) tables[k]!],
+      );
+    }
+  }
+
+  /// Une couleur préférée par personne. En cas de doublon, « moi » passe en
+  /// premier, puis l'ordre à la table ; les autres gardent une couleur libre.
+  void _applyFavourites() {
+    final editor = _gridKey.currentState;
+    if (editor == null || _useTeams) return;
+    final me = PlayerAliasService.instance.meIdentity?.primary;
+    final table = editor.buildGrid().activePlayers;
+    final ordered = [
+      ...table.where((n) => me != null && _canonical(n) == _canonical(me)),
+      ...table.where((n) => me == null || _canonical(n) != _canonical(me)),
+    ];
+    final taken = <int>{};
+    for (final name in ordered) {
+      final wanted = _favourites[_canonical(name)];
+      if (wanted == null || !taken.add(wanted)) continue;
+      editor.setPlayerColor(name, wanted);
+    }
+  }
+
+  Future<void> _setFavourite(String name, int? color) async {
+    setState(() {
+      final next = {..._favourites};
+      if (color == null) {
+        next.remove(_canonical(name));
+      } else {
+        next[_canonical(name)] = color;
+      }
+      _favourites = next;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_favouritesKey, jsonEncode(_favourites));
+  }
+
+  void _seatPlayer(String name) {
+    _gridKey.currentState?.addPlayer(name);
+    _applyFavourites();
+  }
+
+  Future<void> _storeGroups(
+    List<({String name, List<String> players})> groups,
+  ) async {
+    setState(() => _groups = groups);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _groupsKey,
+      jsonEncode([
+        for (final g in groups) {'name': g.name, 'players': g.players},
+      ]),
+    );
+  }
+
+  Future<void> _saveGroup() async {
+    final name = _groupName.text.trim();
+    final players = _liveGrid.activePlayers;
+    if (name.isEmpty || players.length < 2) return;
+    _groupName.clear();
+    setState(() => _namingGroup = false);
+    await _storeGroups([
+      for (final g in _groups)
+        if (g.name != name) g,
+      (name: name, players: players),
+    ]);
+  }
+
+  /// Met ce groupe à la table. Quelqu'un qui a déjà des points reste.
+  void _seatGroup(List<String> players) {
+    final editor = _gridKey.currentState;
+    if (editor == null) return;
+    final wanted = players.map(_canonical).toSet();
+    final grid = editor.buildGrid();
+    for (final name in grid.activePlayers) {
+      if (wanted.contains(_canonical(name))) continue;
+      if (_pointsOf(grid, name) == null) editor.removePlayer(name);
+    }
+    final seated = editor.buildGrid().activePlayers.map(_canonical).toSet();
+    for (final name in players) {
+      if (!seated.contains(_canonical(name))) editor.addPlayer(name);
+    }
+    _applyFavourites();
+  }
+
+  Widget _groupsRow() {
+    final table = _liveGrid.activePlayers;
+    final saved = {
+      for (final g in _groups) (g.players.map(_canonical).toList()..sort()).join('|'),
+    };
+    final usual = [
+      for (final t in _usualTables)
+        if (!saved.contains((t.map(_canonical).toList()..sort()).join('|'))) t,
+    ];
+    if (_groups.isEmpty && usual.isEmpty && table.length < 2) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final g in _groups)
+                InputChip(
+                  avatar: const Icon(Icons.groups_rounded, size: 18),
+                  label: Text(g.name),
+                  onPressed: () => _seatGroup(g.players),
+                  onDeleted: () => _storeGroups([..._groups]..remove(g)),
+                ),
+              for (final t in usual)
+                ActionChip(
+                  avatar: const Icon(Icons.history_rounded, size: 18),
+                  label: Text(t.join(' + ')),
+                  onPressed: () => _seatGroup(t),
+                ),
+              if (table.length >= 2)
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _namingGroup = !_namingGroup),
+                  icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                  label: const Text('Garder ce groupe'),
+                ),
+            ],
+          ),
+          if (_namingGroup)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                controller: _groupName,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Nom du groupe (ex. Famille)',
+                  suffixIcon: IconButton(
+                    tooltip: 'Garder',
+                    icon: const Icon(Icons.check_rounded),
+                    onPressed: _saveGroup,
+                  ),
+                ),
+                onSubmitted: (_) => _saveGroup(),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// L'éditeur attribue les couleurs : les reprendre dès qu'il est monté.
@@ -222,8 +452,17 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     });
   }
 
-  PlayerPhoto? _photoOf(String name) =>
-      _photos[PlayerAliasService.instance.identityFor(name)?.id];
+  PlayerPhoto? _photoOf(String name) {
+    final known = _photos[PlayerAliasService.instance.identityFor(name)?.id];
+    if (known != null) return known;
+    final friend = _friends
+        .where((f) => f.username.toLowerCase() == name.toLowerCase())
+        .firstOrNull;
+    final url = friend?.avatarUrl;
+    return url == null || url.isEmpty
+        ? null
+        : (url: url, accent: friend!.accentColor);
+  }
 
   Future<void> _storeSheets(List<NamedScorePreset> sheets) async {
     setState(() => _localPresets = sheets);
@@ -311,6 +550,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     _target.dispose();
     _newName.dispose();
     _sheetName.dispose();
+    _groupName.dispose();
     _newWay.dispose();
     super.dispose();
   }
@@ -487,7 +727,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _gridKey.currentState?.buildGrid() ?? _grid;
 
   List<String> _autoWinners(BoardgameScoreGrid grid) {
-    if (_isCoop || !_scored || !grid.hasScores) return const [];
+    if (_singleCoop || !_scored || !grid.hasScores) return const [];
     return grid.winnerNames(
       _win,
       targetScore: int.tryParse(_target.text.trim()),
@@ -590,6 +830,22 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             ),
             onSubmitted: (_) => _saveSheet(),
           ),
+          if (_presetName != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  var name = '$_presetName (copie)';
+                  while (_presets.any((p) => p.name == name)) {
+                    name = '$name (copie)';
+                  }
+                  _sheetName.text = name;
+                  _saveSheet();
+                },
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: const Text('Dupliquer'),
+              ),
+            ),
         ],
       );
 
@@ -617,6 +873,25 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                       ),
                   ],
                 ),
+                if (_isCoop) ...[
+                  title('Combien d’équipes'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Une seule, contre le jeu'),
+                        selected: !_coopTeams,
+                        onSelected: (_) => apply(() => _coopTeams = false),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Plusieurs équipes'),
+                        selected: _coopTeams,
+                        onSelected: (_) => apply(() => _coopTeams = true),
+                      ),
+                    ],
+                  ),
+                ],
                 title('Comment on gagne'),
                 Wrap(
                   spacing: 8,
@@ -830,7 +1105,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         .where((n) => _canonical(n) == _canonical(name))
         .firstOrNull;
     if (seated == null) {
-      editor.addPlayer(name);
+      _seatPlayer(name);
       return;
     }
     final points = _pointsOf(grid, seated);
@@ -879,7 +1154,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _newOpen = false;
       _colorFor = _useTeams ? null : name;
     });
-    _gridKey.currentState?.addPlayer(name);
+    _seatPlayer(name);
   }
 
   /// Carte d'un joueur assis : sa couleur est celle de sa colonne de score.
@@ -949,7 +1224,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                   borderRadius: BorderRadius.circular(10),
                   onTap: () {
                     _gridKey.currentState?.setPlayerColor(name, i);
-                    setState(() => _colorFor = null);
+                    // La préférée suit le dernier choix si elle est gardée.
+                    if (_favourites.containsKey(_canonical(name))) {
+                      _setFavourite(name, i);
+                    }
+                    setState(() {});
                   },
                   child: Container(
                     width: 36,
@@ -970,6 +1249,17 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                   ),
                 ),
             ],
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            dense: true,
+            title: Text('Toujours cette couleur pour $name'),
+            value: _favourites.containsKey(_canonical(name)),
+            onChanged: (on) => _setFavourite(
+              name,
+              on == true ? _gridKey.currentState?.colorIndexOf(name) : null,
+            ),
           ),
         ],
       ),
@@ -1134,6 +1424,42 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
               onSubmitted: (_) => _addTypedPlayer(),
             ),
           ),
+        if (_newOpen) ...[
+          for (final friends in [
+            [
+              for (final f in _friends)
+                if (!seated.contains(_canonical(f.username))) f,
+            ],
+          ])
+            if (friends.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('Mes amis sur l’app'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final f in friends)
+                    ActionChip(
+                      avatar: _face(
+                        f.username,
+                        Theme.of(context).colorScheme.outline,
+                        24,
+                      ),
+                      label: Text(f.username),
+                      onPressed: () {
+                        setState(() => _newOpen = false);
+                        // Le nom déjà utilisé pour ce compte, sinon le pseudo.
+                        _seatPlayer(
+                          PlayerAliasService.instance.canonical(f.username),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+        ],
+        _groupsRow(),
       ],
     );
   }
@@ -1213,13 +1539,13 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          _isCoop ? 'Alors ?' : 'Qui a gagné ?',
+          _singleCoop ? 'Alors ?' : 'Qui a gagné ?',
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 8),
-        if (_isCoop)
+        if (_singleCoop)
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: true, label: Text('Victoire')),
@@ -1341,7 +1667,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     List<String> players,
   ) {
     final auto = _instant ? const <String>[] : _autoWinners(grid);
-    final winner = _isCoop
+    final winner = _singleCoop
         ? null
         : _forcedWinner ?? (auto.isEmpty ? null : auto.join(' & '));
     var reason = [
@@ -1361,7 +1687,15 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       winCondition: _win,
       confrontationType: _confrontation,
       useTeams: _useTeams,
-      coopVictory: _isCoop ? _coopWon : null,
+      coopVictory: _singleCoop ? _coopWon : null,
+      coopTeamCount: !_isCoop
+          ? null
+          : _coopTeams
+              ? {
+                  for (final t in grid.teams)
+                    if (t != null && t.trim().isNotEmpty) t.trim(),
+                }.length
+              : 1,
       winnerManuallyForced: _forcedWinner != null || _instant,
       winReason: reason.isEmpty ? null : reason,
       notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),

@@ -22,7 +22,11 @@ class BoardgameRankingPanel extends StatelessWidget {
   final List<String?>? gameTitles;
   final void Function(int sessionIndex)? onOpenSession;
 
+  /// Ouvre la fiche d'un joueur depuis la liste du podium.
+  final ValueChanged<String>? onPlayer;
+
   const BoardgameRankingPanel({
+    this.onPlayer,
     super.key,
     required this.sessions,
     this.gameTitles,
@@ -67,7 +71,7 @@ class BoardgameRankingPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (stats.podiumSlots.isNotEmpty) ...[
-          _PodiumBlock(stats: stats),
+          _PodiumBlock(stats: stats, onPlayer: onPlayer),
           const SizedBox(height: 16),
         ],
         if (stats.topDuos.isNotEmpty) ...[
@@ -293,8 +297,9 @@ class _StatBlock extends StatelessWidget {
 
 class _PodiumBlock extends StatefulWidget {
   final BoardgameRankingStats stats;
+  final ValueChanged<String>? onPlayer;
 
-  const _PodiumBlock({required this.stats});
+  const _PodiumBlock({required this.stats, this.onPlayer});
 
   @override
   State<_PodiumBlock> createState() => _PodiumBlockState();
@@ -396,11 +401,29 @@ class _PodiumBlockState extends State<_PodiumBlock> {
                   stats.winPodium,
                   e.key,
                 );
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              '${_rankEmoji(rank)} ${w.name} — ${line(w)}',
-              style: const TextStyle(fontSize: 12),
+          final text = Text(
+            '${_rankEmoji(rank)} ${w.name} — ${line(w)}',
+            style: const TextStyle(fontSize: 12),
+          );
+          final open = widget.onPlayer;
+          if (open == null) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: text,
+            );
+          }
+          return InkWell(
+            key: ValueKey('player-row-${w.name}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => open(w.name),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                children: [
+                  Expanded(child: text),
+                  const Icon(Icons.chevron_right_rounded, size: 16),
+                ],
+              ),
             ),
           );
         }),
