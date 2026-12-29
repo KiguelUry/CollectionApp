@@ -84,7 +84,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('swatch-3')));
       await tester.pumpAndSettle();
 
-      await show(find.text('Score total : au moins 5'));
+      await show(find.text('Score total : au moins (≥) 5'));
       expect(find.text('atteint par Kiki'), findsNWidgets(2));
       expect(find.text('>= 4 catégories (valeur >= 1)'), findsNothing);
       expect(tester.takeException(), isNull);

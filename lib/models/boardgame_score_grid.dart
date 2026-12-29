@@ -818,6 +818,16 @@ String _opWords(ScoreRuleOp op) => switch (op) {
       ScoreRuleOp.lowest => 'Plus petit score',
     };
 
+/// « au moins (≥) » : pour les réglages, où le symbole aide à comprendre.
+String _opHint(ScoreRuleOp op) => switch (op) {
+      ScoreRuleOp.gte => '${_opWords(op)} (≥)',
+      ScoreRuleOp.eq => '${_opWords(op)} (=)',
+      ScoreRuleOp.lte => '${_opWords(op)} (≤)',
+      ScoreRuleOp.gt => '${_opWords(op)} (>)',
+      ScoreRuleOp.lt => '${_opWords(op)} (<)',
+      _ => _opWords(op),
+    };
+
 String _pointsText(ScoreRuleOp op, int value) =>
     '${_opWords(op)} $value point${value.abs() > 1 ? 's' : ''}';
 
@@ -859,9 +869,10 @@ class ScoreRule {
   String get phrase {
     if (target == ScoreRuleTarget.filledLineCount) {
       final n = value ?? 1;
-      final count = '$opLabel $n catégorie${n > 1 ? 's' : ''}';
+      final count = '${_opHint(op)} $n catégorie${n > 1 ? 's' : ''}';
       return '${count[0].toUpperCase()}${count.substring(1)} avec '
-          '${_pointsText(effectiveCellOp, effectiveCellValue)}';
+          '${_opHint(effectiveCellOp)} $effectiveCellValue '
+          'point${effectiveCellValue.abs() > 1 ? 's' : ''}';
     }
     final subject = switch (target) {
       ScoreRuleTarget.total => 'Score total',
@@ -873,7 +884,7 @@ class ScoreRule {
       ScoreRuleTarget.filledLineCount => 'Catégories',
     };
     if (!needsValue) return '$subject · $opLabel';
-    return '$subject : $opLabel ${value ?? 0}';
+    return '$subject : ${_opHint(op)} ${value ?? 0}';
   }
 
   String get targetLabel => switch (target) {

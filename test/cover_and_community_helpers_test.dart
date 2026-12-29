@@ -51,7 +51,7 @@ void main() {
         ],
       );
       expect(t.rulesPhrase, contains('OU'));
-      expect(t.rulesPhrase, contains('Score total : au moins 5'));
+      expect(t.rulesPhrase, contains('Score total : au moins (≥) 5'));
     });
   });
 }
