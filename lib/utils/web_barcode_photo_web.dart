@@ -161,16 +161,137 @@ web.HTMLCanvasElement? _downscale(web.HTMLImageElement image, int maxSide) {
 /// Lecteur intégré au navigateur (Chrome Android) disponible ?
 bool get hasNativeBarcodeDetector => web.window.has('BarcodeDetector');
 
-/// Vidéo caméra ouverte par mobile_scanner, ou null si pas encore prête.
+/// Vidéo de l'aperçu ouvert par [startWebCamera].
+web.HTMLVideoElement? _activeVideo;
+int _cameraSession = 0;
+
 web.HTMLVideoElement? _liveVideo() {
-  final videos = web.document.querySelectorAll('video');
-  for (var i = 0; i < videos.length; i++) {
-    final node = videos.item(i);
-    if (node == null || !node.isA<web.HTMLVideoElement>()) continue;
-    final video = node as web.HTMLVideoElement;
-    if (video.readyState >= 2 && video.srcObject != null) return video;
+  final video = _activeVideo;
+  if (video == null || video.readyState < 2 || video.srcObject == null) {
+    return null;
   }
-  return null;
+  return video;
+}
+
+void _stopTracks(web.MediaStream stream) {
+  for (final track in stream.getTracks().toDart) {
+    track.stop();
+  }
+}
+
+/// Ouvre la caméra **directement en haute définition** dans [element] (un
+/// `<video>`). La taille doit être demandée à l'ouverture : la changer après
+/// coup ne l'augmente pas. Renvoie null en cas d'échec.
+Future<({int session, List<String> cameras, String? current})?> startWebCamera(
+  Object element, {
+  String? deviceId,
+}) async {
+  final video = element as web.HTMLVideoElement;
+  final session = ++_cameraSession;
+  video
+    ..autoplay = true
+    ..muted = true;
+  video.setAttribute('playsinline', 'true');
+  video.style
+    ..width = '100%'
+    ..height = '100%'
+    ..objectFit = 'cover'
+    ..pointerEvents = 'none';
+
+  Future<web.MediaStream> open(String? id) => web.window.navigator.mediaDevices
+      .getUserMedia(
+        web.MediaStreamConstraints(
+          video: <String, Object?>{
+            if (id != null)
+              'deviceId': {'exact': id}
+            else
+              'facingMode': {'ideal': 'environment'},
+            'width': {'ideal': 1920},
+            'height': {'ideal': 1080},
+          }.jsify()!,
+          audio: false.toJS,
+        ),
+      )
+      .toDart;
+
+  String? idOf(web.MediaStream stream) {
+    final tracks = stream.getVideoTracks().toDart;
+    return tracks.isEmpty ? null : tracks.first.getSettings().deviceId;
+  }
+
+  try {
+    web.MediaStream stream;
+    try {
+      stream = await open(deviceId);
+    } catch (_) {
+      if (deviceId == null) rethrow;
+      stream = await open(null);
+    }
+
+    // Objectifs arrière disponibles (libellés connus après autorisation).
+    final devices =
+        (await web.window.navigator.mediaDevices.enumerateDevices().toDart)
+            .toDart;
+    final back = [
+      for (final d in devices)
+        if (d.kind == 'videoinput' &&
+            RegExp('back|rear|arri', caseSensitive: false).hasMatch(d.label))
+          d,
+    ];
+    // Sur les téléphones à plusieurs objectifs, le « 0 » est le principal ;
+    // les autres (grand angle) font souvent mal la mise au point de près.
+    if (deviceId == null) {
+      for (final d in back) {
+        if (!RegExp(r'camera2? 0\b').hasMatch(d.label)) continue;
+        if (d.deviceId == idOf(stream)) break;
+        _stopTracks(stream);
+        stream = await open(d.deviceId);
+        break;
+      }
+    }
+
+    // Aperçu fermé pendant l'ouverture : ne pas laisser la caméra allumée.
+    if (session != _cameraSession) {
+      _stopTracks(stream);
+      return null;
+    }
+    final previous = video.srcObject;
+    if (previous != null && previous.isA<web.MediaStream>()) {
+      _stopTracks(previous as web.MediaStream);
+    }
+    video.srcObject = stream;
+    _activeVideo = video;
+    try {
+      await video.play().toDart;
+    } catch (_) {}
+    return (
+      session: session,
+      cameras: [for (final d in back) d.deviceId],
+      current: idOf(stream),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Coupe la caméra ouverte par [element].
+void stopWebCamera(Object? element) {
+  _cameraSession++;
+  if (element == null) return;
+  final video = element as web.HTMLVideoElement;
+  final stream = video.srcObject;
+  if (stream != null && stream.isA<web.MediaStream>()) {
+    _stopTracks(stream as web.MediaStream);
+  }
+  video.srcObject = null;
+  if (identical(_activeVideo, video)) _activeVideo = null;
+}
+
+/// Définition reçue, ex. « 1920 × 1080 ».
+String? webCameraResolution() {
+  final video = _liveVideo();
+  if (video == null || video.videoWidth == 0) return null;
+  return '${video.videoWidth} × ${video.videoHeight}';
 }
 
 /// Lit l'image en cours de la caméra, sans prendre de photo : lecteur natif,
@@ -280,10 +401,11 @@ Future<void> _ensureZxing() {
   }();
 }
 
-/// Passe la caméra ouverte en HD avec mise au point continue et zoom.
-/// Renvoie null tant que la vidéo n'est pas prête, sinon « zoom disponible ».
+/// Mise au point continue et zoom. Renvoie null tant que la vidéo n'est pas
+/// prête, sinon « zoom disponible ».
 ///
-/// Une seule demande : `applyConstraints` remplace les réglages précédents.
+/// Ces réglages ne doivent pas être mélangés à la taille d'image : le
+/// navigateur refuse alors toute la demande.
 Future<bool?> tuneWebBarcodeCamera({double zoom = 1}) async {
   final video = _liveVideo();
   if (video == null) return null;
@@ -294,27 +416,30 @@ Future<bool?> tuneWebBarcodeCamera({double zoom = 1}) async {
   final track = tracks.first;
 
   num? maxZoom;
+  var canFocus = false;
   try {
     final capabilities = track.getCapabilities() as JSObject;
+    canFocus = capabilities.has('focusMode');
     if (capabilities.has('zoom')) {
       final range = capabilities.getProperty('zoom'.toJS) as JSObject;
       maxZoom = (range.getProperty('max'.toJS) as JSNumber).toDartDouble;
     }
   } catch (_) {}
 
-  final constraints = <String, Object?>{
-    'width': {'ideal': 1920},
-    'height': {'ideal': 1080},
-    'facingMode': 'environment',
-    'advanced': [
-      {'focusMode': 'continuous'},
-      if (maxZoom != null) {'zoom': zoom > maxZoom ? maxZoom : zoom},
-    ],
-  }.jsify();
-  try {
-    await track
-        .applyConstraints(constraints as web.MediaTrackConstraints)
-        .toDart;
-  } catch (_) {}
+  final settings = <String, Object?>{
+    if (canFocus) 'focusMode': 'continuous',
+    if (maxZoom != null) 'zoom': zoom > maxZoom ? maxZoom : zoom,
+  };
+  if (settings.isNotEmpty) {
+    try {
+      await track
+          .applyConstraints(
+            <String, Object?>{
+              'advanced': [settings],
+            }.jsify()! as web.MediaTrackConstraints,
+          )
+          .toDart;
+    } catch (_) {}
+  }
   return maxZoom != null && maxZoom >= 2;
 }

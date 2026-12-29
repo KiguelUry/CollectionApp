@@ -9,6 +9,15 @@ Future<String?> decodeBarcodeFromImageBytes(Uint8List bytes) async => null;
 /// Affine la caméra web (HD, focus continu, zoom). No-op hors web.
 Future<bool?> tuneWebBarcodeCamera({double zoom = 1}) async => null;
 
+Future<({int session, List<String> cameras, String? current})?> startWebCamera(
+  Object element, {
+  String? deviceId,
+}) async => null;
+
+void stopWebCamera(Object? element) {}
+
+String? webCameraResolution() => null;
+
 bool get hasNativeBarcodeDetector => false;
 
 Future<String?> detectBarcodeInLiveVideo() async => null;

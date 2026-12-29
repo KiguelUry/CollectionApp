@@ -40,7 +40,7 @@ Source : code réel (`lib/screens/`, `lib/widgets/`, `lib/services/`), décembre
 ## 1. Jeux de société — maturité : abouti
 
 - Hub Ludothèque Interactive : caméras Table / Ludothèque, bento dernières parties, à sortir, prêts ou coups de cœur.
-- **Parties 2.0 (essai)** : activable dans Paramètres (« Mode test », par appareil). Joueurs en bulles (identités et habitués de tous les jeux), pavé de points sur téléphone, conditions de victoire combinables (seule, obligatoire, au moins N), partie en pause, écran de fin avec record, face-à-face et revanche. Un nom déjà connu tapé à la main demande s’il s’agit de la même personne, avec ses dernières parties et ses partenaires habituels. N’écrit rien en base. Paramètres → « Dev · essais » ouvre aussi le menu 2.0 (journal, classement, jeux) sur les parties existantes, en lecture seule.
+- **Parties 2.0 (essai)** : activable dans Paramètres (« Mode test », par appareil). Joueurs en puces (identités et habitués de tous les jeux), pavé de points sur téléphone, conditions de victoire combinables (seule, obligatoire, au moins N), partie en pause, écran de fin avec record, face-à-face et revanche. Un nom déjà connu tapé à la main demande s’il s’agit de la même personne, avec ses dernières parties et ses partenaires habituels. N’écrit rien en base. Paramètres → « Dev · essais » ouvre aussi le menu 2.0 (journal, classement, jeux) sur les parties existantes, en lecture seule. Journal avec scores alignés par joueur ou par équipe, jaquettes entières, gestion des identités depuis la barre du haut (elle, modifie les vraies données).
 - **Identités joueurs** : confirmation avant de lier, renommage des anciennes parties au choix (l’ancien nom redevient alors libre), annulation immédiate, recherche.
 - Armoire Kallax en U (32 cases), portes, bois, vitrine d’étagère ; layout synchronisé.
 - Table : surface, boîtes 3D, disposition Éventail / rangé, sablier, dés.
@@ -86,7 +86,7 @@ Source : code réel (`lib/screens/`, `lib/widgets/`, `lib/services/`), décembre
 - Files et suivi : À écouter, Écoutés récemment, Cette semaine, Favoris.
 - Journal musique ; rails Découvrir ; Top 500 Rolling Stone.
 - Aperçu artiste et albums de l’artiste.
-- Catalogues : Discogs d’abord, repli MusicBrainz (1 req/s) ; scan EAN en direct, caméra HD avec zoom 2× quand l’appareil le permet (lecteur natif du navigateur, sinon ZXing sur le centre de l’image) ; bouton « Scanner » sur le hub, le format vient du code-barres ; un catalogue saturé est distingué d’un album introuvable, avec réessai du code.
+- Catalogues : Discogs d’abord, repli MusicBrainz (1 req/s) ; scan EAN en direct (aperçu Web ouvert en HD, choix de l’objectif s’il y en a plusieurs, zoom 2× quand l’appareil le permet) (lecteur natif du navigateur, sinon ZXing sur le centre de l’image) ; bouton « Scanner » sur le hub, le format vient du code-barres ; un catalogue saturé est distingué d’un album introuvable, avec réessai du code.
 - Token Discogs personnel (Paramètres) : recherches et scan sur le quota de l’utilisateur.
 - Import Discogs par pseudo.
 - Formats : vinyle, CD, cassette.

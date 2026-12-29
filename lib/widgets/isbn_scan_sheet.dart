@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/book_catalog_service.dart';
 import '../utils/barcode_code.dart';
 import '../utils/web_barcode_photo.dart';
+import 'web_camera_preview.dart';
 
 const _kRafalePref = 'isbn_scan_rafale_mode';
 
@@ -102,6 +103,7 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
   final List<IsbnRafaleHistoryEntry> _history = [];
   bool _detectFlash = false;
   bool _cameraTuned = false;
+  String? _tunedResolution;
   bool _canZoom = false;
   bool _zoomed = false;
   Timer? _liveTimer;
@@ -202,7 +204,12 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
     if (_liveBusy || _busy || _handled || !mounted || !_canScan) return;
     _liveBusy = true;
     try {
-      if (!_cameraTuned) await _tuneCamera();
+      // Nouvelle vidéo après un changement d'objectif : on règle à nouveau.
+      final resolution = webCameraResolution();
+      if (!_cameraTuned || resolution != _tunedResolution) {
+        _tunedResolution = resolution;
+        await _tuneCamera();
+      }
       final raw = await detectBarcodeInLiveVideo();
       if (raw == null || !mounted || _handled) return;
       if (extractBarcode(raw) == null) return;
@@ -477,6 +484,28 @@ class _IsbnScanSheetState extends State<_IsbnScanSheet> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
+                        // Web : notre aperçu HD ; mobile_scanner n'ouvre la
+                        // caméra qu'en petite définition.
+                        if (kIsWeb) ...[
+                          const WebCameraPreview(),
+                          IgnorePointer(
+                            child: Center(
+                              child: FractionallySizedBox(
+                                widthFactor: 0.82,
+                                child: Container(
+                                  height: 100,
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: Colors.tealAccent,
+                                      width: 2.5,
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else
                         MobileScanner(
                           controller: _scanner,
                           fit: BoxFit.cover,

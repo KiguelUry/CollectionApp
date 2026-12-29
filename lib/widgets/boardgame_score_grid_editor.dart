@@ -127,6 +127,9 @@ class BoardgameScoreGridEditor extends StatefulWidget {
   /// ou null pour renoncer.
   final Future<String?> Function(String typed)? resolveNewName;
 
+  /// L'écran hôte affiche et ajoute lui-même les joueurs.
+  final bool hideRoster;
+
   const BoardgameScoreGridEditor({
     super.key,
     required this.initialGrid,
@@ -150,6 +153,7 @@ class BoardgameScoreGridEditor extends StatefulWidget {
     this.onScoresChanged,
     this.scorePad = false,
     this.resolveNewName,
+    this.hideRoster = false,
   });
 
   @override
@@ -566,6 +570,11 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
   }
 
   String? _firstFreeTeam() {
+    if (widget.hideRoster && !widget.oneVsAll && _plans.isNotEmpty) {
+      return _plans
+          .reduce((a, b) => _filled(b.name) < _filled(a.name) ? b : a)
+          .name;
+    }
     for (final p in _plans) {
       if (_filled(p.name) < p.seats) return p.name;
     }
@@ -599,18 +608,22 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
 
   void _shuffleTeams() {
     if (_plans.isEmpty) return;
-    final seats = <String>[];
-    for (final p in _plans) {
-      for (var i = 0; i < p.seats; i++) {
-        seats.add(p.name);
-      }
-    }
-    final rng = widget.random ?? Random();
-    seats.shuffle(rng);
     final named = <int>[];
     for (var i = 0; i < _playerControllers.length; i++) {
       if (_playerControllers[i].text.trim().isNotEmpty) named.add(i);
     }
+    final seats = <String>[
+      if (!widget.hideRoster)
+        for (final p in _plans)
+          for (var i = 0; i < p.seats; i++) p.name
+      else
+        for (var i = 0; i < named.length; i++)
+          widget.oneVsAll
+              ? (i == 0 ? _plans.first.name : _plans.last.name)
+              : _plans[i % _plans.length].name,
+    ];
+    final rng = widget.random ?? Random();
+    seats.shuffle(rng);
     for (var i = 0; i < named.length && i < seats.length; i++) {
       _movePlayer(named[i], seats[i], refresh: false);
     }
@@ -722,7 +735,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            _countBubble(
+            // Sinon l'effectif suit les joueurs choisis par l'écran hôte.
+            if (!widget.hideRoster) _countBubble(
               label: 'Nombre de joueurs',
               value: _plannedPlayers,
               onChanged: (n) {
@@ -740,7 +754,9 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
                 setState(() => _rebalance(n));
               },
             ),
-            if (mismatch || _plans.any((plan) => _filled(plan.name) > plan.seats))
+            if (!widget.hideRoster &&
+                (mismatch ||
+                    _plans.any((plan) => _filled(plan.name) > plan.seats)))
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -858,7 +874,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
         players.add(i);
       }
     }
-    final overCapacity = players.length > plan.seats;
+    final overCapacity = !widget.hideRoster && players.length > plan.seats;
     return Card(
       margin: const EdgeInsets.only(top: 8),
       color: overCapacity ? _teamOverFill : null,
@@ -875,6 +891,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           children: [
             Row(
               children: [
+                if (!widget.hideRoster) ...[
                 InkWell(
                   onTap: () {
                     final next = _pickNextColorIndex();
@@ -889,6 +906,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
                   ),
                 ),
                 const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: TextFormField(
                     key: ValueKey('team-$index-${plan.name}'),
@@ -905,17 +923,14 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
               ],
             ),
             const SizedBox(height: 6),
-            Row(
+            if (!widget.hideRoster) Row(
               children: [
                 Expanded(
                   child: Text(
                     '${plan.name} : ${plan.seats <= 1 ? '${plan.seats} joueur' : '${plan.seats} joueurs'}',
                     style: TextStyle(
-                      color:
-                          players.length > plan.seats ? _teamOverColor : null,
-                      fontWeight: players.length > plan.seats
-                          ? FontWeight.w800
-                          : null,
+                      color: overCapacity ? _teamOverColor : null,
+                      fontWeight: overCapacity ? FontWeight.w800 : null,
                     ),
                   ),
                 ),
@@ -1076,6 +1091,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
     if (name.trim().isEmpty || _indexOfPlayer(name) >= 0) return;
     _addSuggestedPlayer(name.trim());
   }
+
+  Future<void> openAddPlayer() => _openAddPlayerSheet();
 
   void removePlayer(String name) => _removePlayer(_indexOfPlayer(name));
 
@@ -1949,6 +1966,7 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
             const SizedBox(height: 20),
           ],
 
+          if (!widget.hideRoster) ...[
           // ── Bloc 3 : ajout de joueurs ──
           Text(
             'Joueurs à la table',
@@ -1973,15 +1991,17 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
               }).toList(),
             ),
           ],
+          ],
           const SizedBox(height: 8),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              IconButton(
-                onPressed: _shuffleRoster,
-                icon: const Icon(Icons.shuffle),
-                tooltip: 'Mélanger',
-              ),
+              if (!widget.hideRoster)
+                IconButton(
+                  onPressed: _shuffleRoster,
+                  icon: const Icon(Icons.shuffle),
+                  tooltip: 'Mélanger',
+                ),
               TextButton(
                 key: const ValueKey('who_starts'),
                 onPressed: _drawingFirst ? null : _pickFirstPlayer,
@@ -1997,7 +2017,8 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           ),
 
           // ── Bloc 4 : badges joueurs ──
-          if (_playerControllers.any((c) => c.text.trim().isNotEmpty)) ...[
+          if (!widget.hideRoster &&
+              _playerControllers.any((c) => c.text.trim().isNotEmpty)) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,

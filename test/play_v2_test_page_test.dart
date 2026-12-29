@@ -51,7 +51,11 @@ void main() {
       // Case de score : au pavé sur téléphone.
       if (size.width < 700) {
         final cell = find.byKey(const ValueKey('cell_0_0'));
-        await tester.ensureVisible(cell);
+        await tester.scrollUntilVisible(
+          cell,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(cell);
         await tester.pumpAndSettle();
@@ -64,8 +68,12 @@ void main() {
       }
 
       // Un nom déjà connu tapé à la main : homonyme à distinguer.
-      final add = find.text('Ajouter un joueur');
-      await tester.ensureVisible(add);
+      final add = find.widgetWithText(ActionChip, 'Nouveau');
+      await tester.scrollUntilVisible(
+        add,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(add);
       await tester.pumpAndSettle();

@@ -27,18 +27,47 @@ void main() {
             ),
           );
 
+      final teams = PartyV2Entry(
+        title: 'DJ Set',
+        session: BoardgamePlaySession.fromJson({
+          'date': '2026-11-21',
+          'players': ['Amandine', 'Flo', 'Ghighi', 'Kiki'],
+          'winner': 'Équipe A',
+          'track_scores': true,
+          'use_teams': true,
+          'confrontation_type': 'teams',
+          'score_grid': {
+            'players': ['Amandine', 'Flo', 'Ghighi', 'Kiki'],
+            'teams': ['Équipe A', 'Équipe A', 'Équipe B', 'Équipe B'],
+            'rounds': [
+              {
+                'scores': [3, null, 2, null],
+              },
+            ],
+          },
+        }),
+      );
+
       await tester.pumpWidget(
         MaterialApp(
           home: PartiesV2Screen(
             load: () async => (
               games: const <CollectionItem>[],
-              plays: [play('Sea Salt & Paper', 'Kiki'), play('Zenith', 'Kiki')],
+              plays: [
+                play('Sea Salt & Paper', 'Kiki'),
+                play('Zenith', 'Kiki'),
+                teams,
+              ],
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('🏆 Kiki'), findsNWidgets(2));
+      expect(find.byIcon(Icons.emoji_events_rounded), findsNWidgets(3));
+      expect(find.text('Amandine, Flo'), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      expect(find.text('48'), findsNWidgets(2));
+      expect(find.byTooltip('Identités joueurs'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       for (final tab in ['Classement', 'Jeux']) {

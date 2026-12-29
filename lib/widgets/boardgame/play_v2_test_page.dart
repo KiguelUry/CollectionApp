@@ -714,80 +714,67 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
   }
 
-  Widget _bubble(String name, bool on) {
-    final color = kBoardgameColumnPalette[
-        name.toLowerCase().hashCode.abs() % kBoardgameColumnPalette.length];
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => _togglePlayer(name),
-      child: SizedBox(
-        width: 68,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: on ? color : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-              child: CircleAvatar(
-                radius: 24,
-                backgroundColor: color.withValues(alpha: on ? 1 : 0.3),
-                child: on
-                    ? const Icon(Icons.check_rounded, color: Colors.white)
-                    : Text(
-                        name.substring(0, 1).toUpperCase(),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-              ),
-            ),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: on ? FontWeight.w800 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _playerBubbles() {
+  Widget _playerPicker() {
     final people = _people;
-    if (people.isEmpty) return const SizedBox.shrink();
-    final seated = _liveGrid.activePlayers.map(_canonical).toSet();
+    final table = _liveGrid.activePlayers;
+    final seated = table.map(_canonical).toSet();
     bool on(String n) => seated.contains(_canonical(n));
-    const limit = 9;
+    const limit = 8;
+    final known = people.map(_canonical).toSet();
     final shown = [
       ...people.take(limit),
       ...people.skip(limit).where(on),
+      // Invités ajoutés à l'instant : il faut pouvoir les retirer.
+      ...table.where((n) => !known.contains(_canonical(n))),
     ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 8,
-        children: [
-          for (final name in shown) _bubble(name, on(name)),
-          if (people.length > limit)
-            TextButton.icon(
-              onPressed: () => _searchPeople(people),
-              icon: const Icon(Icons.search_rounded),
-              label: Text('Tous (${people.length})'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(
+          seated.isEmpty ? 'Qui joue ?' : 'Qui joue ? · ${seated.length}',
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final name in shown)
+              FilterChip(
+                label: Text(name),
+                labelPadding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 6,
+                ),
+                selected: on(name),
+                onSelected: (_) => _togglePlayer(name),
+              ),
+            if (people.length > limit)
+              ActionChip(
+                avatar: const Icon(Icons.search_rounded, size: 18),
+                label: const Text('Autres'),
+                labelPadding: const EdgeInsets.symmetric(vertical: 6),
+                onPressed: () => _searchPeople(people),
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.person_add_alt_1, size: 18),
+              label: const Text('Nouveau'),
+              labelPadding: const EdgeInsets.symmetric(vertical: 6),
+              onPressed: () => _gridKey.currentState?.openAddPlayer(),
             ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
+
+  Widget _sectionTitle(String text) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 8),
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+      );
 
   Future<void> _searchPeople(List<String> people) async {
     var query = '';
@@ -1125,8 +1112,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                         });
                       },
                       scorePad: constraints.maxWidth < 700,
-                      onQuickSave: _finish,
                       resolveNewName: _resolveNewName,
+                      hideRoster: true,
                     );
                 final header = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1161,7 +1148,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                           });
                         },
                       ),
-                    _playerBubbles(),
+                    _playerPicker(),
                     const SizedBox(height: 8),
                   ],
                 );
