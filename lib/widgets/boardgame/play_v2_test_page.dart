@@ -42,12 +42,14 @@ class PlayV2TestPage extends StatefulWidget {
 
 /// Motifs rédigés automatiquement : pas des façons de gagner.
 final _autoReason = RegExp(
-  r'pts|points|score|objectif|seuil|catégorie|>=|<=|≥|≤',
+  r'pts|point|score|objectif|seuil|catégorie|au moins|au plus|>=|<=|≥|≤',
   caseSensitive: false,
 );
 
 /// Anciennes « façons » enregistrées à tort à partir d'un motif calculé.
-final _computedWay = RegExp(r'>=|<=|≥|≤| pts|^Plus (haut|petit) score');
+final _computedWay = RegExp(
+  r'>=|<=|≥|≤| pts|^Plus (haut|petit) score|catégories avec au',
+);
 
 class _PlayV2TestPageState extends State<PlayV2TestPage> {
   var _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
@@ -1244,6 +1246,17 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     );
   }
 
+  /// Les parties du jeu, sans celle qu'on est en train de rejouer : sinon
+  /// l'écran de fin la compterait deux fois.
+  List<BoardgamePlaySession> get _otherSessions {
+    final initial = widget.initial;
+    if (initial == null) return _sessions;
+    final wanted = jsonEncode(initial.toJson());
+    final index =
+        _sessions.indexWhere((s) => jsonEncode(s.toJson()) == wanted);
+    return index < 0 ? _sessions : ([..._sessions]..removeAt(index));
+  }
+
   Future<void> _finish() async {
     final grid = _liveGrid;
     final players = grid.activePlayers;
@@ -1265,7 +1278,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         builder: (_) => PlayV2EndPage(
           gameTitle: widget.item.title,
           session: session,
-          previous: _sessions,
+          previous: _otherSessions,
           fighters: _fighters(grid),
           winners: _winnerNames(_autoWinners(grid)),
         ),

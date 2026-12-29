@@ -135,7 +135,7 @@ class BoardgamePlaySession {
       winReason: () {
         final raw = json['win_reason']?.toString().trim();
         if (raw == null || raw.isEmpty) return null;
-        return raw;
+        return frenchRuleText(raw);
       }(),
       scoreTemplate: BoardgameScoreTemplate.fromJson(json['score_template']),
       presetName: () {

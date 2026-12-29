@@ -2985,50 +2985,41 @@ const _thinField = InputDecoration(
 String _ruleOpPhrase(ScoreRuleOp op, {required bool category}) {
   if (category) {
     return switch (op) {
-      ScoreRuleOp.gte => 'atteint au moins (≥)',
-      ScoreRuleOp.eq => 'atteint exactement (=)',
-      ScoreRuleOp.lte => 'atteint au maximum (≤)',
-      ScoreRuleOp.gt => 'atteint plus de (>)',
-      ScoreRuleOp.lt => 'atteint moins de (<)',
+      ScoreRuleOp.gte => 'atteint au moins',
+      ScoreRuleOp.eq => 'atteint exactement',
+      ScoreRuleOp.lte => 'atteint au maximum',
+      ScoreRuleOp.gt => 'atteint plus de',
+      ScoreRuleOp.lt => 'atteint moins de',
       ScoreRuleOp.highest => 'le plus élevé',
       ScoreRuleOp.lowest => 'le plus bas',
     };
   }
   return switch (op) {
-    ScoreRuleOp.gte => "est d'au moins (≥)",
-    ScoreRuleOp.eq => 'est exactement (=)',
-    ScoreRuleOp.lte => "est d'au maximum (≤)",
-    ScoreRuleOp.gt => 'est plus de (>)',
-    ScoreRuleOp.lt => 'est moins de (<)',
+    ScoreRuleOp.gte => "est d'au moins",
+    ScoreRuleOp.eq => 'est exactement',
+    ScoreRuleOp.lte => "est d'au maximum",
+    ScoreRuleOp.gt => 'est plus de',
+    ScoreRuleOp.lt => 'est moins de',
     ScoreRuleOp.highest => 'le plus élevé',
     ScoreRuleOp.lowest => 'le plus bas',
   };
 }
 
 String _countOpPhrase(ScoreRuleOp op) => switch (op) {
-      ScoreRuleOp.gte => 'Au moins (≥)',
-      ScoreRuleOp.eq => 'Exactement (=)',
-      ScoreRuleOp.lte => 'Au maximum (≤)',
-      ScoreRuleOp.gt => 'Plus de (>)',
-      ScoreRuleOp.lt => 'Moins de (<)',
-      _ => 'Au moins (≥)',
+      ScoreRuleOp.gte => 'Au moins',
+      ScoreRuleOp.eq => 'Exactement',
+      ScoreRuleOp.lte => 'Au maximum',
+      ScoreRuleOp.gt => 'Plus de',
+      ScoreRuleOp.lt => 'Moins de',
+      _ => 'Au moins',
     };
 
 String _pointOpPhrase(ScoreRuleOp op) => switch (op) {
-      ScoreRuleOp.gte => 'au moins (≥)',
-      ScoreRuleOp.eq => 'exactement (=)',
-      ScoreRuleOp.lte => 'au maximum (≤)',
-      ScoreRuleOp.gt => 'plus de (>)',
-      ScoreRuleOp.lt => 'moins de (<)',
-      _ => 'au moins (≥)',
+      ScoreRuleOp.gte => 'au moins',
+      ScoreRuleOp.eq => 'exactement',
+      ScoreRuleOp.lte => 'au maximum',
+      ScoreRuleOp.gt => 'plus de',
+      ScoreRuleOp.lt => 'moins de',
+      _ => 'au moins',
     };
 
-String opLabel(ScoreRuleOp op) => switch (op) {
-      ScoreRuleOp.gte => '>=',
-      ScoreRuleOp.eq => '=',
-      ScoreRuleOp.lte => '<=',
-      ScoreRuleOp.gt => '>',
-      ScoreRuleOp.lt => '<',
-      ScoreRuleOp.highest => 'Plus haut score',
-      ScoreRuleOp.lowest => 'Plus petit score',
-    };

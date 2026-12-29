@@ -84,10 +84,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('swatch-3')));
       await tester.pumpAndSettle();
 
-      await show(find.text('Score total ≥ 5'));
+      await show(find.text('Score total : au moins 5'));
       expect(find.text('atteint par Kiki'), findsNWidgets(2));
       expect(find.text('>= 4 catégories (valeur >= 1)'), findsNothing);
       expect(tester.takeException(), isNull);
+
+      // Partie déjà enregistrée rejouée : elle ne compte qu'une fois.
+      final finish = find.text('Finir la partie');
+      await show(finish);
+      await tester.tap(finish);
+      await tester.pumpAndSettle();
+      expect(find.text('Kiki  1 – 0  Maman'), findsOneWidget);
+      expect(find.textContaining('>='), findsNothing);
     });
   }
 }

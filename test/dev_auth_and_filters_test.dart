@@ -52,7 +52,7 @@ void main() {
           op: ScoreRuleOp.gte,
           value: 5,
         ).phrase,
-        'Score total ≥ 5',
+        'Score total : au moins 5',
       );
       expect(
         const ScoreRule(
@@ -60,7 +60,7 @@ void main() {
           op: ScoreRuleOp.gte,
           value: 3,
         ).phrase,
-        'Au moins 1 catégorie ≥ 3',
+        'Au moins 1 catégorie : au moins 3',
       );
       expect(
         const ScoreRule(
@@ -69,7 +69,7 @@ void main() {
           value: 4,
           cellValue: 1,
         ).phrase,
-        'Au moins 4 catégories ≥ 1',
+        'Au moins 4 catégories avec au moins 1 point',
       );
     });
   });

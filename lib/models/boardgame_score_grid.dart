@@ -500,7 +500,7 @@ class BoardgameScoreGrid {
       BoardgameWinCondition.highest => 'Plus haut score : $score pts',
       BoardgameWinCondition.lowest => 'Plus petit score : $score pts',
       BoardgameWinCondition.minimumThreshold =>
-        '$score pts (seuil >= ${targetScore ?? 0})',
+        '$score pts (seuil : au moins ${targetScore ?? 0})',
       _ => null,
     };
   }
@@ -781,6 +781,46 @@ enum ScoreRuleJoin { and, or }
 
 enum ScoreRuleOp { gte, eq, lte, gt, lt, highest, lowest }
 
+/// « >= 4 catégories (valeur >= 1) » → « au moins 4 catégories avec au moins
+/// 1 point ». Sert aussi aux motifs déjà enregistrés sous l'ancienne forme.
+String frenchRuleText(String text) {
+  if (!text.contains(RegExp('>=|<=|≥|≤'))) return text;
+  String words(String op) =>
+      op == '>=' || op == '≥' ? 'au moins' : 'au plus';
+  return text
+      .replaceAllMapped(
+        RegExp(r'(>=|<=|≥|≤) (\d+) catégories \(valeur (>=|<=|≥|≤) (\d+)\)'),
+        (m) => '${words(m[1]!)} ${m[2]} catégories avec ${words(m[3]!)} '
+            '${m[4]} point${m[4] == '1' ? '' : 's'}',
+      )
+      .replaceAllMapped(
+        RegExp(r'(catégories?) (>=|<=|≥|≤) (\d+)'),
+        (m) => '${m[1]} avec ${words(m[2]!)} ${m[3]} '
+            'point${m[3] == '1' ? '' : 's'}',
+      )
+      .replaceAllMapped(
+        RegExp(r'seuil (>=|<=|≥|≤)'),
+        (m) => 'seuil : ${words(m[1]!)}',
+      )
+      .replaceAllMapped(
+        RegExp(r' (>=|<=|≥|≤)'),
+        (m) => ' : ${words(m[1]!)}',
+      );
+}
+
+String _opWords(ScoreRuleOp op) => switch (op) {
+      ScoreRuleOp.gte => 'au moins',
+      ScoreRuleOp.eq => 'exactement',
+      ScoreRuleOp.lte => 'au plus',
+      ScoreRuleOp.gt => 'plus de',
+      ScoreRuleOp.lt => 'moins de',
+      ScoreRuleOp.highest => 'Plus haut score',
+      ScoreRuleOp.lowest => 'Plus petit score',
+    };
+
+String _pointsText(ScoreRuleOp op, int value) =>
+    '${_opWords(op)} $value point${value.abs() > 1 ? 's' : ''}';
+
 class ScoreRule {
   final ScoreRuleTarget target;
   final ScoreRuleOp op;
@@ -812,40 +852,16 @@ class ScoreRule {
   bool get needsValue =>
       op != ScoreRuleOp.highest && op != ScoreRuleOp.lowest;
 
-  String get opLabel => switch (op) {
-        ScoreRuleOp.gte => '>=',
-        ScoreRuleOp.eq => '=',
-        ScoreRuleOp.lte => '<=',
-        ScoreRuleOp.gt => '>',
-        ScoreRuleOp.lt => '<',
-        ScoreRuleOp.highest => 'Plus haut score',
-        ScoreRuleOp.lowest => 'Plus petit score',
-      };
+  /// En toutes lettres, sans symbole mathématique.
+  String get opLabel => _opWords(op);
 
-  String get symbol => switch (op) {
-        ScoreRuleOp.gte => '≥',
-        ScoreRuleOp.eq => '=',
-        ScoreRuleOp.lte => '≤',
-        ScoreRuleOp.gt => '>',
-        ScoreRuleOp.lt => '<',
-        ScoreRuleOp.highest => 'le plus haut',
-        ScoreRuleOp.lowest => 'le plus bas',
-      };
-
-  /// Phrase lisible, ex. « Score total ≥ 5 ».
+  /// Phrase lisible, ex. « Score total : au moins 5 ».
   String get phrase {
     if (target == ScoreRuleTarget.filledLineCount) {
       final n = value ?? 1;
-      final cell = effectiveCellOp == ScoreRuleOp.gte
-          ? '≥'
-          : effectiveCellOp == ScoreRuleOp.eq
-              ? '='
-              : effectiveCellOp == ScoreRuleOp.lte
-                  ? '≤'
-                  : effectiveCellOp == ScoreRuleOp.gt
-                      ? '>'
-                      : '<';
-      return 'Au moins $n catégorie${n > 1 ? 's' : ''} $cell $effectiveCellValue';
+      final count = '$opLabel $n catégorie${n > 1 ? 's' : ''}';
+      return '${count[0].toUpperCase()}${count.substring(1)} avec '
+          '${_pointsText(effectiveCellOp, effectiveCellValue)}';
     }
     final subject = switch (target) {
       ScoreRuleTarget.total => 'Score total',
@@ -857,7 +873,7 @@ class ScoreRule {
       ScoreRuleTarget.filledLineCount => 'Catégories',
     };
     if (!needsValue) return '$subject · $opLabel';
-    return '$subject $symbol ${value ?? 0}';
+    return '$subject : $opLabel ${value ?? 0}';
   }
 
   String get targetLabel => switch (target) {
@@ -1160,15 +1176,17 @@ class BoardgameScoreTemplate {
         if (mine != null && _compare(mine, rule, const [])) {
           final name = grid.rounds[r].label?.trim();
           final label = name == null || name.isEmpty ? 'Catégorie' : name;
-          return '$label ${rule.opLabel} ${rule.value}';
+          return '$label : ${rule.opLabel} ${rule.value}';
         }
       }
     }
     if (rule.target == ScoreRuleTarget.filledLineCount && rule.needsValue) {
-      return '${rule.opLabel} ${rule.value} catégories (valeur ${_opLabel(rule.effectiveCellOp)} ${rule.effectiveCellValue})';
+      final n = rule.value ?? 1;
+      return '${rule.opLabel} $n catégorie${n > 1 ? 's' : ''} avec '
+          '${_pointsText(rule.effectiveCellOp, rule.effectiveCellValue)}';
     }
     if (!rule.needsValue) return '${rule.targetLabel} ${rule.opLabel}';
-    return '${rule.targetLabel} ${rule.opLabel} ${rule.value ?? ''}';
+    return '${rule.targetLabel} : ${rule.opLabel} ${rule.value ?? ''}';
   }
 
   bool _compare(int mine, ScoreRule rule, List<int> peers) {
@@ -1251,16 +1269,6 @@ class BoardgameScoreTemplate {
     }
     return n;
   }
-
-  String _opLabel(ScoreRuleOp op) => switch (op) {
-        ScoreRuleOp.gte => '>=',
-        ScoreRuleOp.eq => '=',
-        ScoreRuleOp.lte => '<=',
-        ScoreRuleOp.gt => '>',
-        ScoreRuleOp.lt => '<',
-        ScoreRuleOp.highest => 'Plus haut score',
-        ScoreRuleOp.lowest => 'Plus petit score',
-      };
 
   int? _raw(BoardgameScoreGrid grid, int round, int index) {
     if (round < 0 || round >= grid.rounds.length) return null;
