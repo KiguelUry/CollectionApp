@@ -1,3 +1,4 @@
+import 'dart:math' show max, min;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -34,16 +35,7 @@ class _PlayFilterBarState extends State<PlayFilterBar> {
   bool _playersOpen = false;
   bool _gamesOpen = false;
 
-  /// Défilement horizontal à la souris aussi.
-  Widget _strip(List<Widget> children) => ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(
-          dragDevices: PointerDeviceKind.values.toSet(),
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: children),
-        ),
-      );
+  Widget _strip(List<Widget> children) => _ArrowStrip(children: children);
 
   Widget _playersButton(ColorScheme scheme) {
     final picked = widget.player;
@@ -197,6 +189,99 @@ class _PlayFilterBarState extends State<PlayFilterBar> {
                   child: _strip([for (final g in widget.games) _gameTile(g)]),
                 ),
         ),
+      ],
+    );
+  }
+}
+
+/// Bande horizontale : glisser au doigt ou à la souris, et flèches sur grand
+/// écran quand tout ne tient pas.
+class _ArrowStrip extends StatefulWidget {
+  final List<Widget> children;
+
+  const _ArrowStrip({required this.children});
+
+  @override
+  State<_ArrowStrip> createState() => _ArrowStripState();
+}
+
+class _ArrowStripState extends State<_ArrowStrip> {
+  final _controller = ScrollController();
+  bool _before = false;
+  bool _after = false;
+
+  void _update(ScrollMetrics metrics) {
+    final before = metrics.pixels > 1;
+    final after = metrics.pixels < metrics.maxScrollExtent - 1;
+    if (before == _before && after == _after) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    });
+  }
+
+  void _slide(int direction) {
+    final position = _controller.position;
+    final target = position.pixels + direction * position.viewportDimension * .8;
+    _controller.animateTo(
+      max(0, min(target, position.maxScrollExtent)),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _arrow(bool on, int direction) => IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: direction < 0 ? 'Précédents' : 'Suivants',
+        onPressed: on ? () => _slide(direction) : null,
+        icon: Icon(
+          direction < 0
+              ? Icons.chevron_left_rounded
+              : Icons.chevron_right_rounded,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final arrows =
+        MediaQuery.sizeOf(context).width >= 600 && (_before || _after);
+    return Row(
+      children: [
+        if (arrows) _arrow(_before, -1),
+        Expanded(
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) {
+              _update(n.metrics);
+              return false;
+            },
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) {
+                _update(n.metrics);
+                return false;
+              },
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: PointerDeviceKind.values.toSet(),
+                ),
+                child: SingleChildScrollView(
+                  controller: _controller,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: widget.children),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (arrows) _arrow(_after, 1),
       ],
     );
   }

@@ -23,12 +23,12 @@ class PlayVersusScene extends StatelessWidget {
   final Set<String> winners;
   final ValueChanged<String> onTapFighter;
 
-  /// Version sobre : sans fond sombre ni « VS » en relief.
-  final bool calm;
+  /// « VS » doré lumineux plutôt qu'en relief rouge.
+  final bool softBadge;
 
   const PlayVersusScene({
     super.key,
-    this.calm = false,
+    this.softBadge = false,
     required this.fighters,
     required this.winners,
     required this.onTapFighter,
@@ -37,7 +37,6 @@ class PlayVersusScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (fighters.isEmpty) return const SizedBox.shrink();
-    if (calm) return fighters.length == 2 ? _duel() : _roster();
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -59,7 +58,6 @@ class PlayVersusScene extends StatelessWidget {
       key: ValueKey('fighter-${fighter.name}'),
       fighter: fighter,
       large: large,
-      calm: calm,
       winner: winners.contains(fighter.name.toLowerCase()),
       onTap: () => onTapFighter(fighter.name),
     );
@@ -71,18 +69,7 @@ class PlayVersusScene extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: _card(fighters[0], large: true)),
-          Center(
-            child: calm
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      'vs',
-                      key: ValueKey('versus_badge'),
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  )
-                : const _VsBadge(),
-          ),
+          Center(child: _VsBadge(soft: softBadge)),
           Expanded(child: _card(fighters[1], large: true)),
         ],
       ),
@@ -113,12 +100,14 @@ class PlayVersusScene extends StatelessWidget {
 }
 
 class _VsBadge extends StatelessWidget {
-  const _VsBadge();
+  final bool soft;
+
+  const _VsBadge({required this.soft});
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 6),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Text(
         'VS',
         key: ValueKey('versus_badge'),
@@ -127,7 +116,9 @@ class _VsBadge extends StatelessWidget {
           fontStyle: FontStyle.italic,
           fontWeight: FontWeight.w900,
           color: _gold,
-          shadows: [Shadow(color: Color(0xFFE53935), offset: Offset(2, 2))],
+          shadows: soft
+              ? const [Shadow(color: Color(0x99FFC928), blurRadius: 14)]
+              : const [Shadow(color: Color(0xFFE53935), offset: Offset(2, 2))],
         ),
       ),
     );
@@ -137,7 +128,6 @@ class _VsBadge extends StatelessWidget {
 class _FighterCard extends StatelessWidget {
   final VersusFighter fighter;
   final bool large;
-  final bool calm;
   final bool winner;
   final VoidCallback onTap;
 
@@ -145,7 +135,6 @@ class _FighterCard extends StatelessWidget {
     super.key,
     required this.fighter,
     required this.large,
-    required this.calm,
     required this.winner,
     required this.onTap,
   });
@@ -162,24 +151,19 @@ class _FighterCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: calm
-              ? color.withValues(alpha: winner ? 0.28 : 0.10)
-              : null,
-          gradient: calm
-              ? null
-              : LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    color.withValues(alpha: winner ? 0.75 : 0.45),
-                    color.withValues(alpha: 0.12),
-                  ],
-                ),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              color.withValues(alpha: winner ? 0.75 : 0.45),
+              color.withValues(alpha: 0.12),
+            ],
+          ),
           border: Border.all(
             color: winner ? _gold : color.withValues(alpha: 0.7),
-            width: winner ? (calm ? 2 : 3) : (calm ? 1 : 1.5),
+            width: winner ? 3 : 1.5,
           ),
-          boxShadow: winner && !calm
+          boxShadow: winner
               ? [BoxShadow(color: _gold.withValues(alpha: 0.55), blurRadius: 14)]
               : null,
         ),
@@ -206,12 +190,12 @@ class _FighterCard extends StatelessWidget {
                         : null,
                   ),
                   CircleAvatar(
-                    radius: calm ? (large ? 20 : 16) : (large ? 30 : 20),
+                    radius: large ? 30 : 20,
                     backgroundColor: color,
                     child: Text(
                       initial,
                       style: TextStyle(
-                        fontSize: calm ? (large ? 18 : 14) : (large ? 28 : 18),
+                        fontSize: large ? 28 : 18,
                         fontWeight: FontWeight.w900,
                         color: Colors.white,
                       ),
@@ -226,7 +210,7 @@ class _FighterCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: large ? 16 : 13,
                       fontWeight: FontWeight.w800,
-                      color: calm ? null : Colors.white,
+                      color: Colors.white,
                     ),
                   ),
                   if (fighter.members.isNotEmpty)
@@ -235,9 +219,9 @@ class _FighterCard extends StatelessWidget {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11,
-                        color: calm ? null : Colors.white70,
+                        color: Colors.white70,
                       ),
                     ),
                 ],

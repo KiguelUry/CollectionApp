@@ -76,7 +76,7 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        await tester.tap(seat);
+        await tester.tap(find.byTooltip('Retirer Kiki'));
         await tester.pumpAndSettle();
         expect(find.text('Retirer Kiki ?'), findsOneWidget);
         await tester.tap(find.text('Garder'));

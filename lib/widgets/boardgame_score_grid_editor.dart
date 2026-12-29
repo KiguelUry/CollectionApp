@@ -891,7 +891,6 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
           children: [
             Row(
               children: [
-                if (!widget.hideRoster) ...[
                 InkWell(
                   onTap: () {
                     final next = _pickNextColorIndex();
@@ -906,7 +905,6 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                ],
                 Expanded(
                   child: TextFormField(
                     key: ValueKey('team-$index-${plan.name}'),
@@ -1093,6 +1091,30 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
   }
 
   Future<void> openAddPlayer() => _openAddPlayerSheet();
+
+  /// Couleur (indice de la palette) de la colonne d'un joueur.
+  int colorIndexOf(String name) => _columnColor(_indexOfPlayer(name));
+
+  int _columnColor(int i) {
+    if (i < 0) return 0;
+    final chosen =
+        i < _playerColorIndices.length ? _playerColorIndices[i] : null;
+    return (chosen ?? i) % kBoardgameColumnPalette.length;
+  }
+
+  /// Donne une couleur à un joueur ; son propriétaire actuel reçoit l'ancienne.
+  void setPlayerColor(String name, int color) {
+    final index = _indexOfPlayer(name);
+    if (index < 0 || index >= _playerColorIndices.length) return;
+    final previous = _columnColor(index);
+    for (var i = 0; i < _playerColorIndices.length; i++) {
+      if (i != index && _columnColor(i) == color) {
+        _playerColorIndices[i] = previous;
+      }
+    }
+    _playerColorIndices[index] = color;
+    _localRefresh();
+  }
 
   void removePlayer(String name) => _removePlayer(_indexOfPlayer(name));
 
