@@ -1306,12 +1306,17 @@ class NamedScorePreset {
   final String? sourceAuthor;
   final bool imported;
 
+  /// Conditions de victoire de la 2.0, dont celles « à cocher » : gardées
+  /// telles quelles pour survivre au partage.
+  final List<Object?> conditions;
+
   const NamedScorePreset({
     required this.name,
     required this.confrontation,
     required this.template,
     this.sourceAuthor,
     this.imported = false,
+    this.conditions = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -1321,12 +1326,18 @@ class NamedScorePreset {
         if (sourceAuthor != null && sourceAuthor!.trim().isNotEmpty)
           'source_author': sourceAuthor,
         if (imported) 'imported': true,
+        if (conditions.isNotEmpty) 'conditions': conditions,
       };
 
   static NamedScorePreset? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final name = raw['name']?.toString().trim() ?? '';
-    final template = BoardgameScoreTemplate.fromJson(raw['template']);
+    final conditions = raw['conditions'] is List
+        ? List<Object?>.from(raw['conditions'] as List)
+        : const <Object?>[];
+    // Une feuille faite seulement de cases à cocher n'a ni ligne ni règle.
+    final template = BoardgameScoreTemplate.fromJson(raw['template']) ??
+        (conditions.isEmpty ? null : const BoardgameScoreTemplate());
     if (name.isEmpty || template == null) return null;
     return NamedScorePreset(
       name: name,
@@ -1336,7 +1347,32 @@ class NamedScorePreset {
       template: template,
       sourceAuthor: raw['source_author']?.toString(),
       imported: raw['imported'] == true,
+      conditions: conditions,
     );
+  }
+
+  /// Ce qu'on peut publier : les feuilles de la 2.0 avec leurs conditions,
+  /// puis les modèles personnels de la 1.0.
+  static List<NamedScorePreset> shareable(Map<String, dynamic>? metadata) {
+    final trial = metadata?['parties_v2'];
+    final sheets = trial is Map ? trial['sheets'] : null;
+    final conditions = trial is Map ? trial['conditions'] : null;
+    final out = <NamedScorePreset>[];
+    for (final raw in sheets is List ? sheets : const []) {
+      if (raw is! Map) continue;
+      final latest = conditions is Map ? conditions[raw['name']] : null;
+      final preset = fromJson({
+        ...raw,
+        'conditions': ?latest,
+      });
+      if (preset != null && !preset.imported) out.add(preset);
+    }
+    final names = {for (final p in out) p.name};
+    return [
+      ...out,
+      for (final p in listFrom(metadata))
+        if (!p.imported && !names.contains(p.name)) p,
+    ];
   }
 
   static List<NamedScorePreset> listFrom(Map<String, dynamic>? metadata) {

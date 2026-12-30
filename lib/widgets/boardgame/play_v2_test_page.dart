@@ -504,6 +504,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         name: name,
         confrontation: _confrontation,
         template: _template,
+        conditions: [for (final c in _conditions) c.toJson()],
       ),
       for (final p in _localPresets)
         if (p.name != name) p,
@@ -622,7 +623,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   Future<void> _loadConditions() async {
     final token = ++_conditionsLoad;
     final prefs = await SharedPreferences.getInstance();
-    final raw = _storedConditions[_conditionsKey];
+    // Une feuille importée du forum apporte ses conditions avec elle.
+    final imported = _presets
+        .where((p) => p.name == _presetName && p.conditions.isNotEmpty)
+        .firstOrNull;
+    final raw = _storedConditions[_conditionsKey] ?? imported?.conditions;
     var next = <VictoryCondition>[];
     if (raw != null) {
       next = VictoryCondition.decode(jsonEncode(raw));

@@ -140,6 +140,13 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
     if (widget.gameKey == key && (widget.gameTitle ?? '').trim().isNotEmpty) {
       return widget.gameTitle!.trim();
     }
+    final published = [
+      for (final e in _templates)
+        if (e.gameKey == key) e.gameTitle.trim(),
+      for (final e in _rules)
+        if (e.gameKey == key) e.gameTitle.trim(),
+    ].where((t) => t.isNotEmpty).firstOrNull;
+    if (published != null) return published;
     if (key.startsWith('title:')) {
       final raw = key.substring(6).trim();
       if (raw.isEmpty) return key;
@@ -344,7 +351,11 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
             entry: entry,
             gameLabel: _gameLabel(entry.gameKey),
             thumb: _thumb(entry.gameKey),
-            badge: _rankBadge(_authorPoints(forMonth: false)[entry.authorId] ?? 0),
+            badge: entry.localOnly
+                ? 'Sur cet appareil'
+                : _rankBadge(
+                    _authorPoints(forMonth: false)[entry.authorId] ?? 0,
+                  ),
             liked: entry.likedByMe(_meId),
             onAuthor: () => _openContributor(entry.authorId, entry.authorName),
             onOpen: () => _openTemplate(entry),
@@ -389,7 +400,11 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
             entry: entry,
             gameLabel: _gameLabel(entry.gameKey),
             thumb: _thumb(entry.gameKey),
-            badge: _rankBadge(_authorPoints(forMonth: false)[entry.authorId] ?? 0),
+            badge: entry.localOnly
+                ? 'Sur cet appareil'
+                : _rankBadge(
+                    _authorPoints(forMonth: false)[entry.authorId] ?? 0,
+                  ),
             liked: entry.likedByMe(_meId),
             excerpt: _ruleExcerpt(entry.body),
             onAuthor: () => _openContributor(entry.authorId, entry.authorName),
@@ -724,6 +739,19 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
     );
   }
 
+  void _announce(bool shared) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          shared
+              ? 'Partagé avec la communauté'
+              : 'Forum en ligne indisponible : gardé sur cet appareil',
+        ),
+      ),
+    );
+  }
+
   Future<void> _share({bool asRule = false}) async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController();
@@ -753,18 +781,19 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
             final item = selectedGameKey == null
                 ? null
                 : _collectionByKey[selectedGameKey];
-            final presets = NamedScorePreset.listFrom(item?.metadata)
-                .where((p) => !p.imported)
-                .toList();
+            final presets = NamedScorePreset.shareable(item?.metadata);
             final bottom = MediaQuery.viewInsetsOf(ctx).bottom;
 
             Future<void> publishPreset(NamedScorePreset preset) async {
               if (selectedGameKey == null) return;
-              await CommunityScoreTemplatesService.instance.publish(
+              final shared =
+                  await CommunityScoreTemplatesService.instance.publish(
                 gameKey: selectedGameKey!,
+                gameTitle: _gameLabel(selectedGameKey!),
                 preset: preset,
               );
               if (ctx.mounted) Navigator.pop(ctx);
+              _announce(shared);
               await _load();
               if (!mounted) return;
               setState(() {
@@ -993,13 +1022,17 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
                             : () async {
                                 final title = titleCtrl.text.trim();
                                 if (title.isEmpty) return;
-                                await CommunityRulesService.instance.publish(
+                                final entry = await CommunityRulesService
+                                    .instance
+                                    .publish(
                                   gameKey: selectedGameKey!,
+                                  gameTitle: _gameLabel(selectedGameKey!),
                                   language: 'fr',
                                   title: title,
                                   body: bodyCtrl.text.trim(),
                                 );
                                 if (ctx.mounted) Navigator.pop(ctx);
+                                _announce(!entry.localOnly);
                                 await _load();
                                 if (!mounted) return;
                                 setState(() {
@@ -1037,6 +1070,7 @@ class _CommunityForumScreenState extends State<CommunityForumScreen> {
       template: entry.preset.template,
       sourceAuthor: entry.authorName,
       imported: true,
+      conditions: entry.preset.conditions,
     );
     if (widget.onImportTemplate != null) {
       widget.onImportTemplate!(renamed);

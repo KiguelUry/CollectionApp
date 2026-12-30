@@ -124,8 +124,9 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
     }
     final lang = await _pickLanguage();
     if (lang == null || !mounted) return;
-    await CommunityRulesService.instance.publish(
+    final entry = await CommunityRulesService.instance.publish(
       gameKey: _gameKey,
+      gameTitle: widget.item.title,
       language: lang,
       title: 'Règles de ${widget.item.title}',
       body: encoded,
@@ -133,7 +134,13 @@ class _BoardgameRulesBentoState extends State<BoardgameRulesBento> {
     await _loadCommunity();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Règles publiées pour la communauté')),
+      SnackBar(
+        content: Text(
+          entry.localOnly
+              ? 'Forum en ligne indisponible : gardées sur cet appareil'
+              : 'Règles publiées pour la communauté',
+        ),
+      ),
     );
   }
 

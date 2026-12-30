@@ -59,13 +59,21 @@ class _BoardgameTemplatesPanelState extends State<BoardgameTemplatesPanel> {
       _allPresets.where((preset) => preset.imported).toList();
 
   Future<void> _publish(NamedScorePreset preset) async {
-    await CommunityScoreTemplatesService.instance.publish(
+    final shared = await CommunityScoreTemplatesService.instance.publish(
       gameKey: _gameKey,
+      gameTitle: widget.item.title,
       preset: preset,
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('« ${preset.name} » est partagé avec la commu')),
+      SnackBar(
+        content: Text(
+          shared
+              ? '« ${preset.name} » est partagé avec la commu'
+              : 'Forum en ligne indisponible : « ${preset.name} » reste sur '
+                  'cet appareil',
+        ),
+      ),
     );
     await _reload();
   }
@@ -98,6 +106,7 @@ class _BoardgameTemplatesPanelState extends State<BoardgameTemplatesPanel> {
       template: preset.template,
       sourceAuthor: author,
       imported: true,
+      conditions: preset.conditions,
     );
     final meta = Map<String, dynamic>.from(widget.item.metadata ?? {});
     final next = [..._allPresets, copy];

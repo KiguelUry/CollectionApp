@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../models/boardgame_score_grid.dart';
+import '../models/victory_conditions.dart';
 
 /// Pastille catégorie propre (sans point radio gris).
 class ScoreCategoryChip extends StatelessWidget {
@@ -410,7 +413,16 @@ Future<void> showScoreTemplatePreview(
                 ),
               ),
               const SizedBox(height: 6),
-              ScoreRuleBadges(template: preset.template),
+              if (preset.conditions.isEmpty)
+                ScoreRuleBadges(template: preset.template)
+              else
+                for (final (i, c)
+                    in VictoryCondition.decode(jsonEncode(preset.conditions))
+                        .indexed)
+                  Text(
+                    '${i == 0 ? '' : c.join == ScoreRuleJoin.and ? 'ET ' : 'OU '}'
+                    '${c.isPoints ? '' : 'À cocher : '}${c.label}',
+                  ),
               const SizedBox(height: 14),
               Text(
                 'Exemple de tableau',

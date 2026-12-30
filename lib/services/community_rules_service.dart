@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'community_remote.dart';
 import 'profile_cache_service.dart';
 
-/// Règle simplifiée publiée pour la communauté (MVP local + prêt Supabase).
+/// Règle simplifiée publiée pour la communauté.
 class CommunityRuleEntry {
   final String id;
   final String gameKey;
+  final String gameTitle;
   final String authorId;
   final String authorName;
   final String language;
@@ -21,6 +23,7 @@ class CommunityRuleEntry {
   const CommunityRuleEntry({
     required this.id,
     required this.gameKey,
+    this.gameTitle = '',
     required this.authorId,
     required this.authorName,
     required this.language,
@@ -30,6 +33,27 @@ class CommunityRuleEntry {
     required this.likedBy,
     required this.createdAt,
   });
+
+  /// Resté sur cet appareil : personne d'autre ne le voit.
+  bool get localOnly => !CommunityRemote.isShared(id);
+
+  factory CommunityRuleEntry.fromRow(Map<String, dynamic> row) {
+    final likedBy = CommunityRemote.likers(row);
+    final payload = row['payload'];
+    return CommunityRuleEntry(
+      id: '${row['id']}',
+      gameKey: '${row['game_key']}',
+      gameTitle: row['game_title']?.toString() ?? '',
+      authorId: '${row['author_id']}',
+      authorName: row['author_name']?.toString() ?? 'Anonyme',
+      language: row['language']?.toString() ?? 'fr',
+      title: '${row['title']}',
+      body: payload is Map ? payload['body']?.toString() ?? '' : '',
+      likes: likedBy.length,
+      likedBy: likedBy,
+      createdAt: DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
+    );
+  }
 
   bool likedByMe(String? userId) =>
       userId != null && likedBy.contains(userId);
@@ -85,7 +109,7 @@ class CommunityRuleEntry {
   }
 }
 
-/// Stockage local des règles communauté (en attendant une table Supabase).
+/// Règles de la communauté : en ligne, avec repli sur l'appareil.
 class CommunityRulesService {
   CommunityRulesService._();
   static final instance = CommunityRulesService._();
@@ -142,14 +166,22 @@ class CommunityRulesService {
     return 'title:${title.trim().toLowerCase()}';
   }
 
-  Future<List<CommunityRuleEntry>> all() async {
+  Future<List<CommunityRuleEntry>> all() => _merged(null);
+
+  /// En ligne, plus ce qui n'a jamais quitté cet appareil.
+  Future<List<CommunityRuleEntry>> _merged(String? gameKey) async {
     await ensureLoaded();
-    return List<CommunityRuleEntry>.from(_all);
+    final rows = await CommunityRemote.fetch('rule', gameKey: gameKey);
+    return [
+      for (final row in rows ?? const <Map<String, dynamic>>[])
+        CommunityRuleEntry.fromRow(row),
+      ..._all,
+    ];
   }
 
   Future<List<CommunityRuleEntry>> forGame(String gameKey, {String? language}) async {
-    await ensureLoaded();
-    var list = _all.where((e) => e.gameKey == gameKey).toList();
+    var list =
+        (await _merged(gameKey)).where((e) => e.gameKey == gameKey).toList();
     if (language != null && language.isNotEmpty) {
       list = list.where((e) => e.language == language).toList();
     }
@@ -166,8 +198,18 @@ class CommunityRulesService {
     required String language,
     required String title,
     required String body,
+    String gameTitle = '',
   }) async {
     await ensureLoaded();
+    final row = await CommunityRemote.publish(
+      kind: 'rule',
+      gameKey: gameKey,
+      gameTitle: gameTitle,
+      title: title.trim().isEmpty ? 'Règles simplifiées' : title.trim(),
+      language: language,
+      payload: {'body': body},
+    );
+    if (row != null) return CommunityRuleEntry.fromRow(row);
     final user = Supabase.instance.client.auth.currentUser;
     final entry = CommunityRuleEntry(
       id: '${DateTime.now().millisecondsSinceEpoch}_${user?.id ?? 'anon'}',
@@ -189,6 +231,9 @@ class CommunityRulesService {
   }
 
   Future<bool> unpublish(String ruleId) async {
+    if (CommunityRemote.isShared(ruleId)) {
+      return CommunityRemote.delete(ruleId);
+    }
     await ensureLoaded();
     final userId = Supabase.instance.client.auth.currentUser?.id ?? 'anon';
     final idx = _all.indexWhere((e) => e.id == ruleId);
@@ -238,6 +283,10 @@ class CommunityRulesService {
   }
 
   Future<CommunityRuleEntry?> toggleLike(String ruleId) async {
+    if (CommunityRemote.isShared(ruleId)) {
+      await CommunityRemote.toggleLike(ruleId);
+      return null;
+    }
     await ensureLoaded();
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) return null;
@@ -257,6 +306,9 @@ class CommunityRulesService {
   }
 
   Future<void> pinToItem(String itemId, String ruleId) async {
+    if (CommunityRemote.isShared(ruleId)) {
+      return CommunityRemote.setPin(itemId, ruleId, true);
+    }
     await ensureLoaded();
     final list = List<String>.from(_pinnedByItem[itemId] ?? const []);
     if (!list.contains(ruleId)) list.add(ruleId);
@@ -265,6 +317,9 @@ class CommunityRulesService {
   }
 
   Future<void> unpinFromItem(String itemId, String ruleId) async {
+    if (CommunityRemote.isShared(ruleId)) {
+      return CommunityRemote.setPin(itemId, ruleId, false);
+    }
     await ensureLoaded();
     final list = List<String>.from(_pinnedByItem[itemId] ?? const []);
     list.remove(ruleId);
@@ -275,7 +330,8 @@ class CommunityRulesService {
   Future<List<CommunityRuleEntry>> pinnedForItem(String itemId) async {
     await ensureLoaded();
     final ids = _pinnedByItem[itemId] ?? const [];
-    return ids
+    final rows = await CommunityRemote.pinned(itemId);
+    final local = ids
         .map((id) {
           try {
             return _all.firstWhere((e) => e.id == id);
@@ -285,6 +341,11 @@ class CommunityRulesService {
         })
         .whereType<CommunityRuleEntry>()
         .toList();
+    return [
+      for (final row in rows ?? const <Map<String, dynamic>>[])
+        CommunityRuleEntry.fromRow(row),
+      ...local,
+    ];
   }
 
   CommunityRuleEntry? byId(String id) {
