@@ -12,7 +12,10 @@ import '../../models/friend_choice.dart';
 import '../../models/victory_conditions.dart';
 import '../../models/win_ways.dart';
 import '../../services/parties_trial_store.dart';
+import '../../services/play_share_service.dart';
 import '../../services/player_alias_service.dart';
+import '../../utils/merge_play_edit.dart';
+import '../../utils/play_share.dart';
 import '../../utils/boardgame_past_players.dart';
 import '../../utils/player_play_counts.dart';
 import '../boardgame_play_history_panel.dart' show BoardgameTemplateFields;
@@ -34,9 +37,13 @@ class PlayV2TestPage extends StatefulWidget {
   /// Revanche : mêmes joueurs et réglages, scores vides.
   final BoardgamePlaySession? rematch;
 
+  /// L'enregistrement de l'écran appelant, celui de la 1.0.
+  final Future<void> Function(BoardgamePlaySession session) onSave;
+
   const PlayV2TestPage({
     super.key,
     required this.item,
+    required this.onSave,
     this.initial,
     this.rematch,
   });
@@ -58,6 +65,13 @@ final _computedWay = RegExp(
 
 class _PlayV2TestPageState extends State<PlayV2TestPage> {
   var _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
+  final _ready = Completer<void>();
+  bool _saving = false;
+
+  /// Ce que l'écran produit juste après chargement d'une partie à modifier.
+  BoardgamePlaySession? _baseline;
+  late final String _shareId = widget.initial?.shareId ?? newPlayShareId();
+  late final DateTime _createdAt = widget.initial?.createdAt ?? DateTime.now();
   late final List<BoardgamePlaySession> _sessions =
       parseBoardgamePlays(widget.item.metadata);
   late final List<NamedScorePreset> _itemPresets =
@@ -146,7 +160,14 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   void initState() {
     super.initState();
     _apply(widget.initial, widget.rematch ?? _sessions.firstOrNull);
-    _load();
+    // Quoi qu'il arrive au chargement, l'enregistrement ne reste pas bloqué.
+    _load().whenComplete(_markReady);
+  }
+
+  void _markReady() {
+    if (_ready.isCompleted) return;
+    _ready.complete();
+    if (mounted) super.setState(() {});
   }
 
   /// Remplit l'écran depuis une partie relue ([old]) ou, à défaut, avec les
@@ -222,6 +243,10 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       if (mounted && widget.initial == null) _applyFavourites();
     });
     _syncFromEditor();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (widget.initial != null) _baseline = _liveSession();
+    _markReady();
     unawaited(_syncAccount());
     unawaited(_loadUsualTables());
     final stats = await loadPlayerPlayStats();
@@ -266,8 +291,21 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _gameDoc = game ?? _gameDoc;
       _readDocs();
     });
-    if (gameChanged) await _loadConditions();
+    if (gameChanged) {
+      // Rien de touché : la référence suit les conditions reçues du compte.
+      final untouched = _baseline != null &&
+          jsonEncode(_liveSession().toJson()) ==
+              jsonEncode(_baseline!.toJson());
+      await _loadConditions();
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted && untouched) _baseline = _liveSession();
+    }
     if (mounted && widget.initial == null) _applyFavourites();
+  }
+
+  BoardgamePlaySession _liveSession() {
+    final grid = _liveGrid;
+    return _session(grid, grid.activePlayers);
   }
 
   /// Les tablées qui reviennent souvent, tous jeux confondus.
@@ -1420,6 +1458,13 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                       label: Text(f.username),
                       onPressed: () {
                         setState(() => _newOpen = false);
+                        unawaited(
+                          PlayerAliasService.instance.linkFriend(
+                            PlayerAliasService.instance.canonical(f.username),
+                            profileId: f.profileId,
+                            username: f.username,
+                          ),
+                        );
                         // Le nom déjà utilisé pour ce compte, sinon le pseudo.
                         _seatPlayer(
                           PlayerAliasService.instance.canonical(f.username),
@@ -1729,6 +1774,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       scoreTemplate:
           _win == BoardgameWinCondition.customTemplate ? _template : null,
       presetName: _presetName,
+      createdAt: _createdAt,
+      shareId: _shareId,
     );
   }
 
@@ -1743,108 +1790,129 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     return index < 0 ? _sessions : ([..._sessions]..removeAt(index));
   }
 
-  Future<void> _finish() async {
+  bool get _editingPlay => widget.initial != null;
+  bool get _unfinished => widget.initial?.isInProgress ?? true;
+
+  void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+
+  Future<void> _finish({bool inProgress = false}) async {
+    if (_saving) return;
+    await _ready.future;
+    if (!mounted) return;
     final grid = _liveGrid;
     final players = grid.activePlayers;
-    if (players.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ajoute au moins un joueur.')),
+    if (players.isEmpty) return _say('Ajoute au moins un joueur.');
+    if (!inProgress && _singleCoop && _coopWon == null) {
+      return _say('Indique victoire ou défaite.');
+    }
+    if (_needsTarget && int.tryParse(_target.text.trim()) == null) {
+      return _say('Indique le score à atteindre.');
+    }
+    var session = _session(grid, players);
+    final original = widget.initial;
+    final baseline = _baseline;
+    if (original != null && baseline != null) {
+      session = mergePlayEdit(
+        original: original,
+        baseline: baseline,
+        now: session,
       );
+    }
+    session = session.copyWith(
+      shareId: session.shareId ?? _shareId,
+      // Une partie déjà finie que l'on corrige reste finie.
+      status: inProgress
+          ? BoardgamePlayStatus.inProgress
+          : BoardgamePlayStatus.finished,
+    );
+    _saving = true;
+    try {
+      await PartiesTrialStore.locked(() => widget.onSave(session));
+    } catch (_) {
+      _saving = false;
+      if (mounted) {
+        _say('Partie non enregistrée. Vérifie la connexion et réessaie.');
+      }
       return;
     }
-    final session = _session(grid, players);
     _finished = true;
     _draftTimer?.cancel();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_draftKey);
+    if (!_editingPlay) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_draftKey);
+    }
+    unawaited(_share(session));
     if (!mounted) return;
-    final rematch = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PlayV2EndPage(
-          gameTitle: widget.item.title,
-          session: session,
-          previous: _otherSessions,
-          fighters: _fighters(grid),
-          winners: _winnerNames(_autoWinners(grid)),
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (rematch == true) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) =>
-              PlayV2TestPage(item: widget.item, rematch: session),
-        ),
+    var again = false;
+    if (!inProgress && _unfinished) {
+      again = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PlayV2EndPage(
+                gameTitle: widget.item.title,
+                session: session,
+                previous: _otherSessions,
+                fighters: _fighters(grid),
+                winners: _winnerNames(_autoWinners(grid)),
+              ),
+            ),
+          ) ==
+          true;
+      if (!mounted) return;
+    }
+    Navigator.pop(context, again ? session : null);
+  }
+
+  /// Prévient les amis reliés, comme la 1.0 (sans doublon).
+  Future<void> _share(BoardgamePlaySession session) async {
+    try {
+      await PlayShareService.instance.shareFinishedPlay(
+        session: session,
+        gameTitle: widget.item.title,
+        bggId: widget.item.metadata?['bgg_id']?.toString(),
+        imageUrl: widget.item.imageUrl,
       );
-    } else {
-      Navigator.pop(context);
+    } catch (_) {
+      // Hors ligne ou hors compte : la partie, elle, est enregistrée.
     }
   }
 
-  Widget _finishButton() => FilledButton.icon(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-        onPressed: _finish,
-        icon: const Icon(Icons.flag_rounded),
-        label: const Text('Finir la partie'),
+  Widget _finishButton() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton.icon(
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _finish,
+            icon: Icon(_unfinished ? Icons.flag_rounded : Icons.save_rounded),
+            label: Text(
+              _unfinished ? 'Finir la partie' : 'Enregistrer les modifications',
+            ),
+          ),
+          if (_unfinished)
+            TextButton(
+              onPressed: () => _finish(inProgress: true),
+              child: const Text('Enregistrer sans finir'),
+            ),
+        ],
       );
-
-  void _openOld(BoardgamePlaySession session) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => PlayV2TestPage(item: widget.item, initial: session),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dateFmt = DateFormat('d MMM yyyy', 'fr_FR');
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.item.title),
-        actions: [
-          if (_sessions.isNotEmpty)
-            PopupMenuButton<BoardgamePlaySession>(
-              tooltip: 'Relire une ancienne partie',
-              icon: const Icon(Icons.history_rounded),
-              onSelected: _openOld,
-              itemBuilder: (_) => [
-                for (final s in _sessions.take(15))
-                  PopupMenuItem(
-                    value: s,
-                    child: Text(
-                      '${dateFmt.format(s.date)} · ${s.players.join(', ')}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-      body: Column(
+      appBar: AppBar(title: Text(widget.item.title)),
+      // Une partie à modifier attend d'être chargée : une retouche faite
+      // avant passerait pour son état d'origine.
+      body: AbsorbPointer(
+        absorbing: _editingPlay && !_ready.isCompleted,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ColoredBox(
-            color: scheme.tertiaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                'Parties 2.0 · test : aucune partie enregistrée',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onTertiaryContainer,
-                ),
-              ),
-            ),
-          ),
+          if (_editingPlay && !_ready.isCompleted)
+            const LinearProgressIndicator(),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -1945,6 +2013,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

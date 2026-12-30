@@ -23,7 +23,6 @@ import '../widgets/households_sheet.dart';
 import '../widgets/letterboxd_import_sheet.dart';
 import 'category_manage_screen.dart';
 import 'import_duplicates_screen.dart';
-import 'global_play_history_screen.dart';
 import 'privacy_visibility_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -534,28 +533,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           _SettingsCard(
-            title: 'Dev · essais',
+            title: 'Parties',
             children: [
               SwitchListTile(
-                title: const Text('Mode test : Parties 2.0'),
+                title: const Text('Ancien écran des parties'),
                 subtitle: const Text(
-                  'Ajoute aussi un bouton d’essai dans les parties d’un jeu',
+                  'Revenir à la version d’avant, sur cet appareil',
                 ),
-                value: PartiesV2TestStore.enabled.value,
+                value: ClassicPlaysStore.enabled.value,
                 onChanged: (v) async {
-                  await PartiesV2TestStore.set(v);
+                  await ClassicPlaysStore.set(v);
                   if (mounted) setState(() {});
                 },
-              ),
-              ListTile(
-                leading: const Icon(Icons.science_outlined),
-                title: const Text('Ouvrir le menu Parties 2.0'),
-                subtitle: const Text('Tes parties, en lecture seule'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const GlobalPlayHistoryScreen(trial: true)),
-                ),
               ),
             ],
           ),

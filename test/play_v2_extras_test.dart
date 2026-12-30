@@ -34,7 +34,7 @@ void main() {
         'boardgame_plays': [session('2026-11-02'), session('2026-11-01')],
       },
     });
-    await tester.pumpWidget(MaterialApp(home: PlayV2TestPage(item: item)));
+    await tester.pumpWidget(MaterialApp(home: PlayV2TestPage(item: item, onSave: (_) async {})));
     await tester.pumpAndSettle();
 
     Color seatColor(String name) => (tester
@@ -74,7 +74,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: GlobalPlayHistoryScreen(
-          trial: true,
           initialEntries: [
             GlobalPlayHistoryEntry(
               itemId: 'i1',

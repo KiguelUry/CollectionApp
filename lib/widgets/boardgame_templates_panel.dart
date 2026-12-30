@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/boardgame_play_session.dart';
 import '../models/boardgame_score_grid.dart';
 import '../models/collection_item.dart';
 import '../services/collection_local_cache.dart';
@@ -8,7 +9,7 @@ import '../screens/community_forum_screen.dart';
 import '../services/community_rules_service.dart';
 import '../services/community_score_templates_service.dart';
 import '../services/inventory_service.dart';
-import 'boardgame_play_history_panel.dart';
+import 'boardgame/play_launcher.dart';
 import 'score_template_preview.dart';
 
 /// Modèles du jeu, publication et modèles de la communauté.
@@ -130,15 +131,15 @@ class _BoardgameTemplatesPanelState extends State<BoardgameTemplatesPanel> {
   }
 
   void _startPlay(NamedScorePreset preset) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BoardgamePlaySessionPage(
-          item: widget.item,
-          startPreset: preset,
-        ),
-      ),
-    );
+    Future<void> add(BoardgamePlaySession session) async {
+      final meta = Map<String, dynamic>.from(widget.item.metadata ?? {});
+      final plays = [session, ...parseBoardgamePlays(meta)];
+      meta['boardgame_plays'] = [for (final p in plays) p.toJson()];
+      meta['games_played'] = plays.length;
+      widget.onMetadataChanged(meta);
+    }
+
+    openPlay(context, item: widget.item, startPreset: preset, onSave: add);
   }
 
   void _openPreview(NamedScorePreset preset) {

@@ -1,3 +1,4 @@
+import 'package:collection_app/models/boardgame_play_session.dart';
 import 'package:collection_app/models/collection_item.dart';
 import 'package:collection_app/widgets/boardgame/play_v2_test_page.dart';
 import 'package:flutter/material.dart';
@@ -42,10 +43,10 @@ void main() {
         },
       });
 
-      await tester.pumpWidget(MaterialApp(home: PlayV2TestPage(item: item)));
+      final saved = <BoardgamePlaySession>[];
+      await tester.pumpWidget(MaterialApp(home: PlayV2TestPage(item: item, onSave: (s) async => saved.add(s))));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('aucune partie enregistrée'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // Case de score : au pavé sur téléphone.
@@ -109,7 +110,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('kiki 2'), findsWidgets);
 
-      // Finir : écran de fin, sans rien enregistrer.
+      // Finir : la partie est enregistrée, puis l'écran de fin.
       final finish = find.text('Finir la partie');
       await tester.scrollUntilVisible(
         finish,
@@ -120,6 +121,8 @@ void main() {
       await tester.tap(finish);
       await tester.pumpAndSettle();
       expect(find.text('Revanche'), findsOneWidget);
+      expect(saved.single.players, contains('kiki 2'));
+      expect(saved.single.shareId, isNotNull);
       expect(tester.takeException(), isNull);
       // Laisse passer le délai d'enregistrement du brouillon.
       await tester.pump(const Duration(seconds: 1));

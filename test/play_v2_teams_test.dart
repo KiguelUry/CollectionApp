@@ -46,6 +46,7 @@ void main() {
       MaterialApp(
         home: PlayV2TestPage(
           item: item,
+          onSave: (_) async {},
           initial: BoardgamePlaySession.fromJson(session),
         ),
       ),

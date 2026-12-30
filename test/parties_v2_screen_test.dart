@@ -33,7 +33,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: GlobalPlayHistoryScreen(
-            trial: true,
             initialEntries: [
               play('Zenith', '2026-12-20', ['Kiki', 'Ghighi']),
               play('Faraway', '2026-11-20', ['Flo', 'Kiki']),

@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Mode test « Parties 2.0 », propre à cet appareil.
-abstract final class PartiesV2TestStore {
-  static const _key = 'parties_v2_test_enabled';
+/// Retour à l'ancien écran des parties (1.0), propre à cet appareil.
+abstract final class ClassicPlaysStore {
+  static const _key = 'parties_classic_enabled';
 
   static final ValueNotifier<bool> enabled = ValueNotifier(false);
 

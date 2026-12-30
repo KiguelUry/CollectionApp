@@ -7,8 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../services/parties_v2_test_store.dart';
-import 'boardgame/play_v2_test_page.dart';
+import 'boardgame/play_launcher.dart';
 import '../models/boardgame_play_session.dart';
 import '../models/boardgame_score_grid.dart';
 import '../models/collection_item.dart';
@@ -63,20 +62,17 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
   }
 
   Future<void> _openAddSession({BoardgamePlaySession? prefillFrom}) async {
-    final session = await Navigator.push<BoardgamePlaySession>(
+    await openPlay(
       context,
-      MaterialPageRoute(
-        builder: (_) => BoardgamePlaySessionPage(
-          item: widget.item,
-          // Prefill roster only — new session (no initial = create).
-          template: prefillFrom,
-        ),
-        fullscreenDialog: true,
-      ),
+      item: widget.item,
+      // Reprend seulement la table : c'est une nouvelle partie.
+      rematch: prefillFrom,
+      onSave: _addPlay,
     );
-    if (session == null) return;
-    final next = [session, ..._sessions];
-    _saveSessions(next);
+  }
+
+  Future<void> _addPlay(BoardgamePlaySession session) async {
+    if (mounted) _saveSessions([session, ..._sessions]);
   }
 
   Future<void> _openSessionDetail(
@@ -92,19 +88,18 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
       );
       return;
     }
-    final edited = await Navigator.push<BoardgamePlaySession>(
+    await openPlay(
       context,
-      MaterialPageRoute(
-        builder: (_) =>
-            BoardgamePlaySessionPage(item: widget.item, initial: session),
-        fullscreenDialog: true,
-      ),
+      item: widget.item,
+      initial: session,
+      onNew: _addPlay,
+      onSave: (edited) async {
+        final next = List<BoardgamePlaySession>.from(_sessions);
+        if (!mounted || index < 0 || index >= next.length) return;
+        next[index] = edited;
+        _saveSessions(next);
+      },
     );
-    if (edited == null) return;
-    final next = List<BoardgamePlaySession>.from(_sessions);
-    if (index < 0 || index >= next.length) return;
-    next[index] = edited;
-    _saveSessions(next);
   }
 
   void _saveSessions(List<BoardgamePlaySession> sessions) {
@@ -229,26 +224,6 @@ class _BoardgamePlayHistoryPanelState extends State<BoardgamePlayHistoryPanel> {
                 ),
             ],
           ),
-          if (!widget.readOnly)
-            ValueListenableBuilder<bool>(
-              valueListenable: PartiesV2TestStore.enabled,
-              builder: (context, enabled, _) => !enabled
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: OutlinedButton.icon(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            fullscreenDialog: true,
-                            builder: (_) => PlayV2TestPage(item: widget.item),
-                          ),
-                        ),
-                        icon: const Icon(Icons.science_outlined, size: 18),
-                        label: const Text('Essayer la 2.0 (test)'),
-                      ),
-                    ),
-            ),
           if (sessions.isNotEmpty) ...[
             const SizedBox(height: 10),
             ...List.generate(visible.length, (i) {

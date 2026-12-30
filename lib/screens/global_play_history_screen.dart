@@ -11,15 +11,16 @@ import '../services/bgg_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/play_share_service.dart';
 import '../services/parties_trial_store.dart';
+import '../services/parties_v2_test_store.dart';
 import '../services/player_alias_service.dart';
 import '../utils/player_sheet_stats.dart';
 import '../widgets/boardgame/player_sheet_page.dart';
 
 import '../widgets/boardgame/play_filter_bar.dart';
+import '../widgets/boardgame/play_launcher.dart';
 import '../widgets/boardgame/play_result_tags.dart';
 import '../widgets/boardgame/player_face.dart';
 import '../widgets/boardgame/ranking_overview.dart';
-import '../widgets/boardgame/play_v2_test_page.dart';
 import '../widgets/boardgame_play_history_panel.dart';
 import '../widgets/boardgame_ranking_panel.dart';
 import '../widgets/bgg_network_image.dart';
@@ -42,8 +43,8 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
   /// Lecture seule (profil ami) : pas de FAB / suppression.
   final bool readOnly;
 
-  /// Essai « Parties 2.0 » : mêmes écrans, mais aucune partie n'est écrite.
-  final bool trial;
+  /// Présentation actuelle ou celle de la 1.0 ; par défaut selon Paramètres.
+  final bool? modern;
 
   const GlobalPlayHistoryScreen({
     super.key,
@@ -52,7 +53,7 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
     this.startShowAllPlays = false,
     this.initialEntries,
     this.readOnly = false,
-    this.trial = false,
+    this.modern,
   });
 
   @override
@@ -62,6 +63,7 @@ class GlobalPlayHistoryScreen extends StatefulWidget {
 
 class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   late final _service = GlobalPlayHistoryService();
+  late final bool _modern = widget.modern ?? !ClassicPlaysStore.enabled.value;
   final _searchController = TextEditingController();
   bool _loading = true;
   int _tabIndex = 0;
@@ -100,7 +102,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     PlayerAliasService.instance.ensureLoaded().then((_) {
       if (mounted) setState(() {});
     });
-    if (widget.trial) unawaited(_loadFaces());
+    if (_modern) unawaited(_loadFaces());
     final seeded = widget.initialEntries;
     if (seeded != null) {
       _entries = List<GlobalPlayHistoryEntry>.from(seeded);
@@ -196,25 +198,6 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
     ];
   }
 
-  Future<void> _openTrial(
-    CollectionItem item, {
-    BoardgamePlaySession? initial,
-    BoardgamePlaySession? rematch,
-  }) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => PlayV2TestPage(
-          item: item,
-          initial: initial,
-          rematch: rematch,
-        ),
-      ),
-    );
-    if (mounted) await _loadFaces();
-  }
-
   Future<void> _load({bool silent = false}) async {
     if (widget.initialEntries != null) {
       if (!mounted) return;
@@ -291,57 +274,72 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   Future<void> _openEntry(GlobalPlayHistoryEntry entry) async {
     final item = await _itemForEntry(entry);
     if (!mounted) return;
-    if (widget.trial) return _openTrial(item, initial: entry.session);
-    final edited = await Navigator.push<BoardgamePlaySession>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BoardgamePlaySessionPage(
-          item: item,
-          initial: entry.session,
+    if (widget.readOnly) {
+      // Partie d'un ami : consultation, rien à enregistrer chez toi.
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) =>
+              BoardgamePlaySessionPage(item: item, initial: entry.session),
         ),
-        fullscreenDialog: true,
-      ),
-    );
-    if (edited != null) {
-      await _service.replaceSession(entry, edited);
-      await _maybeShareSession(edited, entry);
+      );
+      return;
     }
-    if (mounted) _load();
+    await openPlay(
+      context,
+      item: item,
+      initial: entry.session,
+      reload: () => _itemForEntry(entry),
+      onSave: (edited) async {
+        await _service.replaceSession(entry, edited);
+        await _maybeShareSession(edited, entry);
+      },
+      onNew: (session) => _saveNewPlay(session, entry),
+    );
+    await _afterPlay();
   }
 
   Future<void> _relaunchEntry(GlobalPlayHistoryEntry entry) async {
     final item = await _itemForEntry(entry);
     if (!mounted) return;
-    if (widget.trial) return _openTrial(item, rematch: entry.session);
-    final session = await Navigator.push<BoardgamePlaySession>(
+    await openPlay(
       context,
-      MaterialPageRoute(
-        builder: (_) => BoardgamePlaySessionPage(
-          item: item,
-          template: entry.session,
-        ),
-        fullscreenDialog: true,
-      ),
+      item: item,
+      rematch: entry.session,
+      reload: () => _itemForEntry(entry),
+      onSave: (session) => _saveNewPlay(session, entry),
     );
-    if (session == null) return;
+    await _afterPlay();
+  }
 
-    if (entry.itemId != null) {
-      final fresh = await _itemForEntry(entry);
+  Future<void> _afterPlay() async {
+    if (!mounted) return;
+    if (_modern) unawaited(_loadFaces());
+    await _load();
+  }
+
+  /// Ajoute une partie au jeu de [game], ou aux parties sans jeu.
+  Future<void> _saveNewPlay(
+    BoardgamePlaySession session,
+    GlobalPlayHistoryEntry game,
+  ) async {
+    if (game.itemId != null) {
+      final fresh = await _itemForEntry(game);
       final sessions = parseBoardgamePlays(fresh.metadata);
       await _service.saveSessionToItem(fresh, [session, ...sessions]);
     } else {
       await _service.addOrphan(
         OrphanBoardgamePlay(
           id: 'orphan_${DateTime.now().microsecondsSinceEpoch}',
-          title: entry.title,
-          bggId: entry.bggId,
-          imageUrl: entry.imageUrl,
+          title: game.title,
+          bggId: game.bggId,
+          imageUrl: game.imageUrl,
           session: session,
         ),
       );
     }
-    await _maybeShareSession(session, entry);
-    if (mounted) _load();
+    await _maybeShareSession(session, game);
   }
 
   Future<void> _attachOrphan(GlobalPlayHistoryEntry entry) async {
@@ -402,61 +400,25 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
   Future<void> _addSession() async {
     final picked = await _pickGame();
     if (picked == null || !mounted) return;
-    if (widget.trial) {
-      return _openTrial(picked.owned ? picked.item! : picked.orphanItem);
-    }
-
-    final session = await Navigator.push<BoardgamePlaySession>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BoardgamePlaySessionPage(
-          item: picked.owned ? picked.item! : picked.orphanItem,
-        ),
-        fullscreenDialog: true,
-      ),
+    final item = picked.owned ? picked.item! : picked.orphanItem;
+    final game = GlobalPlayHistoryEntry(
+      itemId: picked.owned ? item.id : null,
+      title: picked.owned ? item.title : picked.title!,
+      imageUrl: picked.owned ? item.imageUrl : picked.imageUrl,
+      bggId: picked.owned
+          ? (item.metadata?['bgg_id'])?.toString()
+          : picked.bggId,
+      session: BoardgamePlaySession(date: DateTime.now(), players: const []),
+      sessionIndex: 0,
+      isOrphan: !picked.owned,
     );
-    if (session == null) return;
-
-    if (picked.owned) {
-      final sessions = parseBoardgamePlays(picked.item!.metadata);
-      await _service.saveSessionToItem(
-        picked.item!,
-        [session, ...sessions],
-      );
-      await _maybeShareSession(
-        session,
-        GlobalPlayHistoryEntry(
-          itemId: picked.item!.id,
-          title: picked.item!.title,
-          imageUrl: picked.item!.imageUrl,
-          bggId: picked.item!.metadata?['bgg_id']?.toString(),
-          session: session,
-          sessionIndex: 0,
-        ),
-      );
-    } else {
-      await _service.addOrphan(
-        OrphanBoardgamePlay(
-          id: 'orphan_${DateTime.now().microsecondsSinceEpoch}',
-          title: picked.title!,
-          bggId: picked.bggId,
-          imageUrl: picked.imageUrl,
-          session: session,
-        ),
-      );
-      await _maybeShareSession(
-        session,
-        GlobalPlayHistoryEntry(
-          title: picked.title!,
-          imageUrl: picked.imageUrl,
-          bggId: picked.bggId,
-          session: session,
-          sessionIndex: 0,
-          isOrphan: true,
-        ),
-      );
-    }
-    _load();
+    await openPlay(
+      context,
+      item: item,
+      reload: picked.owned ? () => _itemForEntry(game) : null,
+      onSave: (session) => _saveNewPlay(session, game),
+    );
+    await _afterPlay();
   }
 
   Future<void> _maybeShareSession(
@@ -544,9 +506,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
         title: Text(
           !_showAllPlays && widget.filterTitle != null
               ? widget.filterTitle!
-              : widget.trial
-                  ? 'Parties 2.0 · essai'
-                  : 'Historique des parties',
+              : 'Historique des parties',
         ),
         actions: [
           if (compactActions) ...[
@@ -582,12 +542,12 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           : _GlobalPlayHistoryLayout(
               gameCount: _groups.length,
               playCount: allSessions.length,
-              gamesTitle: widget.trial ? 'Jeux joués' : 'Jeux distincts',
+              gamesTitle: _modern ? 'Jeux joués' : 'Jeux distincts',
               topPlayed: topPlayed.take(5).toList(),
               onOpenTopGame: (title) {
                 setState(() {
                   _rankingGame = title;
-                  if (widget.trial) _gamePick = title;
+                  if (_modern) _gamePick = title;
                   _tabIndex = 1;
                 });
               },
@@ -641,7 +601,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                         setState(() => _tabIndex = s.first),
                   ),
                 ),
-                if (widget.trial && _groups.isNotEmpty)
+                if (_modern && _groups.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: PlayFilterBar(
@@ -721,13 +681,13 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
       );
     }
     final ranked = <GlobalPlayHistoryEntry>[
-      if (widget.trial)
+      if (_modern)
         for (final group in _visibleGroups) ...group.entries
       else
         for (final entry in _entries)
           if (_rankingGame == null || entry.title == _rankingGame) entry,
     ];
-    final rankedGame = widget.trial ? _gamePick : _rankingGame;
+    final rankedGame = _modern ? _gamePick : _rankingGame;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -747,7 +707,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
               ),
             ],
           ),
-          if (!widget.trial) ...[
+          if (!_modern) ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: ranked.any((entry) => entry.title == _rankingGame)
@@ -773,7 +733,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           ),
           ],
           const SizedBox(height: 16),
-          if (widget.trial)
+          if (_modern)
             RankingOverview(
               sessions: [for (final e in ranked) e.session],
               gameTitles: [for (final e in ranked) e.title],
@@ -836,7 +796,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           final group = groups[index];
           final expanded = _expanded.contains(group.streakKey);
           Widget dated(Widget child) {
-            if (!widget.trial) return child;
+            if (!_modern) return child;
             final date = group.entries.first.session.date;
             final previous =
                 index == 0 ? null : groups[index - 1].entries.first.session.date;
@@ -891,7 +851,7 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                     title: group.title,
                     imageUrl: group.imageUrl,
                     nested: true,
-                    result: widget.trial
+                    result: _modern
                         ? PlayResultTags(
                             session: entry.session,
                             photos: _photos,
@@ -902,12 +862,12 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
                     onTap: () => _openEntry(entry),
                     onRelaunch:
                         _friendScoped ? null : () => _relaunchEntry(entry),
-                    onAttach: _friendScoped || widget.trial
+                    onAttach: _friendScoped
                         ? null
                         : (entry.isOrphan
                             ? () => _attachOrphan(entry)
                             : null),
-                    onDelete: _friendScoped || widget.trial
+                    onDelete: _friendScoped
                         ? null
                         : () => _deleteEntry(entry),
                     onOpenGame: () => _openGameDetail(entry),

@@ -22,6 +22,8 @@ void main() {
 
       final session = {
         'date': '2026-11-13',
+        // Partie encore en cours : on la finit ici.
+        'status': 'in_progress',
         'players': ['Kiki', 'Maman'],
         'winner': 'Kiki',
         'track_scores': true,
@@ -59,6 +61,7 @@ void main() {
         MaterialApp(
           home: PlayV2TestPage(
             item: item,
+            onSave: (_) async {},
             initial: BoardgamePlaySession.fromJson(session),
           ),
         ),

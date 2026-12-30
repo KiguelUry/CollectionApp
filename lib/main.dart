@@ -69,7 +69,7 @@ Future<void> main() async {
   // Prefs + cache profil hors du chemin critique du 1er rendu.
   unawaited(Future(() async {
     await DiscogsTokenStore.load();
-    await PartiesV2TestStore.load();
+    await ClassicPlaysStore.load();
     await SettingsService.instance.load();
     if (Supabase.instance.client.auth.currentUser != null) {
       unawaited(SocialDirectoryCache.instance.warm());

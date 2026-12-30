@@ -190,11 +190,6 @@ class PlayV2EndPage extends StatelessWidget {
                       onPressed: () => Navigator.pop(context, false),
                       child: const Text('Fermer'),
                     ),
-                    const Text(
-                      'Essai : rien n’a été enregistré.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12),
-                    ),
                   ],
                 ),
               ),

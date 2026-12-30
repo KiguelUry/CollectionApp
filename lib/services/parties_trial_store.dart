@@ -22,7 +22,7 @@ class PartiesTrialStore {
   static const _field = 'parties_v2';
 
   /// Les envois partent dans l'ordre des modifications.
-  static Future<void> _queue = Future.value();
+  static Future<void>? _queue;
   int _revision = 0;
 
   SupabaseClient? get _client {
@@ -38,6 +38,19 @@ class PartiesTrialStore {
       '${itemId ?? 'profile'}';
   String get _dirtyKey => '${_key}_dirty';
   String get _syncedKey => '${_key}_synced';
+
+  /// Une partie et une feuille réécrivent le même bloc du jeu : l'une après
+  /// l'autre, jamais en même temps.
+  static Future<void> locked(Future<void> Function() write) {
+    final previous = _queue;
+    final result = previous == null ? write() : previous.then((_) => write());
+    final tail = result.then((_) {}, onError: (_) {});
+    _queue = tail;
+    tail.whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    return result;
+  }
 
   /// La copie de l'appareil, ou les anciennes clés d'avant le compte.
   Future<Doc> local() async {
@@ -106,20 +119,18 @@ class PartiesTrialStore {
     await _send(doc);
   }
 
-  Future<void> _send(Doc doc) {
-    return _queue = _queue.then((_) async {
-      try {
-        await _push(doc);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool(_syncedKey, true);
-        if (prefs.getString(_key) == jsonEncode(doc)) {
-          await prefs.remove(_dirtyKey);
+  Future<void> _send(Doc doc) => locked(() async {
+        try {
+          await _push(doc);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_syncedKey, true);
+          if (prefs.getString(_key) == jsonEncode(doc)) {
+            await prefs.remove(_dirtyKey);
+          }
+        } catch (_) {
+          // Hors ligne : la copie reste marquée à envoyer.
         }
-      } catch (_) {
-        // Hors ligne : la copie reste marquée à envoyer.
-      }
-    });
-  }
+      });
 
   /// Premier passage d'un appareil : on réunit, le compte primant.
   static Doc merge(Doc remote, Doc mine) {
