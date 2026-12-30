@@ -9,6 +9,7 @@ import '../../models/boardgame_play_session.dart';
 import '../../models/boardgame_score_grid.dart';
 import '../../models/collection_item.dart';
 import '../../models/friend_choice.dart';
+import '../../models/victory_conditions.dart';
 import '../../models/win_ways.dart';
 import '../../services/player_alias_service.dart';
 import '../../utils/boardgame_past_players.dart';
@@ -16,6 +17,7 @@ import '../../utils/player_play_counts.dart';
 import '../boardgame_play_history_panel.dart' show BoardgameTemplateFields;
 import '../boardgame_score_grid_editor.dart';
 import '../play_versus_scene.dart';
+import 'condition_editor.dart';
 import 'namesake_dialog.dart';
 import 'player_face.dart';
 import 'play_v2_end_page.dart';
@@ -87,7 +89,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   late DateTime _date;
   final _notes = TextEditingController();
   final _target = TextEditingController();
-  WinWaySet _wayset = const WinWaySet();
+  List<VictoryCondition> _conditions = [];
+
+  /// Condition ouverte dans l'éditeur ; -1 = une nouvelle.
+  int? _editing;
+  int _conditionsLoad = 0;
   final Set<String> _checked = {};
   Map<String, PlayerPlayStat> _playStats = const {};
   Timer? _draftTimer;
@@ -96,17 +102,23 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   String? _forcedWinner;
   bool? _coopWon;
   bool _rulesOpen = false;
-  bool _waysOpen = false;
   bool _othersOpen = false;
   bool _newOpen = false;
   String? _colorFor;
-  bool _sheetOpen = false;
   final _newName = TextEditingController();
-  final _newWay = TextEditingController();
 
   String get _waysKey => 'parties_v2_winset_${widget.item.id}';
   String get _draftKey => 'parties_v2_draft_${widget.item.id}';
-  bool get _instant => _wayset.instant(_checked);
+  /// Une victoire « à cocher » est cochée : il faut toucher le gagnant.
+  bool get _instant => VictoryCondition.evaluate(
+        _conditions,
+        _checked,
+        _grid,
+        _template.lines,
+      ).needsTap;
+
+  String get _conditionsKey => 'parties_v2_conditions_${widget.item.id}_'
+      '${_presetName ?? _win.name}';
   bool get _isCoop => _confrontation == BoardgameConfrontationType.cooperative;
   bool get _scored => _win != BoardgameWinCondition.noScore;
   /// Coopératif à plusieurs équipes qui s'affrontent.
@@ -168,25 +180,6 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   Future<void> _load() async {
     await PlayerAliasService.instance.ensureLoaded();
     final prefs = await SharedPreferences.getInstance();
-    final stored = WinWaySet.decode(prefs.getString(_waysKey));
-    var wayset = WinWaySet(
-      needed: stored.needed,
-      ways: [
-        for (final w in stored.ways)
-          if (!_computedWay.hasMatch(w.name)) w,
-      ],
-    );
-    // Première ouverture : reprendre les motifs déjà écrits pour ce jeu.
-    if (prefs.getString(_waysKey) == null) {
-      final names = <String>{
-        for (final s in _sessions)
-          if (s.winReason != null &&
-              s.winCondition != BoardgameWinCondition.customTemplate &&
-              !_autoReason.hasMatch(s.winReason!))
-            ...s.winReason!.split(WinWaySet.separator),
-      };
-      wayset = WinWaySet(ways: [for (final n in names) WinWay(n)]);
-    }
     var local = const <NamedScorePreset>[];
     try {
       final raw = prefs.getString(_sheetsKey);
@@ -232,7 +225,6 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _localPresets = local;
       _favourites = favourites;
       _groups = groups;
-      _wayset = wayset;
       if (draft != null) {
         _apply(draft, null);
         _checked
@@ -242,6 +234,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
       }
     });
+    await _loadConditions();
+    if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.initial == null) _applyFavourites();
     });
@@ -480,6 +474,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (name.isEmpty) return;
     _sheetName.clear();
     setState(() => _presetName = name);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _conditionsKey,
+      VictoryCondition.encode(_conditions),
+    );
     await _storeSheets([
       NamedScorePreset(
         name: name,
@@ -551,7 +550,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     _newName.dispose();
     _sheetName.dispose();
     _groupName.dispose();
-    _newWay.dispose();
+
     super.dispose();
   }
 
@@ -598,98 +597,86 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     ];
   }
 
-  Future<void> _storeWays() async {
+  /// Conditions gardées pour ce jeu et cette feuille ; sinon celles de la
+  /// feuille, plus les anciennes « façons de gagner » de l'essai.
+  Future<void> _loadConditions() async {
+    final token = ++_conditionsLoad;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_waysKey, _wayset.encode());
-  }
-
-  void _changeWays(List<WinWay> ways, [int? needed]) {
-    setState(() {
-      _wayset = WinWaySet(ways: ways, needed: needed ?? _wayset.needed);
-      _checked.retainAll(ways.map((w) => w.name));
-    });
-    _storeWays();
-  }
-
-  void _addWay() {
-    final name = _newWay.text.trim();
-    if (name.isEmpty || _wayset.ways.any((w) => w.name == name)) return;
-    _newWay.clear();
-    _changeWays([..._wayset.ways, WinWay(name)]);
-  }
-
-  Widget _waysPanel() => _panel(
-        children: [
-          for (final (i, way) in _wayset.ways.indexed)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    way.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                DropdownButton<WinWayKind>(
-                  value: way.kind,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final k in WinWayKind.values)
-                      DropdownMenuItem(value: k, child: Text(k.label)),
-                  ],
-                  onChanged: (k) {
-                    final next = [..._wayset.ways];
-                    next[i] = WinWay(way.name, k ?? way.kind);
-                    _changeWays(next);
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Supprimer',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () =>
-                      _changeWays([..._wayset.ways]..removeAt(i)),
-                ),
-              ],
+    final raw = prefs.getString(_conditionsKey);
+    var next = <VictoryCondition>[];
+    if (raw != null) {
+      next = VictoryCondition.decode(raw);
+    } else {
+      if (_win == BoardgameWinCondition.customTemplate) {
+        for (final (i, rule) in _template.rules.indexed) {
+          final join = rule.link ??
+              (_template.matchAll ? ScoreRuleJoin.and : ScoreRuleJoin.or);
+          next.add(
+            VictoryCondition.points(
+              rule,
+              join: i == 0 ? ScoreRuleJoin.or : join,
             ),
-          if (_wayset.hasGroup)
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Combien il en faut (hors « seule »)'),
-                ),
-                IconButton(
-                  onPressed: () =>
-                      _changeWays(_wayset.ways, _wayset.minimum - 1),
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                Text(
-                  '${_wayset.minimum}',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () =>
-                      _changeWays(_wayset.ways, _wayset.minimum + 1),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-              ],
-            ),
-          TextField(
-            controller: _newWay,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: 'Nouvelle façon (ex. Conquête)',
-              suffixIcon: IconButton(
-                tooltip: 'Ajouter',
-                icon: const Icon(Icons.add),
-                onPressed: _addWay,
-              ),
-            ),
-            onSubmitted: (_) => _addWay(),
+          );
+        }
+      }
+      for (final way in WinWaySet.decode(prefs.getString(_waysKey)).ways) {
+        if (_computedWay.hasMatch(way.name)) continue;
+        next.add(
+          VictoryCondition.check(
+            way.name,
+            join: way.kind == WinWayKind.required
+                ? ScoreRuleJoin.and
+                : ScoreRuleJoin.or,
           ),
+        );
+      }
+    }
+    if (!mounted || token != _conditionsLoad) return;
+    super.setState(() {
+      _conditions = next;
+      _editing = null;
+    });
+    _applyRules();
+  }
+
+  /// La feuille (grille, gagnant, enregistrement) suit les conditions à points.
+  void _applyRules() {
+    // Hors feuille perso et sans condition à points, les règles de la feuille
+    // restent intactes pour quand on y reviendra.
+    if (_win != BoardgameWinCondition.customTemplate &&
+        !_conditions.any((c) => c.isPoints)) {
+      return;
+    }
+    super.setState(() {
+      _template = BoardgameScoreTemplate(
+        lines: _template.lines,
+        rules: [
+          for (final (i, c) in _conditions.indexed)
+            if (c.rule != null)
+              ScoreRule(
+                target: c.rule!.target,
+                op: c.rule!.op,
+                value: c.rule!.value,
+                lineName: c.rule!.lineName,
+                cellOp: c.rule!.cellOp,
+                cellValue: c.rule!.cellValue,
+                link: i == 0 ? null : c.join,
+              ),
         ],
       );
+    });
+  }
+
+  Future<void> _setConditions(List<VictoryCondition> next) async {
+    setState(() {
+      _conditions = next;
+      _editing = null;
+      _checked.retainAll([for (final c in next) c.text]);
+    });
+    _applyRules();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_conditionsKey, VictoryCondition.encode(next));
+  }
 
   Widget _panel({required List<Widget> children}) => Card(
         margin: const EdgeInsets.only(top: 8),
@@ -721,6 +708,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _gridKey = GlobalKey<BoardgameScoreGridEditorState>();
     });
     _syncFromEditor();
+    unawaited(_loadConditions());
   }
 
   BoardgameScoreGrid get _liveGrid =>
@@ -728,6 +716,23 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
 
   List<String> _autoWinners(BoardgameScoreGrid grid) {
     if (_singleCoop || !_scored || !grid.hasScores) return const [];
+    final result = VictoryCondition.evaluate(
+      _conditions,
+      _checked,
+      grid,
+      _template.lines,
+    );
+    if (result.needsTap) return const [];
+    if (result.hasPoints) {
+      final names = <String>[];
+      for (final i in result.columns) {
+        final team = i < grid.teams.length ? grid.teams[i]?.trim() ?? '' : '';
+        final name =
+            _useTeams && team.isNotEmpty ? team : grid.players[i].trim();
+        if (name.isNotEmpty && !names.contains(name)) names.add(name);
+      }
+      return names;
+    }
     return grid.winnerNames(
       _win,
       targetScore: int.tryParse(_target.text.trim()),
@@ -801,6 +806,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         children: [
           const SizedBox(height: 8),
           BoardgameTemplateFields(
+            showRules: false,
             template: _template,
             onChanged: (next) {
               final editor = _gridKey.currentState;
@@ -808,8 +814,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
               setState(() {
                 _template = BoardgameScoreTemplate(
                   lines: editor?.lineSpecs() ?? next.lines,
-                  rules: next.rules,
-                  matchAll: next.matchAll,
+                  rules: _template.rules,
                 );
               });
             },
@@ -819,9 +824,10 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             controller: _sheetName,
             textInputAction: TextInputAction.done,
             decoration: InputDecoration(
-              labelText: _presetName == null
-                  ? 'Nom de la feuille à enregistrer'
-                  : 'Nouveau nom (vide : mettre à jour « $_presetName »)',
+              labelText: 'Nom du template perso',
+              helperText: _presetName == null
+                  ? null
+                  : 'Laisse vide pour mettre à jour « $_presetName »',
               suffixIcon: IconButton(
                 tooltip: 'Enregistrer la feuille',
                 icon: const Icon(Icons.save_outlined),
@@ -1266,72 +1272,6 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     );
   }
 
-  /// Conditions de la feuille personnalisée, vertes dès qu'un joueur les
-  /// remplit.
-  List<Widget> _sheetConditions(BoardgameScoreGrid grid) {
-    final theme = Theme.of(context);
-    const green = Color(0xFF2E9E5B);
-    final widgets = <Widget>[];
-    for (final (i, rule) in _template.rules.indexed) {
-      final single = BoardgameScoreTemplate(
-        lines: _template.lines,
-        rules: [rule],
-      );
-      final who = grid.winnerNames(
-        BoardgameWinCondition.customTemplate,
-        template: single,
-      );
-      final on = who.isNotEmpty;
-      if (i > 0) {
-        final and = (rule.link ??
-                (_template.matchAll ? ScoreRuleJoin.and : ScoreRuleJoin.or)) ==
-            ScoreRuleJoin.and;
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              and ? 'ET' : 'OU',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelMedium,
-            ),
-          ),
-        );
-      }
-      widgets.add(
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            color: on ? green : theme.colorScheme.surfaceContainerHighest,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                rule.phrase,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: on ? Colors.white : null,
-                ),
-              ),
-              Text(
-                on ? 'atteint par ${who.join(', ')}' : 'pas encore atteint',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: on
-                      ? Colors.white70
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return widgets;
-  }
-
   Widget _playerPicker() {
     final grid = _liveGrid;
     final table = grid.activePlayers;
@@ -1474,59 +1414,163 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         ),
       );
 
-  /// Grand rectangle qui passe au vert quand la façon est atteinte.
-  Widget _wayTile(WinWay way) {
+  Widget _conditionEditor(int index) => ConditionEditor(
+        key: ValueKey('condition-editor-$index'),
+        initial: index < 0 ? null : _conditions[index],
+        first: index == 0 || _conditions.isEmpty,
+        allowPoints: _scored,
+        lines: [
+          for (final round in _liveGrid.rounds)
+            if ((round.label?.trim() ?? '').isNotEmpty) round.label!.trim(),
+        ],
+        onCancel: () => setState(() => _editing = null),
+        onDelete: index < 0
+            ? null
+            : () => _setConditions([..._conditions]..removeAt(index)),
+        onSave: (condition) {
+          final next = [..._conditions];
+          index < 0 ? next.add(condition) : next[index] = condition;
+          _setConditions(next);
+        },
+      );
+
+  /// Carte sobre : les points la verdissent seuls, le reste se coche.
+  Widget _conditionCard(int index, BoardgameScoreGrid grid) {
     final scheme = Theme.of(context).colorScheme;
     const green = Color(0xFF2E9E5B);
-    final on = _checked.contains(way.name);
-    final hint = switch (way.kind) {
-      WinWayKind.sole => 'victoire immédiate',
-      WinWayKind.required => 'obligatoire',
-      WinWayKind.counts => null,
-    };
-    return InkWell(
+    final condition = _conditions[index];
+    var who = const <String>[];
+    if (condition.rule != null) {
+      who = [
+        for (final i in VictoryCondition.columnsMeeting(
+          condition.rule!,
+          grid,
+          _template.lines,
+        ))
+          grid.players[i].trim(),
+      ];
+    }
+    final on = condition.isPoints
+        ? who.isNotEmpty
+        : _checked.contains(condition.text);
+    return Material(
+      key: ValueKey('condition-$index'),
+      color: on ? green : scheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(14),
-      onTap: () => setState(() {
-        on ? _checked.remove(way.name) : _checked.add(way.name);
-      }),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        constraints: const BoxConstraints(
-          minWidth: 150,
-          maxWidth: 320,
-          minHeight: 68,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: on ? green : scheme.surfaceContainerHighest,
-          border: Border.all(color: on ? green : scheme.outlineVariant),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              way.name,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: on ? Colors.white : scheme.onSurface,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: condition.isPoints
+            ? null
+            : () => setState(() {
+                  on
+                      ? _checked.remove(condition.text)
+                      : _checked.add(condition.text!);
+                }),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+          child: Row(
+            children: [
+              Icon(
+                condition.isPoints
+                    ? Icons.calculate_outlined
+                    : on
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                size: 20,
+                color: on ? Colors.white : scheme.onSurfaceVariant,
               ),
-            ),
-            if (hint != null)
-              Text(
-                hint,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: on ? Colors.white70 : scheme.onSurfaceVariant,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      condition.label,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: on ? Colors.white : null,
+                      ),
+                    ),
+                    if (who.isNotEmpty)
+                      Text(
+                        'atteint par ${who.join(', ')}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-          ],
+              IconButton(
+                tooltip: 'Modifier la condition',
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: on ? Colors.white : scheme.onSurfaceVariant,
+                ),
+                onPressed: () => setState(() => _editing = index),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  List<Widget> _conditionsBlock(BoardgameScoreGrid grid) {
+    final theme = Theme.of(context);
+    // Motif libre d'une ancienne partie : affiché tel quel.
+    final old = widget.initial?.winReason;
+    final showOld = old != null &&
+        !_autoReason.hasMatch(old) &&
+        !_conditions.any((c) => c.text == old);
+    return [
+      Text(
+        'Comment on gagne ?',
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (showOld)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Motif noté à l’époque : $old'),
+        ),
+      for (final (i, condition) in _conditions.indexed) ...[
+        if (i > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              condition.join == ScoreRuleJoin.and ? 'ET' : 'OU',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium,
+            ),
+          ),
+        _editing == i ? _conditionEditor(i) : _conditionCard(i, grid),
+      ],
+      if (_editing == -1)
+        _conditionEditor(-1)
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('add_condition'),
+            onPressed: () => setState(() => _editing = -1),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Ajouter une condition'),
+          ),
+        ),
+      if (_instant)
+        Text(
+          'Touche le gagnant dans le VS.',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+    ];
   }
 
   Widget _winnerBlock() {
@@ -1586,65 +1630,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             ],
           ),
         ],
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: Text('Comment ?', style: theme.textTheme.labelLarge),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => _waysOpen = !_waysOpen),
-              icon: Icon(
-                _waysOpen ? Icons.expand_less : Icons.rule_rounded,
-                size: 18,
-              ),
-              label: const Text('Conditions'),
-            ),
-          ],
-        ),
-        if (_win == BoardgameWinCondition.customTemplate) ...[
-          ..._sheetConditions(grid),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _sheetOpen = !_sheetOpen),
-              icon: Icon(
-                _sheetOpen ? Icons.expand_less : Icons.edit_outlined,
-                size: 18,
-              ),
-              label: const Text('Modifier la feuille'),
-            ),
-          ),
-          if (_sheetOpen && !_rulesOpen) _sheetFields(),
-        ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final way in _wayset.ways) _wayTile(way),
-            if (_wayset.ways.isEmpty && !_waysOpen)
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 18),
-                label: const Text('Façon de gagner'),
-                onPressed: () => setState(() => _waysOpen = true),
-              ),
-          ],
-        ),
-        if (_waysOpen) _waysPanel(),
-        if (_checked.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              _instant
-                  ? 'Victoire immédiate : les points ne comptent pas, '
-                      'touche le gagnant.'
-                  : _wayset.missing(_checked) ?? '✓ Conditions remplies',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
+        const SizedBox(height: 16),
+        ..._conditionsBlock(grid),
       ],
     );
   }
@@ -1671,11 +1658,14 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         ? null
         : _forcedWinner ?? (auto.isEmpty ? null : auto.join(' & '));
     var reason = [
-      for (final w in _wayset.ways)
-        if (_checked.contains(w.name)) w.name,
+      for (final c in _conditions)
+        if (c.text != null && _checked.contains(c.text)) c.text!,
+      if (_conditions.any((c) => c.isPoints) && !_instant)
+        ?_template.matchSummary(grid),
     ].join(WinWaySet.separator);
-    if (reason.isEmpty && _win == BoardgameWinCondition.customTemplate) {
-      reason = _template.matchSummary(grid) ?? '';
+    final old = widget.initial?.winReason;
+    if (reason.isEmpty && old != null && !_autoReason.hasMatch(old)) {
+      reason = old;
     }
     return BoardgamePlaySession(
       date: _date,

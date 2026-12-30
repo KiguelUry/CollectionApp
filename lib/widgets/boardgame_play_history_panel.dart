@@ -2270,7 +2270,10 @@ class BoardgameTemplateFields extends StatefulWidget {
   final BoardgameScoreTemplate template;
   final ValueChanged<BoardgameScoreTemplate> onChanged;
 
-  const BoardgameTemplateFields({super.key, required this.template, required this.onChanged});
+  /// Faux quand l'hôte gère lui-même les conditions de victoire.
+  final bool showRules;
+
+  const BoardgameTemplateFields({super.key, required this.template, required this.onChanged, this.showRules = true});
 
   @override
   State<BoardgameTemplateFields> createState() => BoardgameTemplateFieldsState();
@@ -2920,6 +2923,7 @@ class BoardgameTemplateFieldsState extends State<BoardgameTemplateFields> {
           ),
         ),
         const SizedBox(height: 8),
+        if (widget.showRules) ...[
         Row(
           children: [
             Expanded(
@@ -2961,6 +2965,7 @@ class BoardgameTemplateFieldsState extends State<BoardgameTemplateFields> {
             label: const Text('Ajouter une condition de victoire'),
           ),
         ),
+        ],
       ],
     );
   }

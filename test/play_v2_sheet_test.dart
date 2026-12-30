@@ -110,7 +110,7 @@ void main() {
       final name = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
-            (w.decoration?.labelText?.startsWith('Nouveau nom') ?? false),
+            w.decoration?.labelText == 'Nom du template perso',
       );
       await show(name);
       await tester.enterText(name, 'Duel');

@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/boardgame/play_filter_bar.dart';
 import '../widgets/boardgame/play_result_tags.dart';
 import '../widgets/boardgame/player_face.dart';
+import '../widgets/boardgame/ranking_overview.dart';
 import '../widgets/boardgame/play_v2_test_page.dart';
 import '../widgets/boardgame_play_history_panel.dart';
 import '../widgets/boardgame_ranking_panel.dart';
@@ -772,8 +773,21 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
           ),
           ],
           const SizedBox(height: 16),
+          if (widget.trial)
+            RankingOverview(
+              sessions: [for (final e in ranked) e.session],
+              gameTitles: [for (final e in ranked) e.title],
+              photos: _photos,
+              favourites: _favourites,
+              onPlayer: _openPlayer,
+              onOpenSession: (index) {
+                if (index >= 0 && index < ranked.length) {
+                  _openEntry(ranked[index]);
+                }
+              },
+            )
+          else
           BoardgameRankingPanel(
-            onPlayer: widget.trial ? _openPlayer : null,
             sessions: ranked.map((entry) => entry.session).toList(),
             gameTitles: ranked.map((entry) => entry.title).toList(),
             onOpenSession: (index) {
