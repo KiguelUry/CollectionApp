@@ -117,7 +117,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('parties_v2_sheets_i1'), contains('Duel'));
+      expect(prefs.getString('parties_v2_doc_local_i1'), contains('Duel'));
       // Laisser disparaître le message avant de toucher le bas de l'écran.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();

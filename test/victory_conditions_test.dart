@@ -48,6 +48,8 @@ void main() {
     final checked = VictoryCondition.evaluate(list, {'Château'}, grid, lines);
     expect(checked.needsTap, isFalse);
     expect(checked.columns, {0});
+    // Sans la case, personne à couronner dans la grille.
+    expect(VictoryCondition.evaluate(list, {}, grid, lines).needsTap, isFalse);
   });
 
   test('les conditions survivent à l’enregistrement', () {

@@ -254,22 +254,118 @@ class PlayerAliasService {
     }
   }
 
+  static const _ownerKey = 'player_alias_owner';
+  static const _dirtyKey = 'player_alias_dirty';
+
+  String? _refreshedFor;
+  DateTime? _refreshedAt;
+  Future<void>? _refreshing;
+  int _revision = 0;
+
+  /// La copie de l'appareil d'abord, puis ce que dit le compte.
   Future<void> ensureLoaded() async {
+    await _loadLocal();
+    await (_refreshing ??=
+        _refresh().whenComplete(() => _refreshing = null));
+  }
+
+  String? get _userId {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Sans cela, un appareil gardait sa première copie pour toujours.
+  Future<void> _refresh() async {
+    final uid = _userId;
+    if (uid == null) return;
+    final at = _refreshedAt;
+    if (_refreshedFor == uid &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 5)) {
+      return;
+    }
+    final revision = _revision;
+    try {
+      final user = (await Supabase.instance.client.auth
+              .getUser()
+              .timeout(const Duration(seconds: 4)))
+          .user;
+      if (revision != _revision) return;
+      final raw = user?.userMetadata?['player_identities']?.toString();
+      final prefs = await SharedPreferences.getInstance();
+      final owner = prefs.getString(_ownerKey);
+      // La copie d'un autre compte ne doit pas passer dans celui-ci.
+      final mine = owner == null || owner == uid
+          ? _identities
+          : <PlayerIdentity>[];
+      final dirty = prefs.getBool(_dirtyKey) ?? false;
+      final List<PlayerIdentity> next;
+      var send = false;
+      if (raw == null || raw.isEmpty) {
+        next = mine;
+        send = mine.isNotEmpty;
+      } else if (owner == uid) {
+        next = dirty ? mine : _decode(raw);
+        send = dirty;
+      } else {
+        next = mergeIdentities(_decode(raw), mine);
+        send = mine.isNotEmpty;
+      }
+      _identities = next;
+      await prefs.setString(_prefsKey, _encode());
+      await prefs.setString(_ownerKey, uid);
+      _refreshedFor = uid;
+      _refreshedAt = DateTime.now();
+      if (send) await _push();
+    } catch (_) {
+      // Hors ligne : la copie de l'appareil suffit, on réessaiera.
+    }
+  }
+
+  /// Premier passage d'un appareil : le compte prime, on ajoute ce qu'il
+  /// ignore.
+  static List<PlayerIdentity> mergeIdentities(
+    List<PlayerIdentity> remote,
+    List<PlayerIdentity> mine,
+  ) {
+    Iterable<String> namesOf(PlayerIdentity g) =>
+        [...g.names, g.displayName].map((n) => n.trim().toLowerCase());
+    final ids = {for (final g in remote) g.id};
+    final known = {for (final g in remote) ...namesOf(g)};
+    final hasMe = remote.any((g) => g.isMe);
+    return [
+      ...remote,
+      for (final g in mine)
+        if (!ids.contains(g.id) && !namesOf(g).any(known.contains))
+          hasMe ? g.copyWith(isMe: false) : g,
+    ];
+  }
+
+  String _encode() => jsonEncode([for (final g in _identities) g.toJson()]);
+
+  Future<void> _push() async {
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) return;
+      final sent = _encode();
+      await client.auth.updateUser(
+        UserAttributes(data: {'player_identities': sent}),
+      );
+      if (sent == _encode()) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_dirtyKey);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadLocal() async {
     if (_loaded) return;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey) ?? prefs.getString(_prefsKeyLegacy);
     if (raw == null || raw.isEmpty) {
-      try {
-        final remote = Supabase.instance.client.auth.currentUser
-            ?.userMetadata?['player_identities']
-            ?.toString();
-        if (remote != null && remote.isNotEmpty) {
-          _identities = _decode(remote);
-          _loaded = true;
-          await prefs.setString(_prefsKey, remote);
-          return;
-        }
-      } catch (_) {}
       _identities = [];
       _loaded = true;
       return;
@@ -303,18 +399,16 @@ class PlayerAliasService {
     await _persist();
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist({bool force = false}) async {
+    _revision++;
     final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(_identities.map((g) => g.toJson()).toList());
-    await prefs.setString(_prefsKey, encoded);
-    try {
-      final client = Supabase.instance.client;
-      final user = client.auth.currentUser;
-      if (user == null) return;
-      await client.auth.updateUser(
-        UserAttributes(data: {'player_identities': encoded}),
-      );
-    } catch (_) {}
+    await prefs.setString(_prefsKey, _encode());
+    await prefs.setBool(_dirtyKey, true);
+    final uid = _userId;
+    if (uid == null) return;
+    // Jamais aligné avec le compte : on réunira avant d'envoyer.
+    if (!force && prefs.getString(_ownerKey) != uid) return;
+    await _push();
   }
 
   /// Nom canonique pour classements (displayName du groupe, sinon inchangé).
@@ -518,7 +612,7 @@ class PlayerAliasService {
   Future<void> resetAllLocalData() async {
     _identities = [];
     _loaded = true;
-    await _persist();
+    await _persist(force: true);
   }
 
   Future<void> unlinkName(String name) async {

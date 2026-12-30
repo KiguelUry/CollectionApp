@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import '../utils/platform_input.dart';
@@ -11,10 +10,10 @@ import '../models/collection_item.dart';
 import '../services/bgg_service.dart';
 import '../services/global_play_history_service.dart';
 import '../services/play_share_service.dart';
+import '../services/parties_trial_store.dart';
 import '../services/player_alias_service.dart';
 import '../utils/player_sheet_stats.dart';
 import '../widgets/boardgame/player_sheet_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/boardgame/play_filter_bar.dart';
 import '../widgets/boardgame/play_result_tags.dart';
@@ -120,15 +119,16 @@ class _GlobalPlayHistoryScreenState extends State<GlobalPlayHistoryScreen> {
 
   /// Couleurs préférées (essai) puis photos des comptes reliés.
   Future<void> _loadFaces() async {
-    final prefs = await SharedPreferences.getInstance();
-    try {
-      final raw = prefs.getString('parties_v2_favcolors');
-      if (raw != null && mounted) {
-        setState(
-          () => _favourites = Map<String, int>.from(jsonDecode(raw) as Map),
-        );
+    final store = PartiesTrialStore();
+    void read(Map<String, dynamic>? doc) {
+      final colors = doc?['favcolors'];
+      if (colors is Map && mounted) {
+        setState(() => _favourites = Map<String, int>.from(colors));
       }
-    } catch (_) {}
+    }
+
+    read(await store.local());
+    read(await store.sync());
     final faces = await loadPlayerPhotos();
     if (mounted) setState(() => _photos = faces.photos);
   }

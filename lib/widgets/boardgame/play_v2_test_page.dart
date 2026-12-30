@@ -11,6 +11,7 @@ import '../../models/collection_item.dart';
 import '../../models/friend_choice.dart';
 import '../../models/victory_conditions.dart';
 import '../../models/win_ways.dart';
+import '../../services/parties_trial_store.dart';
 import '../../services/player_alias_service.dart';
 import '../../utils/boardgame_past_players.dart';
 import '../../utils/player_play_counts.dart';
@@ -72,15 +73,21 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   List<({String name, List<String> players})> _groups = const [];
   List<List<String>> _usualTables = const [];
   bool _namingGroup = false;
-  static const _favouritesKey = 'parties_v2_favcolors';
-  static const _groupsKey = 'parties_v2_groups';
 
   List<NamedScorePreset> get _presets => [
         ..._localPresets,
         for (final p in _itemPresets)
           if (!_localPresets.any((l) => l.name == p.name)) p,
       ];
-  String get _sheetsKey => 'parties_v2_sheets_${widget.item.id}';
+  /// Ce qui suit le compte : feuilles et conditions du jeu, puis couleurs et
+  /// groupes du profil.
+  late final _gameStore = PartiesTrialStore(
+    itemId: widget.item.id,
+    live: widget.item.metadata,
+  );
+  final _profileStore = PartiesTrialStore();
+  Map<String, dynamic> _gameDoc = {};
+  Map<String, dynamic> _profileDoc = {};
   late BoardgameScoreGrid _grid;
   late BoardgameConfrontationType _confrontation;
   late BoardgameWinCondition _win;
@@ -117,8 +124,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _template.lines,
       ).needsTap;
 
-  String get _conditionsKey => 'parties_v2_conditions_${widget.item.id}_'
-      '${_presetName ?? _win.name}';
+  String get _conditionsKey => _presetName ?? _win.name;
+
+  Map<String, dynamic> get _storedConditions => Map<String, dynamic>.from(
+        _gameDoc['conditions'] as Map? ?? {},
+      );
   bool get _isCoop => _confrontation == BoardgameConfrontationType.cooperative;
   bool get _scored => _win != BoardgameWinCondition.noScore;
   /// Coopératif à plusieurs équipes qui s'affrontent.
@@ -180,34 +190,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   Future<void> _load() async {
     await PlayerAliasService.instance.ensureLoaded();
     final prefs = await SharedPreferences.getInstance();
-    var local = const <NamedScorePreset>[];
-    try {
-      final raw = prefs.getString(_sheetsKey);
-      if (raw != null) {
-        local = [
-          for (final p in jsonDecode(raw) as List)
-            ?NamedScorePreset.fromJson(p),
-        ];
-      }
-    } catch (_) {}
-    var favourites = <String, int>{};
-    var groups = <({String name, List<String> players})>[];
-    try {
-      final colors = prefs.getString(_favouritesKey);
-      if (colors != null) {
-        favourites = Map<String, int>.from(jsonDecode(colors) as Map);
-      }
-      final saved = prefs.getString(_groupsKey);
-      if (saved != null) {
-        groups = [
-          for (final g in jsonDecode(saved) as List)
-            (
-              name: '${(g as Map)['name']}',
-              players: [for (final p in g['players'] as List) '$p'],
-            ),
-        ];
-      }
-    } catch (_) {}
+    _gameDoc = await _gameStore.local();
+    _profileDoc = await _profileStore.local();
     BoardgamePlaySession? draft;
     var draftWays = const <String>[];
     if (widget.initial == null && widget.rematch == null) {
@@ -222,9 +206,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     }
     if (!mounted) return;
     super.setState(() {
-      _localPresets = local;
-      _favourites = favourites;
-      _groups = groups;
+      _readDocs();
       if (draft != null) {
         _apply(draft, null);
         _checked
@@ -240,6 +222,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       if (mounted && widget.initial == null) _applyFavourites();
     });
     _syncFromEditor();
+    unawaited(_syncAccount());
     unawaited(_loadUsualTables());
     final stats = await loadPlayerPlayStats();
     if (mounted) super.setState(() => _playStats = stats);
@@ -250,6 +233,41 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
         _friends = faces.friends;
       });
     }
+  }
+
+  void _readDocs() {
+    try {
+      _localPresets = [
+        for (final p in _gameDoc['sheets'] as List? ?? [])
+          ?NamedScorePreset.fromJson(p),
+      ];
+      _favourites = Map<String, int>.from(
+        _profileDoc['favcolors'] as Map? ?? {},
+      );
+      _groups = [
+        for (final g in _profileDoc['groups'] as List? ?? [])
+          (
+            name: '${(g as Map)['name']}',
+            players: [for (final p in g['players'] as List) '$p'],
+          ),
+      ];
+    } catch (_) {}
+  }
+
+  /// Reprend ce qui a été fait sur un autre appareil.
+  Future<void> _syncAccount() async {
+    final profile = await _profileStore.sync();
+    final game = await _gameStore.sync();
+    if (!mounted) return;
+    final gameChanged =
+        game != null && jsonEncode(game) != jsonEncode(_gameDoc);
+    super.setState(() {
+      _profileDoc = profile ?? _profileDoc;
+      _gameDoc = game ?? _gameDoc;
+      _readDocs();
+    });
+    if (gameChanged) await _loadConditions();
+    if (mounted && widget.initial == null) _applyFavourites();
   }
 
   /// Les tablées qui reviennent souvent, tous jeux confondus.
@@ -319,8 +337,8 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       }
       _favourites = next;
     });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_favouritesKey, jsonEncode(_favourites));
+    _profileDoc = {..._profileDoc, 'favcolors': _favourites};
+    await _profileStore.save(_profileDoc);
   }
 
   void _seatPlayer(String name) {
@@ -332,13 +350,13 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     List<({String name, List<String> players})> groups,
   ) async {
     setState(() => _groups = groups);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _groupsKey,
-      jsonEncode([
+    _profileDoc = {
+      ..._profileDoc,
+      'groups': [
         for (final g in groups) {'name': g.name, 'players': g.players},
-      ]),
-    );
+      ],
+    };
+    await _profileStore.save(_profileDoc);
   }
 
   Future<void> _saveGroup() async {
@@ -460,11 +478,11 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
 
   Future<void> _storeSheets(List<NamedScorePreset> sheets) async {
     setState(() => _localPresets = sheets);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _sheetsKey,
-      jsonEncode([for (final p in sheets) p.toJson()]),
-    );
+    _gameDoc = {
+      ..._gameDoc,
+      'sheets': [for (final p in sheets) p.toJson()],
+    };
+    await _gameStore.save(_gameDoc);
   }
 
   Future<void> _saveSheet() async {
@@ -474,11 +492,13 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (name.isEmpty) return;
     _sheetName.clear();
     setState(() => _presetName = name);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _conditionsKey,
-      VictoryCondition.encode(_conditions),
-    );
+    _gameDoc = {
+      ..._gameDoc,
+      'conditions': {
+        ..._storedConditions,
+        name: [for (final c in _conditions) c.toJson()],
+      },
+    };
     await _storeSheets([
       NamedScorePreset(
         name: name,
@@ -491,7 +511,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Feuille « $name » gardée sur cet appareil (essai).'),
+          content: Text('Feuille « $name » gardée sur ton compte.'),
         ),
       );
     }
@@ -602,10 +622,10 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
   Future<void> _loadConditions() async {
     final token = ++_conditionsLoad;
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_conditionsKey);
+    final raw = _storedConditions[_conditionsKey];
     var next = <VictoryCondition>[];
     if (raw != null) {
-      next = VictoryCondition.decode(raw);
+      next = VictoryCondition.decode(jsonEncode(raw));
     } else {
       if (_win == BoardgameWinCondition.customTemplate) {
         for (final (i, rule) in _template.rules.indexed) {
@@ -674,8 +694,14 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
       _checked.retainAll([for (final c in next) c.text]);
     });
     _applyRules();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_conditionsKey, VictoryCondition.encode(next));
+    _gameDoc = {
+      ..._gameDoc,
+      'conditions': {
+        ..._storedConditions,
+        _conditionsKey: [for (final c in next) c.toJson()],
+      },
+    };
+    await _gameStore.save(_gameDoc);
   }
 
   Widget _panel({required List<Widget> children}) => Card(
@@ -1660,7 +1686,12 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
     var reason = [
       for (final c in _conditions)
         if (c.text != null && _checked.contains(c.text)) c.text!,
-      if (_conditions.any((c) => c.isPoints) && !_instant)
+      if (VictoryCondition.evaluate(
+        _conditions,
+        _checked,
+        grid,
+        _template.lines,
+      ).columns.isNotEmpty)
         ?_template.matchSummary(grid),
     ].join(WinWaySet.separator);
     final old = widget.initial?.winReason;
@@ -1800,7 +1831,7 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                'Parties 2.0 · test : rien n’est enregistré',
+                'Parties 2.0 · test : aucune partie enregistrée',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
@@ -1825,6 +1856,15 @@ class _PlayV2TestPageState extends State<PlayV2TestPage> {
                           _confrontation == BoardgameConfrontationType.oneVsAll,
                       template: _template,
                       winCondition: _win,
+                      // Pas de coupe tant qu'une case liée par ET manque.
+                      winnersOf: _conditions.any((c) => c.isPoints)
+                          ? (grid) => VictoryCondition.evaluate(
+                                _conditions,
+                                _checked,
+                                grid,
+                                _template.lines,
+                              ).columns
+                          : null,
                       targetScore: int.tryParse(_target.text.trim()),
                       showScoreTable: _scored,
                       suggestedPlayerNames:

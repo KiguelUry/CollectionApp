@@ -96,6 +96,9 @@ class BoardgameScoreGridEditor extends StatefulWidget {
   final BoardgameScoreTemplate? template;
   final BoardgameWinCondition winCondition;
   final int? targetScore;
+
+  /// Colonnes à couronner, quand l'hôte a ses propres conditions.
+  final Set<int> Function(BoardgameScoreGrid grid)? winnersOf;
   final ValueChanged<bool>? onTeamsChanged;
   final Future<String?> Function()? onPickPlayer;
   final bool showScoreTable;
@@ -139,6 +142,7 @@ class BoardgameScoreGridEditor extends StatefulWidget {
     this.template,
     this.winCondition = BoardgameWinCondition.highest,
     this.targetScore,
+    this.winnersOf,
     this.onTeamsChanged,
     this.onPickPlayer,
     this.showScoreTable = true,
@@ -1991,11 +1995,12 @@ class BoardgameScoreGridEditorState extends State<BoardgameScoreGridEditor> {
     final grid = buildGrid();
     final totals = grid.columnTotals();
     final teamTotals = grid.teamTotals();
-    final winners = grid.winningColumnIndices(
-      widget.winCondition,
-      targetScore: widget.targetScore,
-      template: widget.template,
-    );
+    final winners = widget.winnersOf?.call(grid) ??
+        grid.winningColumnIndices(
+          widget.winCondition,
+          targetScore: widget.targetScore,
+          template: widget.template,
+        );
     final colCount = _playerControllers.length;
     final labelW = _labelColWidth();
     final sharedTeams =

@@ -45,7 +45,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PlayV2TestPage(item: item)));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('rien n’est enregistré'), findsOneWidget);
+      expect(find.textContaining('aucune partie enregistrée'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // Case de score : au pavé sur téléphone.
